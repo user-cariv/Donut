@@ -66,7 +66,6 @@ public partial class MainWindow
         _lastSteamSampleTicks = now;
         _steamGaugeMbps = rate;
         ShowCurrentLiveGauge();
-        SteamGameRate.Text = rate is { } mbps ? $"{mbps:F1} Mbps ({(_steamRateReported ? "Steam" : "estimate")})" : string.Empty;
         SteamGameEta.Text = rate is > 0
             ? $"ETA {DownloadSession.FormatETAFromSeconds((download.TotalBytes - download.BytesDownloaded) * 8.0 / (rate.Value * 1_000_000))}"
             : "ETA —";
