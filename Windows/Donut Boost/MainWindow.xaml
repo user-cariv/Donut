@@ -435,7 +435,7 @@
                                         </Path>
                                         <Path x:Name="MobileRateArc" Stroke="#9783FF" StrokeThickness="11" StrokeStartLineCap="Round" StrokeEndLineCap="Round"><Path.Effect><DropShadowEffect Color="#8B7BFF" BlurRadius="14" ShadowDepth="0" Opacity="0.5"/></Path.Effect></Path>
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock x:Name="SpeedGaugeHeading" Text="N E T W O R K" FontSize="10" Foreground="#B1A0E0" HorizontalAlignment="Center"/>
+                                            <TextBlock x:Name="SpeedGaugeHeading" Text="TOTAL NETWORK RECEIVE" FontSize="10" Foreground="#B1A0E0" HorizontalAlignment="Center"/>
                                             <TextBlock x:Name="CombinedSpeedTextBlock" Text="0.0" FontSize="56" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#F4EFE6"/>
                                             <TextBlock x:Name="CombinedSpeedUnitTextBlock" Text="Mbps" FontSize="13" HorizontalAlignment="Center" Foreground="#B1A0E0"/>
                                             <TextBlock x:Name="LiveSpeedGaugeDetail" Text="{Binding Text, ElementName=FileSizeTextBlock}" FontSize="10" ToolTip="Gauge measures all Windows receive traffic" Foreground="#A29ABA" HorizontalAlignment="Center" Margin="0,5,0,0"/>
@@ -447,9 +447,6 @@
                                 <WrapPanel HorizontalAlignment="Center" Margin="0,9,0,8">
                                     <TextBlock x:Name="WifiSummaryText" Text="Wi-Fi: Off" FontSize="13" Foreground="#FFB63E" VerticalAlignment="Center" Margin="0,0,14,0"/>
                                     <TextBlock x:Name="TetherSummaryText" Text="Ethernet: Off" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                    <Button x:Name="SystemMergeButton" Content="Start system merge" Click="SystemMergeButton_Click"
-                                            Margin="14,0,0,0" Style="{StaticResource SecondaryButtonStyle}"
-                                            ToolTip="Share new Windows connections across available internet links."/>
                                     <Border Width="1" Height="16" Background="#24FFFFFF" Margin="14,0" VerticalAlignment="Center"/>
                                     <Button x:Name="SpeedTestButton" Content="Speed test" Click="SpeedTestButton_Click"
                                             Height="28" Padding="11,0,13,0" Foreground="#FFD08A" FontSize="12.5"

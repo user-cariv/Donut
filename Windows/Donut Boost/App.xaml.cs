@@ -78,6 +78,8 @@ public partial class App : Application
                 mainWindow.EnsureNotificationArea();
             }
             mainWindow.SetIncomingDownloadLink(link);
+            _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                new Action(() => _ = mainWindow.StartSystemMergeAsync()));
         }
         catch (Exception ex)
         {

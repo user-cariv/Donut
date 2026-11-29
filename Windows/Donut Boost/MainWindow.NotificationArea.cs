@@ -29,23 +29,10 @@ public partial class MainWindow
                 _notificationGlyph = System.Drawing.Icon.ExtractAssociatedIcon(
                     Path.Combine(AppContext.BaseDirectory, "DonutBoost.exe")) ?? (Icon)SystemIcons.Application.Clone();
                 _notificationMenu = new Forms.ContextMenuStrip();
-                _trayMergeStatus = new Forms.ToolStripMenuItem("System Merge is off") { Enabled = false };
+                _trayMergeStatus = new Forms.ToolStripMenuItem("Starting System Merge") { Enabled = false };
                 _notificationMenu.Items.Add(_trayMergeStatus);
                 var links = new Forms.ToolStripMenuItem("Connection details");
                 _notificationMenu.Items.Add(links);
-                var toggle = new Forms.ToolStripMenuItem("Start System Merge");
-                toggle.Click += async (_, _) => await ToggleSystemMergeAsync();
-                _notificationMenu.Items.Add(toggle);
-                var pause = new Forms.ToolStripMenuItem("Auto-pause with one link (next start)");
-                pause.Click += (_, _) => { _pauseMergeWithOneLink = !_pauseMergeWithOneLink; SaveSpeedLimits(); };
-                _notificationMenu.Items.Add(pause);
-                var ipv6 = new Forms.ToolStripMenuItem("IPv6 routing (next start)");
-                var all = new Forms.ToolStripMenuItem("Use all links");
-                var prefer = new Forms.ToolStripMenuItem("Allow IPv6 on capable links");
-                all.Click += (_, _) => { _mergeAllowPartialIPv6 = false; SaveSpeedLimits(); };
-                prefer.Click += (_, _) => { _mergeAllowPartialIPv6 = true; SaveSpeedLimits(); };
-                ipv6.DropDownItems.AddRange(new Forms.ToolStripItem[] { all, prefer });
-                _notificationMenu.Items.Add(ipv6);
                 var startup = new Forms.ToolStripMenuItem("Open tray at Windows sign-in");
                 startup.Click += (_, _) => SetTrayStartup(!startup.Checked);
                 _notificationMenu.Items.Add(startup);
@@ -55,11 +42,6 @@ public partial class MainWindow
                 _notificationMenu.Opening += (_, _) =>
                 {
                     UpdateTrayMergeStatus();
-                    toggle.Text = _stopSystemMerge is null ? "Start System Merge" : "Stop System Merge";
-                    toggle.Enabled = SystemMergeButton.IsEnabled;
-                    pause.Checked = _pauseMergeWithOneLink;
-                    all.Checked = !_mergeAllowPartialIPv6;
-                    prefer.Checked = _mergeAllowPartialIPv6;
                     startup.Checked = ReadTrayStartup();
                     foreach (var item in links.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())
                     {
@@ -75,7 +57,7 @@ public partial class MainWindow
                     else
                     {
                         foreach (var adapter in _bondingManager.Adapters.Where(adapter => adapter.IsOnline))
-                            links.DropDownItems.Add(new Forms.ToolStripMenuItem($"{adapter.Name} · {adapter.SpeedMbps:F1} Mbps received") { Enabled = false });
+                            links.DropDownItems.Add(new Forms.ToolStripMenuItem($"{adapter.PreviewDisplayName} · {adapter.SpeedMbps:F1} Mbps received") { Enabled = false });
                     }
                     links.Enabled = links.DropDownItems.Count > 0;
                 };
@@ -106,7 +88,7 @@ public partial class MainWindow
     {
         if (_trayMergeStatus is not { } status || _notificationIcon is not { } icon) return;
         status.Text = _mergeTrayReport?.Split('\n', 2)[0] ??
-            (_stopSystemMerge is null ? "System Merge is off" : "Starting System Merge");
+            "Starting System Merge";
         icon.Text = status.Text.Length > 63 ? status.Text[..63] : status.Text;
     }
 

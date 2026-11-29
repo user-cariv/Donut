@@ -101,6 +101,9 @@ func runSystemMerge() (runErr error) {
 
 	handles := []windows.Handle{stop, parent}
 	report("Waiting for a network adapter.")
+	if err := windows.SetEvent(ready); err != nil {
+		return err
+	}
 	var adapters []nics.Nic
 	var skipped []nics.Skip
 	for len(adapters) == 0 {
@@ -142,9 +145,6 @@ func runSystemMerge() (runErr error) {
 		}
 	}
 	report(trayLinkReport(tunnel.IsOn(), scheduler.Snapshot(), skipped))
-	if err := windows.SetEvent(ready); err != nil {
-		return err
-	}
 	last := time.Now()
 	var restoreError error
 	for {

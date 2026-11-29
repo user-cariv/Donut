@@ -123,21 +123,10 @@ public partial class MainWindow
     {
         if (_showingSpeedTest) return;
 
-        bool showSteam = _steamGaugeActive && !_runningTransfer;
-        string heading = showSteam
-            ? _steamRateReported ? "STEAM REPORTED RATE" : "STEAM RATE ESTIMATE"
-            : "NETWORK RECEIVE";
+        const string heading = "TOTAL NETWORK RECEIVE";
         if (SpeedGaugeHeading.Text != heading) SpeedGaugeHeading.Text = heading;
-        LiveSpeedGaugeDetail.Visibility = showSteam ? Visibility.Collapsed : Visibility.Visible;
-        if (showSteam && _steamGaugeMbps is null)
-        {
-            CombinedSpeedTextBlock.Text = "\u2014";
-            CombinedSpeedUnitTextBlock.Text = "";
-        }
-        else
-        {
-            SetSpeedGaugeValue(showSteam ? _steamGaugeMbps.GetValueOrDefault() : _liveGaugeMbps);
-        }
+        LiveSpeedGaugeDetail.Visibility = Visibility.Visible;
+        SetSpeedGaugeValue(_liveGaugeMbps);
     }
 
     private void UpdateSpeedTestTarget(double mbps)

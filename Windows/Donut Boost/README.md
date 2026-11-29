@@ -44,7 +44,7 @@ Traditional applications route all traffic through a single default gateway. **D
 - **System Proxy Safety:** Automatic registry proxy cleanup on application close, exit, or crash to ensure Windows network settings are never left modified.
 - **Native Windows WPF:** Built on .NET 8 for fast, smooth performance and low CPU/RAM usage.
 
-Use **Start system merge** to share new Windows connections across working links. Windows asks for administrator approval. Use **Stop system merge** to return to normal Windows routing. An adapter's **System merge speed cap** applies per direction the next time merging starts.
+System Merge starts automatically with Donut Boost after Windows administrator approval. It waits for two usable links before sharing new connections. The notification area shows merge status. Exit Donut Boost from the notification area to return to normal Windows routing. Adapter speed caps apply per direction when the app starts.
 
 ## Torrent downloads
 

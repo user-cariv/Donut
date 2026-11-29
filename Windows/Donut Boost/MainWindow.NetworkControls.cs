@@ -15,45 +15,29 @@ namespace DonutBoost;
 public partial class MainWindow
 {
     private EventWaitHandle? _stopSystemMerge;
-    private bool _pauseMergeWithOneLink = true;
-    private bool _mergeAllowPartialIPv6;
-
-    private async void SystemMergeButton_Click(object sender, RoutedEventArgs e) => await ToggleSystemMergeAsync();
-
-    private async Task ToggleSystemMergeAsync()
+    internal async Task StartSystemMergeAsync()
     {
-        if (_windowClosed) return;
-        SystemMergeButton.IsEnabled = false;
-        if (_stopSystemMerge is { } stop)
-        {
-            SystemMergeButton.Content = "Stopping merge…";
-            stop.Set();
-            return;
-        }
-
-        SystemMergeButton.Content = "Starting merge…";
+        if (_windowClosed || _stopSystemMerge is not null) return;
         try
         {
             await RunSystemMergeAsync();
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            if (!_windowClosed) OnLogReceived("Windows administrator approval was declined.");
+            if (!_windowClosed)
+            {
+                _mergeTrayReport = "System Merge needs administrator approval";
+                UpdateTrayMergeStatus();
+                OnLogReceived("Windows administrator approval for System Merge was declined.");
+            }
         }
         catch (Exception ex)
         {
             if (!_windowClosed)
             {
                 OnLogReceived($"System merge: {ex.Message}");
-                MessageBox.Show(this, ex.Message, "System merge", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-        }
-        finally
-        {
-            if (!_windowClosed)
-            {
-                SystemMergeButton.Content = "Start system merge";
-                SystemMergeButton.IsEnabled = true;
+                _mergeTrayReport = $"System Merge unavailable\n{ex.Message}";
+                UpdateTrayMergeStatus();
             }
         }
     }
@@ -79,10 +63,6 @@ public partial class MainWindow
             latestReport = Encoding.UTF8.GetString(bytes);
             _mergeTrayReport = latestReport;
             UpdateTrayMergeStatus();
-            if (!_windowClosed)
-            {
-                SystemMergeButton.ToolTip = latestReport;
-            }
         }
 
         var reportTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -110,8 +90,6 @@ public partial class MainWindow
             launch.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
             launch.ArgumentList.Add(session);
             launch.ArgumentList.Add(Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(_systemMergeCaps)));
-            int options = (_pauseMergeWithOneLink ? 1 : 0) | (_mergeAllowPartialIPv6 ? 2 : 0);
-            launch.ArgumentList.Add(options.ToString(CultureInfo.InvariantCulture));
             using var worker = Process.Start(launch) ?? throw new InvalidOperationException("The System merge engine could not start.");
             reportTimer.Start();
             Task exited = worker.WaitForExitAsync();
@@ -121,8 +99,6 @@ public partial class MainWindow
             bool started = await startup;
             if (started && !worker.HasExited && !_windowClosed)
             {
-                SystemMergeButton.Content = "Stop system merge";
-                SystemMergeButton.IsEnabled = true;
                 await exited;
             }
             else
@@ -134,8 +110,9 @@ public partial class MainWindow
                     throw new InvalidOperationException(latestReport ?? "System merge could not start. Check your network adapters and reopen Donut Boost.");
             }
             ReadWorkerReport();
-            if (worker.ExitCode != 0 && !_windowClosed)
-                throw new InvalidOperationException("System merge stopped unexpectedly.");
+            if (!_windowClosed)
+                throw new InvalidOperationException(worker.ExitCode != 0 && latestReport is not null
+                    ? latestReport : "System Merge stopped unexpectedly.");
         }
         finally
         {
@@ -144,8 +121,6 @@ public partial class MainWindow
             _stopSystemMerge = null;
             _mergeTrayReport = null;
             UpdateTrayMergeStatus();
-            if (!_windowClosed)
-                SystemMergeButton.ToolTip = "Share new Windows connections across available internet links.";
         }
     }
 

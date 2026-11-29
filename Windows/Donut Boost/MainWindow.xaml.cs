@@ -36,8 +36,7 @@ public partial class MainWindow : Window
     private static readonly string SpeedLimitsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DonutBoost", "speed-limits.json");
     private sealed record SpeedLimits(Dictionary<string, long>? DataLimits, Dictionary<string, long>? DailyLimits,
-        [property: JsonPropertyName("WifiMbps")] double DownloadMbps = 0, Dictionary<string, double>? SystemMergeCaps = null,
-        bool PauseMergeWithOneLink = true, bool MergeAllowPartialIPv6 = false);
+        [property: JsonPropertyName("WifiMbps")] double DownloadMbps = 0, Dictionary<string, double>? SystemMergeCaps = null);
 
     public MainWindow()
     {
@@ -458,8 +457,6 @@ public partial class MainWindow : Window
             if (!File.Exists(SpeedLimitsPath)) return;
             var settings = JsonSerializer.Deserialize<SpeedLimits>(File.ReadAllText(SpeedLimitsPath));
             if (settings is null) return;
-            _pauseMergeWithOneLink = settings.PauseMergeWithOneLink;
-            _mergeAllowPartialIPv6 = settings.MergeAllowPartialIPv6;
             if (IsValidNetworkSpeedLimit(settings.DownloadMbps))
                 SetDownloadLimit(settings.DownloadMbps);
             if (settings.DataLimits is not null)
@@ -485,8 +482,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(Path.GetDirectoryName(SpeedLimitsPath)!);
             string pending = SpeedLimitsPath + ".tmp";
             File.WriteAllText(pending, JsonSerializer.Serialize(new SpeedLimits(
-                _savedAdapterDataLimits, _dailyAdapterLimits, _downloader.Throttler.CurrentLimitMbps, _systemMergeCaps,
-                _pauseMergeWithOneLink, _mergeAllowPartialIPv6)));
+                _savedAdapterDataLimits, _dailyAdapterLimits, _downloader.Throttler.CurrentLimitMbps, _systemMergeCaps)));
             File.Move(pending, SpeedLimitsPath, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

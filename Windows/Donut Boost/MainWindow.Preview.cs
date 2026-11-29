@@ -145,11 +145,11 @@ public partial class MainWindow
         if (!_showingSpeedTest || _speedTestCancellation is null) return;
 
         double wifi = sample.Where(item => item.Adapter.IsWifi).Sum(item => item.BytesPerSecond);
-        double mobile = sample.Where(item => item.Adapter.IsMobilePhone && !item.Adapter.IsWifi).Sum(item => item.BytesPerSecond);
+        double other = sample.Where(item => !item.Adapter.IsWifi).Sum(item => item.BytesPerSecond);
         double total = sample.Sum(item => item.BytesPerSecond);
         double gaugeScale = Math.Max(62_500_000, total * 1.15);
         _targetWifi = wifi / gaugeScale;
-        _targetMobile = mobile / gaugeScale;
+        _targetMobile = other / gaugeScale;
         if (!_previewRendering || !SystemParameters.ClientAreaAnimation)
             RenderPreviewGauge(_targetWifi, _targetMobile);
     }
@@ -158,7 +158,7 @@ public partial class MainWindow
     {
         double total = 0;
         double wifi = 0;
-        double mobile = 0;
+        double other = 0;
         foreach (var adapter in _previewAdapters)
         {
             double speed = adapter.IsOnline
@@ -167,7 +167,7 @@ public partial class MainWindow
             adapter.SetPreviewSpeed(speed);
             total += speed;
             if (adapter.IsWifi) wifi += speed;
-            else if (adapter.IsMobilePhone) mobile += speed;
+            else other += speed;
         }
 
         _liveGaugeMbps = total * 8 / 1_000_000.0;
@@ -175,7 +175,7 @@ public partial class MainWindow
 
         ShowCurrentLiveGauge();
         double scale = Math.Max(12_500_000, total);
-        RenderPreviewGauge(wifi / scale, mobile / scale);
+        RenderPreviewGauge(wifi / scale, other / scale);
     }
 
     private static void SetArc(GaugePath path, double radius, double fraction)
