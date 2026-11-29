@@ -25,6 +25,7 @@ public partial class App : Application
         {
             _singleInstanceMutex = new Mutex(false, "DonutBoost_SingleInstance_AppMutex");
             string? link = FindDownloadLink(e.Args);
+            bool startInTray = link is null && e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
             bool ownsInstance = TryAcquireInstance();
             if (!ownsInstance && e.Args.Contains("--after-update", StringComparer.OrdinalIgnoreCase))
             {
@@ -39,6 +40,11 @@ public partial class App : Application
 
             if (!ownsInstance)
             {
+                if (startInTray)
+                {
+                    Shutdown();
+                    return;
+                }
                 if ((link != null || !ActivateVisibleInstance()) && await TryForwardHandoffAsync(link ?? ShowWindowCommand))
                 {
                     ActivateVisibleInstance();
@@ -65,7 +71,12 @@ public partial class App : Application
             var token = _downloadPipeCancellation.Token;
             _ = Task.Run(() => ListenForDownloadLinksAsync(mainWindow, token), token);
             _ = Task.Run(() => BrowserCapture.ListenAsync(mainWindow, token), token);
-            mainWindow.Show();
+            if (startInTray) mainWindow.HideToNotificationArea();
+            else
+            {
+                mainWindow.Show();
+                mainWindow.EnsureNotificationArea();
+            }
             mainWindow.SetIncomingDownloadLink(link);
         }
         catch (Exception ex)

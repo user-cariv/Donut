@@ -25,7 +25,7 @@ public class NetworkBondingManager : IDisposable
     private long _lastRefreshRequestTick;
     private int _refreshInFlight;
 
-    public BondingMode CurrentMode { get; set; } = BondingMode.CombineAll;
+    public BondingMode CurrentMode { get; private set; } = BondingMode.CombineAll;
 
     public IReadOnlyList<NetworkAdapterInfo> Adapters
     {
@@ -144,24 +144,25 @@ public class NetworkBondingManager : IDisposable
         lock (_lock)
         {
             CurrentMode = mode;
-            foreach (var adp in _knownAdapters.Values)
-            {
-                switch (mode)
-                {
-                    case BondingMode.CombineAll:
-                        adp.IsEnabled = true;
-                        break;
-                    case BondingMode.WifiOnly:
-                        adp.IsEnabled = !adp.IsMobilePhone;
-                        break;
-                    case BondingMode.MobileDataOnly:
-                        adp.IsEnabled = adp.IsMobilePhone;
-                        break;
-                }
-            }
+            foreach (var adapter in _knownAdapters.Values)
+                adapter.IsEnabled = MatchesMode(adapter, mode);
             // Modes only control which adapters Donut's own downloader uses.
             // Leave Windows routes and interface metrics under Windows/user control.
         }
+        AdaptersChanged?.Invoke();
+    }
+
+    private static bool MatchesMode(NetworkAdapterInfo adapter, BondingMode mode) => mode switch
+    {
+        BondingMode.CombineAll => true,
+        BondingMode.WifiOnly => adapter.IsWifi && !adapter.IsMobilePhone,
+        BondingMode.MobileDataOnly => adapter.IsMobilePhone,
+        _ => false
+    };
+
+    public void ApplyManualSelection()
+    {
+        lock (_lock) CurrentMode = BondingMode.Custom;
         AdaptersChanged?.Invoke();
     }
 
@@ -246,6 +247,8 @@ public class NetworkBondingManager : IDisposable
                     existing.GatewayIp = gateway;
                     existing.SpeedBitsPerSecond = nic.Speed;
                     existing.IsOnline = true;
+                    if (CurrentMode != BondingMode.Custom)
+                        existing.IsEnabled = MatchesMode(existing, CurrentMode);
                     existing.PhoneDeviceName = existing.IsMobilePhone ? UsbPhoneDisplayName.Find(nic.Id) : null;
                     existing.NotifyAdapterMetadataChanged();
                     detected.Add(existing);
@@ -270,18 +273,7 @@ public class NetworkBondingManager : IDisposable
 
                     if (adapter.IsMobilePhone) adapter.PhoneDeviceName = UsbPhoneDisplayName.Find(nic.Id);
 
-                    switch (CurrentMode)
-                    {
-                        case BondingMode.CombineAll:
-                            adapter.IsEnabled = true;
-                            break;
-                        case BondingMode.WifiOnly:
-                            adapter.IsEnabled = !adapter.IsMobilePhone;
-                            break;
-                        case BondingMode.MobileDataOnly:
-                            adapter.IsEnabled = adapter.IsMobilePhone;
-                            break;
-                    }
+                    adapter.IsEnabled = MatchesMode(adapter, CurrentMode);
 
                     detected.Add(adapter);
                     _knownAdapters.Add(nic.Id, adapter);

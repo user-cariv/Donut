@@ -11,7 +11,8 @@ public enum BondingMode
 {
     CombineAll,
     WifiOnly,
-    MobileDataOnly
+    MobileDataOnly,
+    Custom
 }
 
 public class NetworkAdapterInfo : INotifyPropertyChanged
@@ -232,7 +233,8 @@ public class NetworkAdapterInfo : INotifyPropertyChanged
 
     public string FormattedTotalBytes => DownloadSession.FormatBytes(TotalBytesDownloaded);
 
-    public bool IsMobilePhone => LooksLikeMobileAdapter(Name, Description);
+    public bool IsMobilePhone => InterfaceType is NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2 ||
+        LooksLikeMobileAdapter(Name, Description);
 
     public static bool LooksLikeMobileAdapter(string? name, string? description)
     {

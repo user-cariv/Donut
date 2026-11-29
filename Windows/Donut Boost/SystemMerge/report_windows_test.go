@@ -43,6 +43,18 @@ func TestHealthyLinkCount(t *testing.T) {
 	}
 }
 
+func TestTrayLinkReport(t *testing.T) {
+	report := trayLinkReport(false, []engine.SlotStats{
+		{Name: "Wi-Fi", Present: true, State: "up", LinkIn: 1_250_000, LinkOut: 125_000},
+		{Name: "Old tether", LinkIn: 2_000_000},
+	}, nil)
+	lines := strings.Split(report, "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "Waiting for two links") ||
+		!strings.Contains(lines[0], "10.0") || !strings.Contains(lines[1], "Wi-Fi") {
+		t.Fatalf("unexpected tray report: %q", report)
+	}
+}
+
 func TestWorkerReport(t *testing.T) {
 	const session = "1f10741242014458a661e673f90fdeac"
 	name := windows.StringToUTF16Ptr("Local\\DonutBoostMerge-" + session + "-Report")

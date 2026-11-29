@@ -44,7 +44,7 @@ Traditional applications route all traffic through a single default gateway. **D
 - **System Proxy Safety:** Automatic registry proxy cleanup on application close, exit, or crash to ensure Windows network settings are never left modified.
 - **Native Windows WPF:** Built on .NET 8 for fast, smooth performance and low CPU/RAM usage.
 
-For system-wide traffic, use an adapter's **System merge speed cap** to limit how much of that link merging can use. The cap is applied per direction when System merge next starts, and the scheduler accounts for it immediately when assigning new connections.
+Use **Start system merge** to share new Windows connections across working links. Windows asks for administrator approval. Use **Stop system merge** to return to normal Windows routing. An adapter's **System merge speed cap** applies per direction the next time merging starts.
 
 ## Torrent downloads
 
@@ -54,15 +54,13 @@ Paste a BitTorrent magnet link into the download field, or use **Torrent / NZB**
 
 Choose a local `.nzb` file using **Torrent / NZB**, enter your provider's TLS hostname, port and credentials, then select **Download**. Donut opens parallel NNTP connections across your enabled adapters, checks yEnc article CRCs and file coverage, and publishes the files into a new folder after verification. Provider credentials stay in the running app. The downloader retrieves yEnc attachments and leaves archive extraction and PAR recovery to separate tools.
 
-## Download queue
+## Downloads
 
-Use **Add to queue** for a direct link, magnet link, torrent file, or NZB. Leave the time blank to start when the current download finishes, or enter a local time in `HH:mm` format. Scheduled downloads start while the app is open. The queue and its history are saved locally. After restarting Donut Boost, configure your provider again to start any queued NZBs.
-
-After a restart, use **Retry selected** on a queued transfer or submit the same direct link with the same destination folder. If the server supports byte ranges and provides an unchanged strong ETag, Donut Boost resumes from its saved checkpoint in the partial file. It may download some later chunks again. Retrying a torrent rechecks its partial data.
+Use **Download** to start a direct link, magnet link, torrent file, or NZB. After a restart, submit the same direct link with the same destination folder. If the server supports byte ranges and provides an unchanged strong ETag, Donut Boost resumes from its saved checkpoint in the partial file. It may download some later chunks again. Retrying a torrent rechecks its partial data.
 
 Use **Overall Mbps limit** to share a speed cap across Donut Boost transfers. Set **Mbps limit** on any adapter to cap that connection separately. Set **MB per transfer** to stop using an adapter after Donut Boost reads that amount through it. If another eligible adapter remains, ranged transfers can continue on it. These saved limits apply to direct downloads and bonded torrent peers, and measure traffic read by Donut Boost. Enter **0** to clear a cap.
 
-Set **MB per day** to share a data budget across that adapter’s transfers until local midnight. Donut Boost saves usage across restarts and applies the stricter of the daily and per-transfer limits. Use **Daily queue window** to restrict when queued downloads start, including windows that cross midnight such as `22:00-06:00`. Transfers already running can finish outside that window.
+Set **MB per day** to share a data budget across that adapter’s transfers until local midnight. Donut Boost saves usage across restarts and applies the stricter of the daily and per-transfer limits.
 
 ## Send links from Chrome or Edge
 
@@ -70,6 +68,6 @@ Click **Browser extension** in Donut Boost, then double-click **Open Chrome Exte
 
 Right-click a direct download or magnet link, or paste it into the pinned panel. The extension opens Donut Boost and fills its download box. Review the link and press **Boost Download** to start. The handoff sends only the URL, so links that depend on browser cookies may fail.
 
-In the bundled extension, open **Automatic browser downloads** to enable capture, set a minimum file size, and exclude specific domains. Chrome or Edge will ask for permission. When Donut Boost is open and ready, eligible downloads are added to its queue. The browser keeps its transfer paused until Donut Boost confirms it completed, then cancels the browser copy. If the app can't finish, the browser resumes. Automatic capture skips private browsing and leaves sign-in cookies in the browser.
+In the bundled extension, open **Automatic browser downloads** to enable capture, set a minimum file size, and exclude specific domains. Chrome or Edge will ask for permission. If Donut Boost is idle, it starts the download immediately. The browser keeps its transfer paused until Donut Boost confirms it completed, then cancels the browser copy. If Donut Boost is busy or the download fails, the browser continues the transfer. Automatic capture skips private browsing and leaves sign-in cookies in the browser.
 
 For a direct HTTPS file that requires a signed-in session, paste the file link in the popup and choose **Send with browser sign-in**. Grant access to the specific site when prompted. Donut Boost uses the matching cookies in memory for that transfer and blocks redirects for that request. Links that require redirects, private browsing, or browser-specific authentication should be downloaded in the browser.

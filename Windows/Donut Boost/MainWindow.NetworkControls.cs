@@ -15,12 +15,23 @@ namespace DonutBoost;
 public partial class MainWindow
 {
     private EventWaitHandle? _stopSystemMerge;
+    private bool _pauseMergeWithOneLink = true;
+    private bool _mergeAllowPartialIPv6;
 
-    private async void StartSystemMergeOnFirstRender(object? sender, EventArgs e)
+    private async void SystemMergeButton_Click(object sender, RoutedEventArgs e) => await ToggleSystemMergeAsync();
+
+    private async Task ToggleSystemMergeAsync()
     {
-        ContentRendered -= StartSystemMergeOnFirstRender;
         if (_windowClosed) return;
+        SystemMergeButton.IsEnabled = false;
+        if (_stopSystemMerge is { } stop)
+        {
+            SystemMergeButton.Content = "Stopping merge…";
+            stop.Set();
+            return;
+        }
 
+        SystemMergeButton.Content = "Starting merge…";
         try
         {
             await RunSystemMergeAsync();
@@ -31,7 +42,19 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (!_windowClosed) OnLogReceived($"System merge: {ex.Message}");
+            if (!_windowClosed)
+            {
+                OnLogReceived($"System merge: {ex.Message}");
+                MessageBox.Show(this, ex.Message, "System merge", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        finally
+        {
+            if (!_windowClosed)
+            {
+                SystemMergeButton.Content = "Start system merge";
+                SystemMergeButton.IsEnabled = true;
+            }
         }
     }
 
@@ -54,12 +77,18 @@ public partial class MainWindow
             if (view.ReadInt32(0) != sequence) return;
             lastReport = sequence;
             latestReport = Encoding.UTF8.GetString(bytes);
-            if (!_windowClosed) OnLogReceived($"[Merge] {latestReport}");
+            _mergeTrayReport = latestReport;
+            UpdateTrayMergeStatus();
+            if (!_windowClosed)
+            {
+                SystemMergeButton.ToolTip = latestReport;
+            }
         }
 
         var reportTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         reportTimer.Tick += (_, _) => ReadWorkerReport();
         _stopSystemMerge = stop;
+        UpdateTrayMergeStatus();
         try
         {
             string engineFolder = Path.Combine(AppContext.BaseDirectory, "system-merge");
@@ -80,8 +109,9 @@ public partial class MainWindow
             };
             launch.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
             launch.ArgumentList.Add(session);
-            if (_systemMergeCaps.Count != 0)
-                launch.ArgumentList.Add(Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(_systemMergeCaps)));
+            launch.ArgumentList.Add(Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(_systemMergeCaps)));
+            int options = (_pauseMergeWithOneLink ? 1 : 0) | (_mergeAllowPartialIPv6 ? 2 : 0);
+            launch.ArgumentList.Add(options.ToString(CultureInfo.InvariantCulture));
             using var worker = Process.Start(launch) ?? throw new InvalidOperationException("The System merge engine could not start.");
             reportTimer.Start();
             Task exited = worker.WaitForExitAsync();
@@ -91,6 +121,8 @@ public partial class MainWindow
             bool started = await startup;
             if (started && !worker.HasExited && !_windowClosed)
             {
+                SystemMergeButton.Content = "Stop system merge";
+                SystemMergeButton.IsEnabled = true;
                 await exited;
             }
             else
@@ -110,6 +142,10 @@ public partial class MainWindow
             reportTimer.Stop();
             stop.Set();
             _stopSystemMerge = null;
+            _mergeTrayReport = null;
+            UpdateTrayMergeStatus();
+            if (!_windowClosed)
+                SystemMergeButton.ToolTip = "Share new Windows connections across available internet links.";
         }
     }
 

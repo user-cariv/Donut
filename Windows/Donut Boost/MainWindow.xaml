@@ -365,29 +365,6 @@
                         </Border>
                         <ScrollViewer x:Name="PreviewDownloadView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
-                        <Expander Header="Download queue" Margin="0,6,0,8" Foreground="{StaticResource TextPrimaryBrush}">
-                            <StackPanel Margin="0,6,0,0">
-                                <WrapPanel>
-                                    <TextBox x:Name="QueueScheduleText" Width="70" MaxLength="5" ToolTip="Optional local start time in HH:mm"
-                                             AutomationProperties.Name="Optional start time in HH:mm" Margin="0,0,8,0"/>
-                                    <Button Content="Add to queue" Click="AddManualDownloadToQueue_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0"/>
-                                    <Button Content="Retry selected" Click="RetryQueuedDownload_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0"/>
-                                    <Button Content="Remove selected" Click="RemoveQueuedDownload_Click" Style="{StaticResource SecondaryButtonStyle}"/>
-                                </WrapPanel>
-                                <TextBlock x:Name="QueueFeedback" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Foreground="{StaticResource TextSecondaryBrush}"/>
-                                <ListView x:Name="DownloadQueueList" MaxHeight="147" Margin="0,5,0,0"
-                                          Background="{StaticResource SurfaceSubtleBrush}" Foreground="{StaticResource TextPrimaryBrush}">
-                                    <ListView.View>
-                                        <GridView>
-                                            <GridViewColumn Header="Download" DisplayMemberBinding="{Binding Name}" Width="220"/>
-                                            <GridViewColumn Header="Status" DisplayMemberBinding="{Binding StatusText}" Width="175"/>
-                                            <GridViewColumn Header="Details" DisplayMemberBinding="{Binding Detail}" Width="290"/>
-                                        </GridView>
-                                    </ListView.View>
-                                </ListView>
-                            </StackPanel>
-                        </Expander>
                         <DockPanel Margin="0,5,0,0">
                             <Button DockPanel.Dock="Right" VerticalAlignment="Center" Click="OpenBrowserExtensionButton_Click" Margin="10,0,0,0" Padding="12,4" Background="#211A12" BorderBrush="#826028" Foreground="#FFC466" Style="{StaticResource SecondaryButtonStyle}" Content="●  Browser extension"/>
                         <Border x:Name="ActiveTaskCard" Padding="1,4,1,2">
@@ -420,7 +397,7 @@
 
                                     <Grid Margin="0,4,0,2">
                                         <TextBlock x:Name="ProgressPercentTextBlock" Text="0%" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
-                                        <TextBlock x:Name="EtaTextBlock" Text="ETA: --:--" FontSize="12" FontWeight="SemiBold" Foreground="#78E2DB" HorizontalAlignment="Right"/>
+                                        <TextBlock x:Name="EtaTextBlock" Text="ETA: --:--" FontSize="12" FontWeight="SemiBold" Foreground="#60F4FF" HorizontalAlignment="Right"/>
                                     </Grid>
 
                                     </StackPanel>
@@ -433,7 +410,10 @@
                                     <TextBlock x:Name="SteamGameSize" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
                                     <ProgressBar x:Name="SteamGameProgress" Height="5" Maximum="100" Margin="0,5,0,3"
                                                  Background="#322A26" Foreground="#FF9A16" BorderThickness="0"/>
-                                    <TextBlock x:Name="SteamGameEta" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                    <DockPanel>
+                                        <TextBlock x:Name="SteamGameRate" DockPanel.Dock="Right" Margin="12,0,0,0" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <TextBlock x:Name="SteamGameEta" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#60F4FF"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -455,7 +435,7 @@
                                         </Path>
                                         <Path x:Name="MobileRateArc" Stroke="#9783FF" StrokeThickness="11" StrokeStartLineCap="Round" StrokeEndLineCap="Round"><Path.Effect><DropShadowEffect Color="#8B7BFF" BlurRadius="14" ShadowDepth="0" Opacity="0.5"/></Path.Effect></Path>
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock x:Name="SpeedGaugeHeading" Text="C O M B I N E D" FontSize="10" Foreground="#B1A0E0" HorizontalAlignment="Center"/>
+                                            <TextBlock x:Name="SpeedGaugeHeading" Text="N E T W O R K" FontSize="10" Foreground="#B1A0E0" HorizontalAlignment="Center"/>
                                             <TextBlock x:Name="CombinedSpeedTextBlock" Text="0.0" FontSize="56" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#F4EFE6"/>
                                             <TextBlock x:Name="CombinedSpeedUnitTextBlock" Text="Mbps" FontSize="13" HorizontalAlignment="Center" Foreground="#B1A0E0"/>
                                             <TextBlock x:Name="LiveSpeedGaugeDetail" Text="{Binding Text, ElementName=FileSizeTextBlock}" FontSize="10" ToolTip="Gauge measures all Windows receive traffic" Foreground="#A29ABA" HorizontalAlignment="Center" Margin="0,5,0,0"/>
@@ -467,6 +447,9 @@
                                 <WrapPanel HorizontalAlignment="Center" Margin="0,9,0,8">
                                     <TextBlock x:Name="WifiSummaryText" Text="Wi-Fi: Off" FontSize="13" Foreground="#FFB63E" VerticalAlignment="Center" Margin="0,0,14,0"/>
                                     <TextBlock x:Name="TetherSummaryText" Text="Ethernet: Off" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    <Button x:Name="SystemMergeButton" Content="Start system merge" Click="SystemMergeButton_Click"
+                                            Margin="14,0,0,0" Style="{StaticResource SecondaryButtonStyle}"
+                                            ToolTip="Share new Windows connections across available internet links."/>
                                     <Border Width="1" Height="16" Background="#24FFFFFF" Margin="14,0" VerticalAlignment="Center"/>
                                     <Button x:Name="SpeedTestButton" Content="Speed test" Click="SpeedTestButton_Click"
                                             Height="28" Padding="11,0,13,0" Foreground="#FFD08A" FontSize="12.5"

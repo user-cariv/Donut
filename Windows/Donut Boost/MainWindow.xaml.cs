@@ -27,17 +27,17 @@ public partial class MainWindow : Window
     private bool _checkingStartupLicense;
     private bool _windowClosed;
     private CancellationTokenSource? _updateCancellation;
-    private readonly DownloadQueue _downloadQueue = new();
-    private readonly DispatcherTimer _downloadQueueTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private Guid? _activeBrowserDownload;
+    private readonly Dictionary<Guid, string> _browserDownloadResults = new();
     private bool _runningTransfer;
-    private readonly Dictionary<Guid, (string CookieHeader, DateTimeOffset Expiry)> _browserSessions = new();
     private readonly Dictionary<string, long> _savedAdapterDataLimits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _dailyAdapterLimits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, double> _systemMergeCaps = new(StringComparer.Ordinal);
     private static readonly string SpeedLimitsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DonutBoost", "speed-limits.json");
     private sealed record SpeedLimits(Dictionary<string, long>? DataLimits, Dictionary<string, long>? DailyLimits,
-        [property: JsonPropertyName("WifiMbps")] double DownloadMbps = 0, Dictionary<string, double>? SystemMergeCaps = null);
+        [property: JsonPropertyName("WifiMbps")] double DownloadMbps = 0, Dictionary<string, double>? SystemMergeCaps = null,
+        bool PauseMergeWithOneLink = true, bool MergeAllowPartialIPv6 = false);
 
     public MainWindow()
     {
@@ -73,10 +73,6 @@ public partial class MainWindow : Window
         _downloader.ProgressUpdated += OnProgressUpdated;
         _downloader.StatusChanged += OnStatusChanged;
         _downloader.LogReceived += OnLogReceived;
-        try { _downloadQueue.Load(); }
-        catch (Exception ex) { OnLogReceived($"Could not load the download queue: {ex.Message}"); }
-        DownloadQueueList.ItemsSource = _downloadQueue.Entries;
-        _downloadQueueTimer.Tick += DownloadQueueTimer_Tick;
 
 
         UpdateLicenseUI();
@@ -100,7 +96,6 @@ public partial class MainWindow : Window
             UpdateLicenseUI();
         };
         Loaded += MainWindow_Loaded;
-        ContentRendered += StartSystemMergeOnFirstRender;
 
     }
 
@@ -193,7 +188,6 @@ public partial class MainWindow : Window
             UpdateLicenseUI();
 
             _licenseTimer.Start();
-            _downloadQueueTimer.Start();
             _steamDownloadTimer.Tick += SteamDownloadTimer_Tick;
             _steamDownloadTimer.Start();
             _ = Task.Run(async () =>
@@ -464,6 +458,8 @@ public partial class MainWindow : Window
             if (!File.Exists(SpeedLimitsPath)) return;
             var settings = JsonSerializer.Deserialize<SpeedLimits>(File.ReadAllText(SpeedLimitsPath));
             if (settings is null) return;
+            _pauseMergeWithOneLink = settings.PauseMergeWithOneLink;
+            _mergeAllowPartialIPv6 = settings.MergeAllowPartialIPv6;
             if (IsValidNetworkSpeedLimit(settings.DownloadMbps))
                 SetDownloadLimit(settings.DownloadMbps);
             if (settings.DataLimits is not null)
@@ -489,7 +485,8 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(Path.GetDirectoryName(SpeedLimitsPath)!);
             string pending = SpeedLimitsPath + ".tmp";
             File.WriteAllText(pending, JsonSerializer.Serialize(new SpeedLimits(
-                _savedAdapterDataLimits, _dailyAdapterLimits, _downloader.Throttler.CurrentLimitMbps, _systemMergeCaps)));
+                _savedAdapterDataLimits, _dailyAdapterLimits, _downloader.Throttler.CurrentLimitMbps, _systemMergeCaps,
+                _pauseMergeWithOneLink, _mergeAllowPartialIPv6)));
             File.Move(pending, SpeedLimitsPath, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -505,32 +502,9 @@ public partial class MainWindow : Window
             string state = adapter.IsEnabled ? "ON (Active)" : "OFF (Paused)";
             OnLogReceived($"[{adapter.IconGlyph} {adapter.Name} ({adapter.TypeLabel})] {state} for Donut's direct downloads. System routing was not changed.");
 
-            SyncDownloadModeRadios();
-            UpdateAdaptersUI();
+            if (_speedTestCancellation is not null) RestoreLiveSpeedGauge();
+            _bondingManager.ApplyManualSelection();
         }
-    }
-
-    private void SyncDownloadModeRadios()
-    {
-        var adapters = _bondingManager.Adapters;
-        bool wifiActive = adapters.Any(a => !a.IsMobilePhone && a.IsEnabled);
-        bool mobileActive = adapters.Any(a => a.IsMobilePhone && a.IsEnabled);
-
-        if (wifiActive && mobileActive)
-        {
-            _bondingManager.CurrentMode = BondingMode.CombineAll;
-        }
-        else if (wifiActive && !mobileActive)
-        {
-            _bondingManager.CurrentMode = BondingMode.WifiOnly;
-        }
-        else if (!wifiActive && mobileActive)
-        {
-            _bondingManager.CurrentMode = BondingMode.MobileDataOnly;
-        }
-
-        // Adapter selection is local to Donut's direct downloader. Never rewrite
-        // system routes or interface metrics; Windows keeps the user's default Wi-Fi.
     }
 
     private void PostToUi(Action action)
@@ -564,11 +538,10 @@ public partial class MainWindow : Window
         }
         SyncPreviewAdapters(adapters.OrderBy(adapter => adapter.IsWifi ? 0 : adapter.IsMobilePhone ? 1 : 2).ToArray());
 
-        int activeCount = adapters.Count(a => a.IsEnabled && a.IsOnline);
+        int activeCount = _bondingManager.GetActiveEnabledAdapters().Count;
         AdapterCountTextBlock.Text = $"{activeCount} of {adapters.Count} Active";
 
-        var activeNames = adapters.Where(a => a.IsEnabled && a.IsOnline).Select(a => $"{a.IconGlyph} {a.Name}");
-        FooterActiveConnectionsText.Text = $"{activeCount} active connections";
+        FooterActiveConnectionsText.Text = activeCount == 0 ? MissingDownloadLinkMessage() : $"{activeCount} active connections";
         UpdateFooterSpeedLimitText();
 
         bool wifiOn = adapters.Any(adapter => adapter.IsWifi && adapter.IsEnabled && adapter.IsOnline);
@@ -581,6 +554,13 @@ public partial class MainWindow : Window
         TetherSummaryText.SetResourceReference(TextBlock.ForegroundProperty,
             tetherOn || ethernetOn ? "EthernetOnlineBrush" : "TextSecondaryBrush");
     }
+
+    private string MissingDownloadLinkMessage() => _bondingManager.CurrentMode switch
+    {
+        BondingMode.WifiOnly => "Connect to Wi-Fi to download in Wi-Fi only mode.",
+        BondingMode.MobileDataOnly => "Connect a phone with USB tethering or a cellular adapter.",
+        _ => "Connect and enable an internet adapter to download."
+    };
 
     private void OnProgressUpdated(DownloadSession session)
     {
@@ -720,8 +700,7 @@ public partial class MainWindow : Window
         var activeAdapters = _bondingManager.GetActiveEnabledAdapters();
         if (activeAdapters.Count == 0)
         {
-            MessageBox.Show("No active network connections enabled for this mode! Please check your Wi-Fi, tether your mobile phone via USB, or switch to Combine Both.", 
-                "Donut Boost", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(MissingDownloadLinkMessage(), "Donut Boost", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -751,18 +730,12 @@ public partial class MainWindow : Window
     internal BrowserCaptureReply HandleBrowserCapture(BrowserCaptureRequest request)
     {
         if (_windowClosed || request.Id == Guid.Empty) return new("unavailable");
-        var existing = _downloadQueue.Entries.FirstOrDefault(entry => entry.Id == request.Id);
-        if (existing is not null)
-            return new(existing.Status switch
-            {
-                QueueEntryStatus.Queued or QueueEntryStatus.Downloading => "accepted",
-                QueueEntryStatus.Completed => "completed",
-                _ => "failed"
-            });
+        if (_activeBrowserDownload == request.Id) return new("accepted");
+        if (_browserDownloadResults.TryGetValue(request.Id, out var result)) return new(result);
         bool withBrowserSession = request.Action == "authenticated";
-        if (request.Action != "queue" && !withBrowserSession) return new("missing");
-        if (_checkingStartupLicense || _updateCancellation != null || !_licenseManager.CurrentLicense.IsActive ||
-            _bondingManager.GetActiveEnabledAdapters().Count == 0 || _downloadQueue.Entries.Count > 500 ||
+        if (request.Action is not ("queue" or "download") && !withBrowserSession) return new("missing");
+        if (_runningTransfer || _speedTestCancellation != null || _checkingStartupLicense || _updateCancellation != null ||
+            !_licenseManager.CurrentLicense.IsActive || _bondingManager.GetActiveEnabledAdapters().Count == 0 ||
             (!withBrowserSession && request.ExpectedBytes is not > 0) ||
             request.Url is null || request.Url.Length > 8192 || request.Url.Any(char.IsControl) ||
             !Uri.TryCreate(request.Url, UriKind.Absolute, out var uri) ||
@@ -774,81 +747,32 @@ public partial class MainWindow : Window
             header.Any(character => character is < ' ' or > '~')))
             return new("unavailable");
 
-        var name = Path.GetFileName(uri.LocalPath.TrimEnd('/'));
-        var entry = new QueuedDownload(request.Id, uri.AbsoluteUri, _outputFolder,
-            string.IsNullOrWhiteSpace(name) ? uri.Host : name, null, QueueEntryStatus.Queued,
-            ExpectedBytes: request.ExpectedBytes, RequiresBrowserSession: withBrowserSession);
-        _downloadQueue.Entries.Add(entry);
-        try { _downloadQueue.Save(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        {
-            _downloadQueue.Entries.Remove(entry);
-            OnLogReceived("Could not save the browser download to the queue. Chrome or Edge will keep the download.");
-            return new("unavailable");
-        }
-        if (withBrowserSession)
-            _browserSessions[request.Id] = (request.CookieHeader!, DateTimeOffset.UtcNow.AddMinutes(5));
+        _activeBrowserDownload = request.Id;
+        _ = RunBrowserDownloadAsync(request.Id, uri, request.ExpectedBytes,
+            withBrowserSession ? request.CookieHeader : null);
         return new("accepted");
     }
 
-    private async void DownloadQueueTimer_Tick(object? sender, EventArgs e)
+    private async Task RunBrowserDownloadAsync(Guid id, Uri uri, long? expectedBytes, string? cookieHeader)
     {
-        var now = DateTimeOffset.UtcNow;
-        foreach (var id in _browserSessions.Where(session => session.Value.Expiry <= now).Select(session => session.Key).ToArray())
-            _browserSessions.Remove(id);
-        if (_windowClosed || _checkingStartupLicense || _updateCancellation != null || _runningTransfer ||
-            !_licenseManager.CurrentLicense.IsActive || _bondingManager.GetActiveEnabledAdapters().Count == 0) return;
-
-        var entry = _downloadQueue.Entries.FirstOrDefault(item => item.Status == QueueEntryStatus.Queued &&
-            (item.ScheduledAt == null || item.ScheduledAt <= now) &&
-            (!UsenetDownload.IsInput(item.Input) || _downloader.UsenetSettings != null));
-        if (entry == null) return;
-
-        string? browserCookieHeader = null;
-        if (entry.RequiresBrowserSession)
-        {
-            if (!_browserSessions.Remove(entry.Id, out var browserSession) || browserSession.Expiry <= DateTimeOffset.UtcNow)
-            {
-                _downloadQueue.Replace(entry with { Status = QueueEntryStatus.Interrupted, Detail = "Send this link again from your signed-in browser." });
-                SaveDownloadQueue();
-                return;
-            }
-            browserCookieHeader = browserSession.CookieHeader;
-        }
-
-        _downloadQueue.Replace(entry with { Status = QueueEntryStatus.Downloading });
-        SaveDownloadQueue();
+        string result = "failed";
         try
         {
-            await RunDownloadAsync(entry.Input, entry.Folder, entry.ExpectedBytes, browserCookieHeader);
-            if (_windowClosed) return;
-            var session = _downloader.CurrentSession;
-            var status = session?.Status switch
-            {
-                DownloadStatus.Completed => QueueEntryStatus.Completed,
-                DownloadStatus.Cancelled => QueueEntryStatus.Cancelled,
-                _ => QueueEntryStatus.Failed
-            };
-            _downloadQueue.Replace(entry with
-            {
-                Name = string.IsNullOrEmpty(session?.FileName) ? entry.Name : session.FileName,
-                Status = status,
-                Detail = session?.ErrorMessage
-            });
+            await RunDownloadAsync(uri.AbsoluteUri, _outputFolder, expectedBytes, cookieHeader);
+            if (_downloader.CurrentSession?.Status == DownloadStatus.Completed)
+                result = "completed";
         }
         catch (Exception ex)
         {
-            if (_windowClosed) return;
-            _downloadQueue.Replace(entry with { Status = QueueEntryStatus.Failed, Detail = ex.Message });
-            OnLogReceived($"Queued download error: {ex.Message}");
+            OnLogReceived($"Browser download error: {ex.Message}");
         }
-        SaveDownloadQueue();
-    }
-
-    private void SaveDownloadQueue()
-    {
-        try { _downloadQueue.Save(); }
-        catch (Exception ex) { OnLogReceived($"Could not save the download queue: {ex.Message}"); }
+        finally
+        {
+            if (_browserDownloadResults.Count >= 64)
+                _browserDownloadResults.Remove(_browserDownloadResults.Keys.First());
+            _browserDownloadResults[id] = result;
+            _activeBrowserDownload = null;
+        }
     }
 
     private void PauseResumeButton_Click(object sender, RoutedEventArgs e)
@@ -1170,7 +1094,6 @@ public partial class MainWindow : Window
         _speedTestCancellation?.Cancel();
         DisposeNotificationArea();
         _stopSystemMerge?.Set();
-        _downloadQueueTimer.Stop();
         _steamDownloadTimer.Stop();
         _updateCancellation?.Cancel();
         _autoUpdateTimer?.Stop();

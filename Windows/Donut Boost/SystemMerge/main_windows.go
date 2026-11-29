@@ -31,7 +31,7 @@ func main() {
 }
 
 func runSystemMerge() (runErr error) {
-	if (len(os.Args) != 3 && len(os.Args) != 4) || !windows.GetCurrentProcessToken().IsElevated() {
+	if len(os.Args) < 3 || len(os.Args) > 5 || !windows.GetCurrentProcessToken().IsElevated() {
 		return fmt.Errorf("start System merge from Donut Boost")
 	}
 	pid, err := strconv.ParseUint(os.Args[1], 10, 32)
@@ -73,10 +73,17 @@ func runSystemMerge() (runErr error) {
 		}
 	}()
 	var limits map[string]float64
-	if len(os.Args) == 4 {
+	if len(os.Args) >= 4 {
 		limits, err = parseSpeedCaps(os.Args[3])
 		if err != nil {
 			return err
+		}
+	}
+	options := uint64(1)
+	if len(os.Args) == 5 {
+		options, err = strconv.ParseUint(os.Args[4], 10, 2)
+		if err != nil {
+			return fmt.Errorf("invalid System Merge options")
 		}
 	}
 
@@ -114,7 +121,11 @@ func runSystemMerge() (runErr error) {
 	scheduler.SetLimits(limits)
 	scheduler.SetAuto(true)
 	balancer := engine.NewBalancer(scheduler)
-	balancer.SetV6Mode(engine.V6Auto)
+	if options&2 != 0 {
+		balancer.SetV6Mode(engine.V6On)
+	} else {
+		balancer.SetV6Mode(engine.V6Auto)
+	}
 	done := make(chan struct{})
 	defer close(done)
 	go scheduler.RunProbes(done)
@@ -123,13 +134,18 @@ func runSystemMerge() (runErr error) {
 	tunnel := tun.New(balancer)
 	defer tunnel.Close()
 
-	report("Using normal Windows routing while merge waits for two working links. " + summarizeLinks(scheduler.Snapshot(), skipped))
+	pausePolicy := autoPauser{enabled: options&1 != 0}
+	pausePolicy.start(true)
+	if !pausePolicy.enabled {
+		if err := tunnel.On(); err != nil {
+			return err
+		}
+	}
+	report(trayLinkReport(tunnel.IsOn(), scheduler.Snapshot(), skipped))
 	if err := windows.SetEvent(ready); err != nil {
 		return err
 	}
 	last := time.Now()
-	pausePolicy := autoPauser{enabled: true}
-	pausePolicy.start(true)
 	var restoreError error
 	for {
 		result, err := windows.WaitForMultipleObjects(handles, false, 1000)
@@ -160,12 +176,9 @@ func runSystemMerge() (runErr error) {
 				restoreError = nil
 			}
 		}
-		message := summarizeLinks(slots, skipped)
-		if !tunnel.IsOn() {
-			message = "Using normal Windows routing while merge waits for two working links. " + message
-			if restoreError != nil {
-				message += fmt.Sprintf(" Last merge attempt: %v", restoreError)
-			}
+		message := trayLinkReport(tunnel.IsOn(), slots, skipped)
+		if restoreError != nil {
+			message += fmt.Sprintf("\nLast merge attempt: %v", restoreError)
 		}
 		report(message)
 		last = now
@@ -277,6 +290,32 @@ func summarizeLinks(slots []engine.SlotStats, skipped []nics.Skip) string {
 		}
 	}
 	return "Links: " + strings.Join(lines, "; ")
+}
+
+func trayLinkReport(merging bool, slots []engine.SlotStats, skipped []nics.Skip) string {
+	const bytesToMbps = 8.0 / 1_000_000
+	var down, up float64
+	var lines []string
+	for _, slot := range slots {
+		if !slot.Present {
+			continue
+		}
+		down += slot.LinkIn
+		up += slot.LinkOut
+		lines = append(lines, fmt.Sprintf("%s · ↓%.1f ↑%.1f Mbps · IPv4 %s / IPv6 %s",
+			slot.Name, slot.LinkIn*bytesToMbps, slot.LinkOut*bytesToMbps, slot.State, slot.State6))
+	}
+	for _, adapter := range skipped {
+		if strings.HasPrefix(adapter.Reason, "no default gateway") || adapter.Reason == "no usable IP address" {
+			lines = append(lines, fmt.Sprintf("%s · %s", adapter.Name, adapter.Reason))
+		}
+	}
+	status := "Merging"
+	if !merging {
+		status = "Waiting for two links"
+	}
+	header := fmt.Sprintf("%s · ↓%.1f ↑%.1f Mbps", status, down*bytesToMbps, up*bytesToMbps)
+	return strings.Join(append([]string{header}, lines...), "\n")
 }
 
 func openReport(session string) (func(string), func(), error) {

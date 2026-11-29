@@ -28,6 +28,12 @@ public partial class MainWindow
             MessageBox.Show(this, "Finish the current Donut transfer before running a speed test.", "Speed test");
             return;
         }
+        var adapters = _bondingManager.GetActiveEnabledAdapters();
+        if (adapters.Count == 0)
+        {
+            MessageBox.Show(this, MissingDownloadLinkMessage(), "Speed test");
+            return;
+        }
 
         _speedTestResultTimer.Stop();
         using var cancellation = new CancellationTokenSource();
@@ -66,12 +72,12 @@ public partial class MainWindow
 
         try
         {
-            using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
-            double mbps = await MeasureDownloadMbpsAsync(client, deadline.Token, bytes => Interlocked.Add(ref received, bytes));
+            var clients = adapters.Select(adapter => _bondingManager.GetOrCreateClient(adapter)).ToArray();
+            double mbps = await MeasureDownloadMbpsAsync(clients, deadline.Token, bytes => Interlocked.Add(ref received, bytes));
             if (cancellation.IsCancellationRequested) return;
             UpdateSpeedTestTarget(mbps);
             SpeedTestGaugeDetail.Visibility = Visibility.Collapsed;
-            OnLogReceived($"Speed test complete: {mbps:F1} Mbps (Cloudflare, 192 MiB measured).");
+            OnLogReceived($"Speed test complete: {mbps:F1} Mbps across {clients.Length} selected connection(s).");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
@@ -153,27 +159,32 @@ public partial class MainWindow
         if (CombinedSpeedUnitTextBlock.Text != unit) CombinedSpeedUnitTextBlock.Text = unit;
     }
 
-    internal static async Task<double> MeasureDownloadMbpsAsync(HttpClient client, CancellationToken token,
-        Action<int>? onBytesReceived = null)
+    internal static Task<double> MeasureDownloadMbpsAsync(HttpClient client, CancellationToken token,
+        Action<int>? onBytesReceived = null) => MeasureDownloadMbpsAsync(new[] { client }, token, onBytesReceived);
+
+    private static async Task<double> MeasureDownloadMbpsAsync(IReadOnlyList<HttpClient> clients, CancellationToken token,
+        Action<int>? onBytesReceived)
     {
-        const int streamCount = 12;
+        int streamCount = Math.Max(12, clients.Count);
         const int warmupBytes = 512 * 1024;
         const int bytesPerRequest = 8 * 1024 * 1024;
         string run = Guid.NewGuid().ToString("N");
-        await Task.WhenAll(Enumerable.Range(0, streamCount).Select(index => DownloadAsync(index, warmupBytes, null)))
+        await Task.WhenAll(Enumerable.Range(0, streamCount)
+                .Select(index => DownloadAsync(clients[index % clients.Count], index, warmupBytes, null)))
             .ConfigureAwait(false);
         var clock = Stopwatch.StartNew();
         var counts = await Task.WhenAll(Enumerable.Range(0, streamCount).Select(MeasureStreamAsync)).ConfigureAwait(false);
-        return counts.Sum() * 8.0 / clock.Elapsed.TotalSeconds / 1_000_000;
+        return counts.Sum(count => (long)count) * 8.0 / clock.Elapsed.TotalSeconds / 1_000_000;
 
         async Task<int> MeasureStreamAsync(int index)
         {
-            int first = await DownloadAsync(index, bytesPerRequest, onBytesReceived).ConfigureAwait(false);
-            int second = await DownloadAsync(index + streamCount, bytesPerRequest, onBytesReceived).ConfigureAwait(false);
+            var client = clients[index % clients.Count];
+            int first = await DownloadAsync(client, index, bytesPerRequest, onBytesReceived).ConfigureAwait(false);
+            int second = await DownloadAsync(client, index + streamCount, bytesPerRequest, onBytesReceived).ConfigureAwait(false);
             return first + second;
         }
 
-        async Task<int> DownloadAsync(int index, int requestedBytes, Action<int>? onRead)
+        async Task<int> DownloadAsync(HttpClient client, int index, int requestedBytes, Action<int>? onRead)
         {
             using var response = await client.GetAsync(
                 $"https://speed.cloudflare.com/__down?bytes={requestedBytes}&run={run}&stream={index}",

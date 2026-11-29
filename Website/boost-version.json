@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.0.14",
+  "latestVersion": "1.0.15",
   "minRequiredVersion": "1.0.0",
   "releaseDate": "2026-11-29",
-  "releaseNotes": "Steam download speed now uses recent Steam-reported samples or a labeled estimate from download progress. This release also improves link selection and range handoffs.",
+  "releaseNotes": "Removed the download queue. Both, Wi-Fi only, and Mobile only now control the adapters used by direct downloads and speed tests. System Merge controls and connection status are available from the Windows notification area.",
   "downloadUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe",
   "fallbackUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe"
 }

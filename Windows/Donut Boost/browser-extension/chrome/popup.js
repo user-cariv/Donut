@@ -51,7 +51,7 @@ signedInButton.addEventListener("click", async () => {
       action: "authenticated", id: crypto.randomUUID(), url: url.href, cookieHeader
     });
     if (response?.status !== "accepted") throw new Error("Open the licensed Donut Boost app and try again.");
-    feedback.textContent = "Added to Donut Boost’s download queue.";
+    feedback.textContent = "Download started in Donut Boost.";
   } catch (error) {
     feedback.textContent = error.message;
   } finally {

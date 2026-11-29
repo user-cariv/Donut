@@ -30,8 +30,8 @@ public partial class MainWindow
     {
         if (sender is RadioButton { Tag: string tag } && Enum.TryParse(tag, out BondingMode mode))
         {
+            if (_speedTestCancellation is not null) RestoreLiveSpeedGauge();
             _bondingManager.SetMode(mode);
-            UpdateAdaptersUI();
         }
     }
 
