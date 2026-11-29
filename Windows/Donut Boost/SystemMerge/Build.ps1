@@ -23,10 +23,56 @@ $command = Join-Path $source 'cmd/donut-system-merge'
 New-Item -ItemType Directory $command | Out-Null
 Copy-Item (Join-Path $PSScriptRoot '*.go') $command
 
+function Update-PinnedSource($Path, $Before, $After) {
+    $content = [IO.File]::ReadAllText($Path)
+    if (!$content.Contains($Before)) { throw "Pinned source changed in $Path." }
+    [IO.File]::WriteAllText($Path, $content.Replace($Before, $After))
+}
+
+# Windows can assign different interface indices to IPv4 and IPv6, and can
+# change either index when a USB tether reconnects under the same display name.
+$nicDirectory = Join-Path $source 'internal/nics'
+$windowsInfo = Join-Path $nicDirectory 'info_windows.go'
+Update-PinnedSource $windowsInfo 'v4, v6  bool' "ipv6Index int`nv4, v6  bool"
+Update-PinnedSource $windowsInfo 'cur.virtual, cur.desc = info.virtual, info.desc' "cur.virtual, cur.desc = info.virtual, info.desc`ncur.ipv6Index = int(a.Ipv6IfIndex)"
+$nicDiscovery = Join-Path $nicDirectory 'nics.go'
+Update-PinnedSource $nicDiscovery 'Index  int' "Index6 int`nIndex  int"
+Update-PinnedSource $nicDiscovery 'IP: ip4, IP6: ip6, Weight: w' 'Index6: ai.ipv6Index, IP: ip4, IP6: ip6, Weight: w'
+
 # Retain the pinned scheduler's health and fallback logic while accounting for link load.
 $engineDirectory = Join-Path $source 'internal/engine'
 Copy-Item (Join-Path $PSScriptRoot 'Scheduler/*.go') $engineDirectory
 $schedulerPath = Join-Path $engineDirectory 'sched.go'
+Update-PinnedSource $schedulerPath 'Index int' "Index int`nindex6 int`ndonutDelay [2]atomic.Int64`ndonutBaseRTT [2]atomic.Int64"
+$resetPresence = @'
+	for _, sl := range s.slots {
+		sl.present = false
+	}
+'@
+Update-PinnedSource $schedulerPath $resetPresence.Replace("`r`n", "`n") '	seen := make(map[*Slot]bool, len(nics))'
+Update-PinnedSource $schedulerPath 'if sl.key == n.Name {' 'if sl.present && sl.key == n.Name && sl.Index == n.Index && sl.index6 == n.Index6 {'
+Update-PinnedSource $schedulerPath 'Index: n.Index, key:' 'Index: n.Index, index6: n.Index6, key:'
+Update-PinnedSource $schedulerPath 's.slots = append(s.slots, sl)' "s.slots = append(s.slots, sl)`nseen[sl] = true"
+Update-PinnedSource $schedulerPath 'found.present = true' 'seen[found] = true'
+Update-PinnedSource $schedulerPath 'if sl.present || sl.active.Load() > 0 {' "sl.present = seen[sl]`nif sl.present || sl.active.Load() > 0 {"
+foreach ($name in 'probe.go', 'balancer.go', 'flowconn.go') {
+    Update-PinnedSource (Join-Path $engineDirectory $name) 'nics.ForceEgress(sl.Index, f == Fam6)' 'nics.ForceEgress(sl.donutInterfaceIndex(f), f == Fam6)'
+}
+$probePath = Join-Path $engineDirectory 'probe.go'
+$sampleProbe = @'
+started := time.Now()
+if c, err := d.Dial(network, t); err == nil {
+    if t == probeTargets[f][0] {
+        elapsed := int64(time.Since(started))
+        baseline := sl.donutBaseRTT[f].Load()
+        if baseline == 0 || elapsed < baseline {
+            baseline = elapsed
+            sl.donutBaseRTT[f].Store(baseline)
+        }
+        sl.donutDelay[f].Store(elapsed - baseline)
+    }
+'@
+Update-PinnedSource $probePath 'if c, err := d.Dial(network, t); err == nil {' $sampleProbe
 $scheduler = [IO.File]::ReadAllText($schedulerPath)
 $originalScore = 'if score := float64(load+1) / sl.weight[f]; score < bestScore {'
 if (!$scheduler.Contains($originalScore)) { throw 'Pinned scheduler scoring code changed.' }
@@ -70,6 +116,8 @@ func systemDirectory() string {
 
 Push-Location $source
 try {
+    gofmt -w internal/nics/nics.go internal/nics/info_windows.go internal/engine/sched.go internal/engine/probe.go
+    if ($LASTEXITCODE -ne 0) { throw 'System Merge sources could not be formatted.' }
     go test ./cmd/donut-system-merge ./internal/engine ./internal/nics ./internal/tun
     if ($LASTEXITCODE -ne 0) { throw 'System Merge engine tests failed.' }
     go build -trimpath -o (Join-Path $destination 'DonutBoost.SystemMerge.exe') ./cmd/donut-system-merge

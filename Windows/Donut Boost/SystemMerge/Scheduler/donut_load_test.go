@@ -1,6 +1,21 @@
 package engine
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+func TestDonutFlowScorePenalizesLatencyAboveBaseline(t *testing.T) {
+	clear := &Slot{weight: [2]float64{1}, peak: [2]float64{20_000_000}}
+	delayed := &Slot{weight: [2]float64{1}, peak: [2]float64{20_000_000}}
+	delayed.donutDelay[Fam4].Store(int64(75 * time.Millisecond))
+	if donutFlowScore(delayed, Fam4, 0, true) != 2*donutFlowScore(clear, Fam4, 0, true) {
+		t.Fatal("elevated latency should increase the automatic score")
+	}
+	if donutFlowScore(delayed, Fam4, 0, false) != donutFlowScore(clear, Fam4, 0, false) {
+		t.Fatal("manual weights should ignore latency")
+	}
+}
 
 func TestDonutFlowScorePrefersSpareCapacity(t *testing.T) {
 	saturated := &Slot{weight: [2]float64{1}, peak: [2]float64{20_000_000}, linkRateIn: 20_000_000}

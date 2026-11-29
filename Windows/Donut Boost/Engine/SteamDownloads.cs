@@ -8,7 +8,11 @@ namespace DonutBoost.Engine;
 
 internal static class SteamDownloads
 {
-    internal sealed record Download(string Name, long BytesDownloaded, long TotalBytes, double? RateMbps);
+    internal sealed record Download(string Name, long BytesDownloaded, long TotalBytes, double? RateMbps)
+    {
+        public string AppId { get; init; } = "";
+        public DateTime? RateSampleTime { get; init; }
+    }
 
     private static readonly Regex StateLine = new(@"^\[(?<time>[^\]]+)\] AppID (?<id>[0-9]+) App update changed : (?<state>.*)$");
     private static readonly Regex RateLine = new(@"^\[(?<time>[^\]]+)\] Current download rate: (?<rate>[0-9.]+) Mbps");
@@ -98,8 +102,8 @@ internal static class SteamDownloads
                 continue;
 
             double? measured = active.Count == 1 && rate is { } r && r.Time >= job.Value &&
-                now >= r.Time && now - r.Time < TimeSpan.FromSeconds(75) ? r.Mbps : null;
-            return new Download(name, downloaded, total, measured);
+                now >= r.Time && now - r.Time < TimeSpan.FromSeconds(10) ? r.Mbps : null;
+            return new Download(name, downloaded, total, measured) { AppId = job.Key, RateSampleTime = measured.HasValue ? rate?.Time : null };
         }
         return null;
     }

@@ -161,7 +161,9 @@ public partial class MainWindow
         double mobile = 0;
         foreach (var adapter in _previewAdapters)
         {
-            double speed = ApproachGaugeTarget(adapter.PreviewSpeedBps, adapter.CurrentSpeedBps, weight);
+            double speed = adapter.IsOnline
+                ? ApproachGaugeTarget(adapter.PreviewSpeedBps, adapter.CurrentSpeedBps, weight)
+                : 0;
             adapter.SetPreviewSpeed(speed);
             total += speed;
             if (adapter.IsWifi) wifi += speed;
@@ -171,7 +173,7 @@ public partial class MainWindow
         _liveGaugeMbps = total * 8 / 1_000_000.0;
         if (_showingSpeedTest) return;
 
-        SetSpeedGaugeValue(_liveGaugeMbps);
+        ShowCurrentLiveGauge();
         double scale = Math.Max(12_500_000, total);
         RenderPreviewGauge(wifi / scale, mobile / scale);
     }

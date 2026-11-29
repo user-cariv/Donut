@@ -713,6 +713,7 @@ public class MultiChannelDownloader
         var activeRanges = new Dictionary<DownloadChunk, TailRangeTransfer>();
         var handoffs = new Dictionary<DownloadChunk, (string AdapterId, TimeSpan Expires)>();
         var handedOff = new HashSet<DownloadChunk>();
+        var recentRangeRates = new Dictionary<string, (double Rate, TimeSpan At)>();
 
         LogReceived?.Invoke($"⚡ Bonding pipeline active: {chunks.Count} chunks of {DownloadSession.FormatBytes(chunkSize)} bonded across {adapters.Count} connection(s).");
 
@@ -820,7 +821,7 @@ public class MultiChannelDownloader
                                         pendingQueue.Remove(available);
                                         handoffs.Remove(chunk);
                                         chunk.AssignedAdapterId = adp.Id;
-                                        attempt = new TailRangeTransfer(adp, token);
+                                        attempt = new TailRangeTransfer(adp, chunk.BytesDownloaded, now, token);
                                         activeRanges.Add(chunk, attempt);
                                     }
                                     else if (pendingQueue.Count == 0 && adp.TotalBytesDownloaded > 0 &&
@@ -829,8 +830,19 @@ public class MultiChannelDownloader
                                     {
                                         foreach (var (candidate, source) in activeRanges)
                                         {
-                                            if (source.AdapterId == adp.Id || source.HandoffTo != null ||
-                                                !source.IsWaitingForNetwork || !handedOff.Add(candidate)) continue;
+                                            if (source.AdapterId == adp.Id || source.HandoffTo != null) continue;
+                                            long downloaded = candidate.BytesDownloaded;
+                                            long remaining = candidate.TotalBytes - downloaded;
+                                            if (remaining <= 0) continue;
+                                            double seconds = (now - source.StartedAt).TotalSeconds;
+                                            bool worthwhile = false;
+                                            if (seconds >= 2 && recentRangeRates.TryGetValue(adp.Id, out var alternate) &&
+                                                now - alternate.At < TimeSpan.FromSeconds(30))
+                                            {
+                                                double sourceRate = Math.Max(1, (downloaded - source.InitialBytes) / seconds);
+                                                worthwhile = 0.5 + remaining / alternate.Rate < 0.75 * remaining / sourceRate;
+                                            }
+                                            if ((!source.IsWaitingForNetwork && !worthwhile) || !handedOff.Add(candidate)) continue;
                                             source.HandOff(adp.Id);
                                             break;
                                         }
@@ -914,6 +926,10 @@ public class MultiChannelDownloader
                             lock (queueLock)
                             {
                                 activeRanges.Remove(chunk);
+                                double elapsed = (workerClock.Elapsed - adapterTransfer.StartedAt).TotalSeconds;
+                                long transferred = chunk.BytesDownloaded - bytesBeforeAttempt;
+                                if (success && transferred > 0 && elapsed > 0)
+                                    recentRangeRates[adp.Id] = (transferred / elapsed, workerClock.Elapsed);
                                 bool madeProgress = success || chunk.BytesDownloaded > bytesBeforeAttempt;
                                 recovery.Finish(workerClock.Elapsed, recoveryProbe, madeProgress,
                                     stalled: retryDelayMs > 0 && !_isPaused && adp.IsEnabled && adp.IsOnline);
@@ -1289,14 +1305,18 @@ public class MultiChannelDownloader
         private readonly AdapterTransferCancellation _transfer;
         private long _readStarted;
 
-        public TailRangeTransfer(NetworkAdapterInfo adapter, CancellationToken token)
+        public TailRangeTransfer(NetworkAdapterInfo adapter, long initialBytes, TimeSpan startedAt, CancellationToken token)
         {
             AdapterId = adapter.Id;
+            InitialBytes = initialBytes;
+            StartedAt = startedAt;
             _handoff = CancellationTokenSource.CreateLinkedTokenSource(token);
             _transfer = new AdapterTransferCancellation(adapter, _handoff.Token);
         }
 
         public string AdapterId { get; }
+        public long InitialBytes { get; }
+        public TimeSpan StartedAt { get; }
         public string? HandoffTo { get; private set; }
         public CancellationToken Token => _transfer.Token;
 

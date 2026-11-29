@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.0.13",
+  "latestVersion": "1.0.14",
   "minRequiredVersion": "1.0.0",
-  "releaseDate": "2026-11-26",
-  "releaseNotes": "System Merge now accounts for link load and per-adapter speed caps. Direct downloads adapt their parallel streams, recover from link stalls, and write ranges concurrently. The download queue supports scheduling and retries, and the app now downloads verified yEnc attachments from Usenet NZBs over TLS.",
+  "releaseDate": "2026-11-29",
+  "releaseNotes": "Steam download speed now uses recent Steam-reported samples or a labeled estimate from download progress. This release also improves link selection and range handoffs.",
   "downloadUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe",
   "fallbackUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe"
 }
