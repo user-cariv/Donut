@@ -169,6 +169,12 @@ public partial class MainWindow
 
     private void MovePreviewModePill(bool animate = true)
     {
+        if (PreviewBoth.IsChecked != true && PreviewWifi.IsChecked != true && PreviewMobile.IsChecked != true)
+        {
+            PreviewModePill.Visibility = Visibility.Hidden;
+            return;
+        }
+        PreviewModePill.Visibility = Visibility.Visible;
         var transform = (TranslateTransform)PreviewModePill.RenderTransform;
         int segment = PreviewMobile.IsChecked == true ? 2 : PreviewWifi.IsChecked == true ? 1 : 0;
         double target = PreviewModeTrack.ActualWidth * segment / 3;

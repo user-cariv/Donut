@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.0.18",
+  "latestVersion": "1.0.19",
   "minRequiredVersion": "1.0.0",
   "releaseDate": "2026-11-29",
-  "releaseNotes": "The Wi-Fi slider now updates the running System Merge cap, including when Wi-Fi is the only usable link. It applies to Steam and other traffic routed through System Merge, as well as Donut downloads.",
+  "releaseNotes": "System Merge falls back to normal Windows routing when all usable links disappear and keeps IPv6 available on capable links. Direct downloads recover more cleanly after adapter address changes. Adapter cards now show which links Donut downloads can use.",
   "downloadUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe",
   "fallbackUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe"
 }

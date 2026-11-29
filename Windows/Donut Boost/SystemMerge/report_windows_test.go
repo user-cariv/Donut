@@ -4,12 +4,38 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"net-merge/internal/engine"
 	"net-merge/internal/nics"
 )
+
+func TestRouteRecovery(t *testing.T) {
+	var recovery routeRecovery
+	now := time.Unix(1_700_000_000, 0)
+	for _, sample := range []struct {
+		seconds  int
+		on       bool
+		healthy  int
+		fallback bool
+		waiting  bool
+	}{
+		{0, true, 0, false, false},
+		{1, true, 1, false, false},
+		{2, true, 0, false, false},
+		{3, true, 0, false, false},
+		{4, true, 0, true, true},
+		{5, false, 1, false, true},
+		{9, false, 2, false, false},
+	} {
+		fallback, waiting := recovery.tick(now.Add(time.Duration(sample.seconds)*time.Second), sample.on, sample.healthy)
+		if fallback != sample.fallback || waiting != sample.waiting {
+			t.Fatalf("sample %v: fallback=%v waiting=%v", sample, fallback, waiting)
+		}
+	}
+}
 
 func TestParseSpeedCaps(t *testing.T) {
 	encode := func(value string) string { return base64.StdEncoding.EncodeToString([]byte(value)) }

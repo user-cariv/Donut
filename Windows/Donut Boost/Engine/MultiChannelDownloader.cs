@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.ComponentModel;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -1349,11 +1350,13 @@ public class MultiChannelDownloader
     {
         private readonly NetworkAdapterInfo _adapter;
         private readonly CancellationTokenSource _source;
+        private readonly (IPAddress? IPv4, IPAddress? IPv6, int Index4, int Index6) _binding;
         public CancellationToken Token { get; }
 
         public AdapterTransferCancellation(NetworkAdapterInfo adapter, CancellationToken sessionToken)
         {
             _adapter = adapter;
+            _binding = ReadBinding();
             _source = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
             Token = _source.Token;
             _adapter.PropertyChanged += OnAdapterChanged;
@@ -1362,13 +1365,16 @@ public class MultiChannelDownloader
 
         private void OnAdapterChanged(object? sender, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName is nameof(NetworkAdapterInfo.IsEnabled) or nameof(NetworkAdapterInfo.IsOnline))
+            if (args.PropertyName is nameof(NetworkAdapterInfo.IsEnabled) or nameof(NetworkAdapterInfo.IsOnline) or nameof(NetworkAdapterInfo.LocalIp))
                 CancelIfUnavailable();
         }
 
+        private (IPAddress?, IPAddress?, int, int) ReadBinding() =>
+            (_adapter.LocalIp, _adapter.LocalIPv6, _adapter.InterfaceIndex, _adapter.IPv6InterfaceIndex);
+
         private void CancelIfUnavailable()
         {
-            if (_adapter.IsEnabled && _adapter.IsOnline) return;
+            if (_adapter.IsEnabled && _adapter.IsOnline && _binding.Equals(ReadBinding())) return;
             try { _source.Cancel(); }
             catch (ObjectDisposedException) { }
         }

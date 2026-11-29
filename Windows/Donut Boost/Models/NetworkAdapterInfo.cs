@@ -78,7 +78,9 @@ public class NetworkAdapterInfo : INotifyPropertyChanged
 
     public string StatusPillText => IsEnabled ? "ON" : "OFF";
     public string StatusPillColor => IsEnabled ? "#10B981" : "#71717A";
-    public string ToggleTooltip => IsEnabled ? "Enabled for Donut downloads" : "Disabled for Donut downloads";
+    public string ToggleTooltip => IsEnabled
+        ? "Donut downloads can use this connection."
+        : "Donut downloads exclude this connection. The speed still shows all Windows traffic on it.";
 
     private bool _isOnline = true;
     public bool IsOnline

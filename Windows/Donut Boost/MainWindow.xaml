@@ -662,6 +662,18 @@
                                                                 </TextBlock>
                                                             </WrapPanel>
                                                             <TextBlock Text="{Binding TypeLabel}" FontSize="11" Foreground="#ADA3C2" TextWrapping="Wrap"/>
+                                                            <TextBlock FontSize="10" Foreground="#ADA3C2">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Text" Value="Excluded from Donut downloads"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsEnabled}" Value="True">
+                                                                                <Setter Property="Text" Value="Included in Donut downloads"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
                                                         </StackPanel>
 
                                                         <!-- Live speed and adapter controls -->
@@ -680,7 +692,7 @@
                                                                     </Style>
                                                                 </StackPanel.Style>
                                                                 <TextBlock Text="{Binding PreviewDisplaySpeed}" FontWeight="Bold" FontSize="17" Foreground="#F4EFE6" HorizontalAlignment="Right"
-                                                                           ToolTip="Live inbound traffic on this connection"/>
+                                                                           ToolTip="Incoming traffic from all Windows apps on this connection"/>
                                                                 <Polyline Points="{Binding PreviewSparkline}" Stroke="{Binding PreviewSparklineBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="74" Height="17" HorizontalAlignment="Right" Margin="0,3,0,0"/>
                                                             </StackPanel>
                                                             <Button Content="Data limits" Click="EditAdapterDataLimits_Click" HorizontalAlignment="Left" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="10">

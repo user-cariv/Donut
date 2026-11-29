@@ -131,11 +131,8 @@ func runSystemMerge() (runErr error) {
 	scheduler.SetLimits(appliedLimits)
 	scheduler.SetAuto(true)
 	balancer := engine.NewBalancer(scheduler)
-	if options&2 != 0 {
-		balancer.SetV6Mode(engine.V6On)
-	} else {
-		balancer.SetV6Mode(engine.V6Auto)
-	}
+	// Keep IPv6 destinations reachable when only one of the uplinks supports IPv6.
+	balancer.SetV6Mode(engine.V6On)
 	done := make(chan struct{})
 	defer close(done)
 	go scheduler.RunProbes(done)
@@ -155,6 +152,7 @@ func runSystemMerge() (runErr error) {
 	last := time.Now()
 	var nextCapAttempt time.Time
 	var restoreError error
+	var connectivity routeRecovery
 	startTunnel := func() {
 		restoreError = tunnel.On()
 		if restoreError != nil {
@@ -186,8 +184,17 @@ func runSystemMerge() (runErr error) {
 		}
 		scheduler.Tick(now.Sub(last))
 		slots := scheduler.Snapshot()
+		healthy := healthyLinkCount(slots)
+		fallback, waiting := connectivity.tick(now, tunnel.IsOn(), healthy)
+		if fallback {
+			tunnel.Off()
+			pausePolicy.start(true)
+			restoreError = nil
+		}
 		capNeedsTunnel := wifiCap > 0 && hasHealthyWifi(adapters, slots)
-		if capNeedsTunnel {
+		if waiting {
+			nextCapAttempt = time.Time{}
+		} else if capNeedsTunnel {
 			if pausePolicy.enabled {
 				pausePolicy.setEnabled(false, tunnel.IsOn())
 			}
@@ -200,7 +207,7 @@ func runSystemMerge() (runErr error) {
 			if options&1 != 0 && !pausePolicy.enabled {
 				pausePolicy.setEnabled(true, tunnel.IsOn())
 			}
-			switch pausePolicy.tick(now, tunnel.IsOn(), healthyLinkCount(slots), movingFlows(slots)) {
+			switch pausePolicy.tick(now, tunnel.IsOn(), healthy, movingFlows(slots)) {
 			case autoPause:
 				tunnel.Off()
 			case autoResume:
@@ -208,6 +215,9 @@ func runSystemMerge() (runErr error) {
 			}
 		}
 		message := trayLinkReport(tunnel.IsOn(), slots, skipped)
+		if waiting && !tunnel.IsOn() {
+			message = "Windows routing active while connections recover\n" + message
+		}
 		if capNeedsTunnel && tunnel.IsOn() {
 			message += fmt.Sprintf("\nWi-Fi cap: %g Mbps", wifiCap)
 		}
@@ -217,6 +227,29 @@ func runSystemMerge() (runErr error) {
 		report(message)
 		last = now
 	}
+}
+
+// Briefly tolerate a missed health sample, but do not leave the tunnel installed
+// when all its uplinks disappear. Give Windows time to recover before rejoining.
+type routeRecovery struct {
+	missingSince time.Time
+	retryAfter   time.Time
+}
+
+func (r *routeRecovery) tick(now time.Time, tunnelOn bool, healthy int) (fallback, waiting bool) {
+	if !tunnelOn || healthy > 0 {
+		r.missingSince = time.Time{}
+		return false, now.Before(r.retryAfter)
+	}
+	if r.missingSince.IsZero() {
+		r.missingSince = now
+	}
+	if now.Sub(r.missingSince) < 2*time.Second {
+		return false, false
+	}
+	r.missingSince = time.Time{}
+	r.retryAfter = now.Add(5 * time.Second)
+	return true, true
 }
 
 func openWifiLimit(session string) (func() float64, func(), error) {
