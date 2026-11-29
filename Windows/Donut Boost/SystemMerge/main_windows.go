@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -67,6 +68,11 @@ func runSystemMerge() (runErr error) {
 		return err
 	}
 	defer closeReport()
+	readWifiLimit, closeWifiLimit, err := openWifiLimit(session)
+	if err != nil {
+		return err
+	}
+	defer closeWifiLimit()
 	defer func() {
 		if runErr != nil {
 			report(runErr.Error())
@@ -121,7 +127,8 @@ func runSystemMerge() (runErr error) {
 		}
 	}
 	scheduler := engine.NewScheduler(adapters)
-	scheduler.SetLimits(limits)
+	appliedLimits := limitsWithWifiCap(limits, adapters, readWifiLimit())
+	scheduler.SetLimits(appliedLimits)
 	scheduler.SetAuto(true)
 	balancer := engine.NewBalancer(scheduler)
 	if options&2 != 0 {
@@ -146,7 +153,15 @@ func runSystemMerge() (runErr error) {
 	}
 	report(trayLinkReport(tunnel.IsOn(), scheduler.Snapshot(), skipped))
 	last := time.Now()
+	var nextCapAttempt time.Time
 	var restoreError error
+	startTunnel := func() {
+		restoreError = tunnel.On()
+		if restoreError != nil {
+			tunnel.Off()
+			pausePolicy.resumeFailed()
+		}
+	}
 	for {
 		result, err := windows.WaitForMultipleObjects(handles, false, 1000)
 		if err != nil {
@@ -158,31 +173,100 @@ func runSystemMerge() (runErr error) {
 		now := time.Now()
 		select {
 		case scan := <-updates:
+			adapters = scan.adapters
 			scheduler.Update(scan.adapters)
 			skipped = scan.skipped
 		default:
 		}
+		wifiCap := readWifiLimit()
+		effectiveLimits := limitsWithWifiCap(limits, adapters, wifiCap)
+		if !maps.Equal(appliedLimits, effectiveLimits) {
+			scheduler.SetLimits(effectiveLimits)
+			appliedLimits = effectiveLimits
+		}
 		scheduler.Tick(now.Sub(last))
 		slots := scheduler.Snapshot()
-		switch pausePolicy.tick(now, tunnel.IsOn(), healthyLinkCount(slots), movingFlows(slots)) {
-		case autoPause:
-			tunnel.Off()
-		case autoResume:
-			if err := tunnel.On(); err != nil {
+		capNeedsTunnel := wifiCap > 0 && hasHealthyWifi(adapters, slots)
+		if capNeedsTunnel {
+			if pausePolicy.enabled {
+				pausePolicy.setEnabled(false, tunnel.IsOn())
+			}
+			if !tunnel.IsOn() && !now.Before(nextCapAttempt) {
+				startTunnel()
+				nextCapAttempt = now.Add(10 * time.Second)
+			}
+		} else {
+			nextCapAttempt = time.Time{}
+			if options&1 != 0 && !pausePolicy.enabled {
+				pausePolicy.setEnabled(true, tunnel.IsOn())
+			}
+			switch pausePolicy.tick(now, tunnel.IsOn(), healthyLinkCount(slots), movingFlows(slots)) {
+			case autoPause:
 				tunnel.Off()
-				pausePolicy.resumeFailed()
-				restoreError = err
-			} else {
-				restoreError = nil
+			case autoResume:
+				startTunnel()
 			}
 		}
 		message := trayLinkReport(tunnel.IsOn(), slots, skipped)
+		if capNeedsTunnel && tunnel.IsOn() {
+			message += fmt.Sprintf("\nWi-Fi cap: %g Mbps", wifiCap)
+		}
 		if restoreError != nil {
 			message += fmt.Sprintf("\nLast merge attempt: %v", restoreError)
 		}
 		report(message)
 		last = now
 	}
+}
+
+func openWifiLimit(session string) (func() float64, func(), error) {
+	name := windows.StringToUTF16Ptr("Local\\DonutBoostMerge-" + session + "-WifiLimit")
+	kernel := windows.NewLazySystemDLL("kernel32.dll")
+	handle, _, callErr := kernel.NewProc("OpenFileMappingW").Call(windows.FILE_MAP_READ, 0, uintptr(unsafe.Pointer(name)))
+	if handle == 0 {
+		return nil, nil, callErr
+	}
+	defer windows.CloseHandle(windows.Handle(handle))
+	address, err := windows.MapViewOfFile(windows.Handle(handle), windows.FILE_MAP_READ, 0, 0, 8)
+	if err != nil {
+		return nil, nil, err
+	}
+	read := func() float64 {
+		raw := atomic.LoadInt64((*int64)(unsafe.Pointer(address)))
+		if raw < 100 || raw > 100_000_000 {
+			return 0
+		}
+		return float64(raw) / 1000
+	}
+	return read, func() { _ = windows.UnmapViewOfFile(address) }, nil
+}
+
+func limitsWithWifiCap(base map[string]float64, adapters []nics.Nic, mbps float64) map[string]float64 {
+	if mbps <= 0 {
+		return base
+	}
+	limits := make(map[string]float64, len(base)+1)
+	maps.Copy(limits, base)
+	for _, adapter := range adapters {
+		if adapter.WiFi {
+			limits[adapter.Name] = mbps
+		}
+	}
+	return limits
+}
+
+func hasHealthyWifi(adapters []nics.Nic, slots []engine.SlotStats) bool {
+	for _, adapter := range adapters {
+		if !adapter.WiFi {
+			continue
+		}
+		for _, slot := range slots {
+			if slot.Name == adapter.Name && slot.Present && (slot.State == "up" || slot.State6 == "up") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func parseSpeedCaps(value string) (map[string]float64, error) {

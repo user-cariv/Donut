@@ -57,6 +57,7 @@ public partial class MainWindow
     {
         if (_downloader.Throttler.CurrentLimitMbps != rate)
             _downloader.Throttler.SetLimitMbps(rate);
+        UpdateSystemMergeWifiLimit(rate);
         if (syncSlider)
         {
             double target = rate == 0 ? 3 :

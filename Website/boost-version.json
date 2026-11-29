@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.0.17",
+  "latestVersion": "1.0.18",
   "minRequiredVersion": "1.0.0",
   "releaseDate": "2026-11-29",
-  "releaseNotes": "The main gauge shows total network receive speed during Steam and other downloads. System Merge starts automatically after Windows approval and waits for two usable links. The tray shows its status.",
+  "releaseNotes": "The Wi-Fi slider now updates the running System Merge cap, including when Wi-Fi is the only usable link. It applies to Steam and other traffic routed through System Merge, as well as Donut downloads.",
   "downloadUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe",
   "fallbackUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe"
 }

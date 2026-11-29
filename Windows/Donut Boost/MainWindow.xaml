@@ -555,7 +555,7 @@
                                     <TextBlock x:Name="PreviewDownloadLimitText" DockPanel.Dock="Right" Text="Unlimited" Foreground="#FFB63E" FontWeight="SemiBold"/>
                                     <TextBlock Text="Wi-Fi speed limit" FontSize="15" Foreground="#F4EFE6" FontWeight="Bold"/>
                                 </DockPanel>
-                                <Slider x:Name="PreviewDownloadLimit" Minimum="-1" Maximum="3" Value="3" SmallChange="0.1" LargeChange="0.25" IsMoveToPointEnabled="True" ValueChanged="PreviewDownloadLimit_Changed" PreviewMouseDown="StopDownloadSliderAnimation" PreviewKeyDown="StopDownloadSliderAnimation" Margin="2,9,2,5" Height="22" AutomationProperties.Name="Wi-Fi speed limit for Donut downloads" ToolTip="Caps Wi-Fi speed for direct downloads and bonded torrents inside Donut Boost.">
+                                <Slider x:Name="PreviewDownloadLimit" Minimum="-1" Maximum="3" Value="3" SmallChange="0.1" LargeChange="0.25" IsMoveToPointEnabled="True" ValueChanged="PreviewDownloadLimit_Changed" PreviewMouseDown="StopDownloadSliderAnimation" PreviewKeyDown="StopDownloadSliderAnimation" Margin="2,9,2,5" Height="22" AutomationProperties.Name="Wi-Fi speed limit" ToolTip="Caps Wi-Fi traffic routed by System Merge and downloads handled by Donut. Existing connections may need to reconnect.">
                                     <Slider.Template>
                                         <ControlTemplate TargetType="Slider">
                                             <Grid>

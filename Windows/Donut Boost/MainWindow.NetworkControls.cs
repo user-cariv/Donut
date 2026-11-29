@@ -15,6 +15,10 @@ namespace DonutBoost;
 public partial class MainWindow
 {
     private EventWaitHandle? _stopSystemMerge;
+    private MemoryMappedViewAccessor? _systemMergeWifiLimit;
+
+    private void UpdateSystemMergeWifiLimit(double mbps) =>
+        _systemMergeWifiLimit?.Write(0, (long)Math.Round(mbps * 1000));
     internal async Task StartSystemMergeAsync()
     {
         if (_windowClosed || _stopSystemMerge is not null) return;
@@ -49,6 +53,8 @@ public partial class MainWindow
         using var stop = new EventWaitHandle(false, EventResetMode.ManualReset, $@"Local\DonutBoostMerge-{session}-Stop");
         using var report = MemoryMappedFile.CreateNew($@"Local\DonutBoostMerge-{session}-Report", 4096, MemoryMappedFileAccess.ReadWrite);
         using var view = report.CreateViewAccessor(0, 4096, MemoryMappedFileAccess.Read);
+        using var wifiLimit = MemoryMappedFile.CreateNew($@"Local\DonutBoostMerge-{session}-WifiLimit", sizeof(long));
+        using var wifiLimitView = wifiLimit.CreateViewAccessor(0, sizeof(long), MemoryMappedFileAccess.Write);
         int lastReport = 0;
         string? latestReport = null;
         void ReadWorkerReport()
@@ -68,9 +74,11 @@ public partial class MainWindow
         var reportTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         reportTimer.Tick += (_, _) => ReadWorkerReport();
         _stopSystemMerge = stop;
+        _systemMergeWifiLimit = wifiLimitView;
         UpdateTrayMergeStatus();
         try
         {
+            UpdateSystemMergeWifiLimit(_downloader.Throttler.CurrentLimitMbps);
             string engineFolder = Path.Combine(AppContext.BaseDirectory, "system-merge");
             var appVersion = typeof(MainWindow).Assembly.GetName().Version;
             if (appVersion is { Revision: > 0 })
@@ -119,6 +127,7 @@ public partial class MainWindow
             reportTimer.Stop();
             stop.Set();
             _stopSystemMerge = null;
+            _systemMergeWifiLimit = null;
             _mergeTrayReport = null;
             UpdateTrayMergeStatus();
         }

@@ -33,16 +33,17 @@ function Update-PinnedSource($Path, $Before, $After) {
 # change either index when a USB tether reconnects under the same display name.
 $nicDirectory = Join-Path $source 'internal/nics'
 $windowsInfo = Join-Path $nicDirectory 'info_windows.go'
-Update-PinnedSource $windowsInfo 'v4, v6  bool' "ipv6Index int`nv4, v6  bool"
-Update-PinnedSource $windowsInfo 'cur.virtual, cur.desc = info.virtual, info.desc' "cur.virtual, cur.desc = info.virtual, info.desc`ncur.ipv6Index = int(a.Ipv6IfIndex)"
+Update-PinnedSource $windowsInfo 'v4, v6  bool' "wifi bool`nipv6Index int`nv4, v6  bool"
+Update-PinnedSource $windowsInfo 'cur.virtual, cur.desc = info.virtual, info.desc' "cur.virtual, cur.desc = info.virtual, info.desc`ncur.ipv6Index = int(a.Ipv6IfIndex)`ncur.wifi = a.IfType == 71"
 $nicDiscovery = Join-Path $nicDirectory 'nics.go'
-Update-PinnedSource $nicDiscovery 'Index  int' "Index6 int`nIndex  int"
-Update-PinnedSource $nicDiscovery 'IP: ip4, IP6: ip6, Weight: w' 'Index6: ai.ipv6Index, IP: ip4, IP6: ip6, Weight: w'
+Update-PinnedSource $nicDiscovery 'Index  int' "WiFi bool`nIndex6 int`nIndex  int"
+Update-PinnedSource $nicDiscovery 'IP: ip4, IP6: ip6, Weight: w' 'WiFi: ai.wifi, Index6: ai.ipv6Index, IP: ip4, IP6: ip6, Weight: w'
 
 # Retain the pinned scheduler's health and fallback logic while accounting for link load.
 $engineDirectory = Join-Path $source 'internal/engine'
 Copy-Item (Join-Path $PSScriptRoot 'Scheduler/*.go') $engineDirectory
 $schedulerPath = Join-Path $engineDirectory 'sched.go'
+Update-PinnedSource $schedulerPath 'sl.setLimit(s.limits[sl.key])' "if next := s.limits[sl.key]; sl.limitMbps() != next {`nsl.setLimit(next)`n}"
 Update-PinnedSource $schedulerPath 'Index int' "Index int`nindex6 int`ndonutDelay [2]atomic.Int64`ndonutBaseRTT [2]atomic.Int64"
 $resetPresence = @'
 	for _, sl := range s.slots {

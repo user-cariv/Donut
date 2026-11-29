@@ -43,6 +43,41 @@ func TestHealthyLinkCount(t *testing.T) {
 	}
 }
 
+func TestLiveWifiLimit(t *testing.T) {
+	const session = "2f10741242014458a661e673f90fdeac"
+	name := windows.StringToUTF16Ptr("Local\\DonutBoostMerge-" + session + "-WifiLimit")
+	mapping, err := windows.CreateFileMapping(windows.InvalidHandle, nil, windows.PAGE_READWRITE, 0, 8, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(mapping)
+	addr, err := windows.MapViewOfFile(mapping, windows.FILE_MAP_WRITE, 0, 0, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.UnmapViewOfFile(addr)
+	read, closeMapping, err := openWifiLimit(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeMapping()
+	base := map[string]float64{"LAN": 50}
+	adapters := []nics.Nic{{Name: "WLAN 2", WiFi: true}, {Name: "LAN"}, {Name: "Phone"}}
+	for _, raw := range []int64{100000, 100, 0} {
+		*(*int64)(unsafe.Pointer(addr)) = raw
+		caps := limitsWithWifiCap(base, adapters, read())
+		if caps["WLAN 2"] != float64(raw)/1000 || caps["LAN"] != 50 || caps["Phone"] != 0 || len(base) != 1 {
+			t.Fatalf("unexpected caps %v for %d", caps, raw)
+		}
+	}
+	if !hasHealthyWifi(adapters, []engine.SlotStats{{Name: "WLAN 2", Present: true, State6: "up"}}) {
+		t.Fatal("one working Wi-Fi link must qualify for cap-only routing")
+	}
+	if hasHealthyWifi(adapters, []engine.SlotStats{{Name: "Phone", Present: true, State: "up"}}) {
+		t.Fatal("mobile connectivity alone must not activate cap-only routing")
+	}
+}
+
 func TestTrayLinkReport(t *testing.T) {
 	report := trayLinkReport(false, []engine.SlotStats{
 		{Name: "Wi-Fi", Present: true, State: "up", LinkIn: 1_250_000, LinkOut: 125_000},
