@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.0.15",
+  "latestVersion": "1.0.16",
   "minRequiredVersion": "1.0.0",
   "releaseDate": "2026-11-29",
-  "releaseNotes": "Removed the download queue. Both, Wi-Fi only, and Mobile only now control the adapters used by direct downloads and speed tests. System Merge controls and connection status are available from the Windows notification area.",
+  "releaseNotes": "Donut keeps selected Wi-Fi primary even when mobile data is faster. Adapter cards show clearer Wi-Fi and phone tether names, refresh correctly on reconnect, and keep the green switch synchronized with the selected download mode.",
   "downloadUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe",
   "fallbackUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe"
 }

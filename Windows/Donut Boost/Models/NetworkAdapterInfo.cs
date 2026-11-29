@@ -21,7 +21,17 @@ public class NetworkAdapterInfo : INotifyPropertyChanged
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     internal string? PhoneDeviceName { get; set; }
-    public string PreviewDisplayName => PhoneDeviceName ?? (IsMobilePhone ? "USB tethering" : Name);
+    public string PreviewDisplayName => IsMobilePhone
+        ? PhoneDeviceName ?? (IsCellular ? "Mobile data" : "USB tethering")
+        : IsWifi ? HasWifiHint(Name) ? Name : "Wi-Fi" : Name;
+    public bool IsPrimaryDownloadLink { get; private set; }
+
+    internal void SetPrimaryDownloadLink(bool primary)
+    {
+        if (IsPrimaryDownloadLink == primary) return;
+        IsPrimaryDownloadLink = primary;
+        OnPropertyChanged(nameof(IsPrimaryDownloadLink));
+    }
     public int InterfaceIndex { get; set; }
     public IPAddress? LocalIp { get; set; }
     public int IPv6InterfaceIndex { get; set; }
@@ -68,7 +78,7 @@ public class NetworkAdapterInfo : INotifyPropertyChanged
 
     public string StatusPillText => IsEnabled ? "ON" : "OFF";
     public string StatusPillColor => IsEnabled ? "#10B981" : "#71717A";
-    public string ToggleTooltip => IsEnabled ? "Connection ACTIVE. Click to Turn OFF mid-download" : "Connection PAUSED. Click to Turn ON mid-download";
+    public string ToggleTooltip => IsEnabled ? "Enabled for Donut downloads" : "Disabled for Donut downloads";
 
     private bool _isOnline = true;
     public bool IsOnline
@@ -233,8 +243,10 @@ public class NetworkAdapterInfo : INotifyPropertyChanged
 
     public string FormattedTotalBytes => DownloadSession.FormatBytes(TotalBytesDownloaded);
 
-    public bool IsMobilePhone => InterfaceType is NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2 ||
-        LooksLikeMobileAdapter(Name, Description);
+    private bool IsCellular => InterfaceType is NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2;
+
+    public bool IsMobilePhone => IsCellular || (InterfaceType != NetworkInterfaceType.Wireless80211 &&
+        (PhoneDeviceName is not null || LooksLikeMobileAdapter(Name, Description)));
 
     public static bool LooksLikeMobileAdapter(string? name, string? description)
     {
@@ -254,8 +266,7 @@ public class NetworkAdapterInfo : INotifyPropertyChanged
 
     public bool IsWifi =>
         InterfaceType == NetworkInterfaceType.Wireless80211 ||
-        HasWifiHint(Name) ||
-        HasWifiHint(Description);
+        (!IsMobilePhone && (HasWifiHint(Name) || HasWifiHint(Description)));
 
     private static bool HasWifiHint(string? value) =>
         !string.IsNullOrWhiteSpace(value) &&
@@ -287,7 +298,7 @@ public class NetworkAdapterInfo : INotifyPropertyChanged
     {
         get
         {
-            if (IsMobilePhone) return "Phone 5G/4G (USB)";
+            if (IsMobilePhone) return IsCellular ? "Cellular connection" : "Phone USB tethering";
             if (IsWifi) return "Home Wi-Fi";
             if (InterfaceType == NetworkInterfaceType.Ethernet) return "Ethernet / LAN";
             return InterfaceType.ToString();

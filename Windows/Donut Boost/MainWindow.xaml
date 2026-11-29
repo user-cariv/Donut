@@ -651,6 +651,18 @@
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                             <WrapPanel>
                                                                 <TextBlock Text="{Binding PreviewDisplayName}" TextWrapping="Wrap" ToolTip="{Binding PreviewDisplayName}" FontWeight="Bold" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,6,0"/>
+                                                                <TextBlock Text="Primary" Foreground="#63DF93" FontSize="10" VerticalAlignment="Center">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsPrimaryDownloadLink}" Value="True">
+                                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
                                                             </WrapPanel>
                                                             <TextBlock Text="{Binding TypeLabel}" FontSize="11" Foreground="#ADA3C2" TextWrapping="Wrap"/>
                                                         </StackPanel>
@@ -688,9 +700,10 @@
                                                                     </Style>
                                                                 </Button.Style>
                                                             </Button>
-                                                            <ToggleButton IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                            <ToggleButton IsChecked="{Binding IsEnabled, Mode=OneWay}"
                                                                           Style="{StaticResource ModernToggleSwitchStyle}"
                                                                           Click="AdapterToggle_Click"
+                                                                          AutomationProperties.Name="{Binding PreviewDisplayName}"
                                                                           ToolTip="{Binding ToggleTooltip}"
                                                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                                         </StackPanel>

@@ -497,13 +497,12 @@ public partial class MainWindow : Window
 
     private void AdapterToggle_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement element && element.DataContext is NetworkAdapterInfo adapter)
+        if (sender is System.Windows.Controls.Primitives.ToggleButton { DataContext: NetworkAdapterInfo adapter } toggle)
         {
-            string state = adapter.IsEnabled ? "ON (Active)" : "OFF (Paused)";
-            OnLogReceived($"[{adapter.IconGlyph} {adapter.Name} ({adapter.TypeLabel})] {state} for Donut's direct downloads. System routing was not changed.");
-
             if (_speedTestCancellation is not null) RestoreLiveSpeedGauge();
-            _bondingManager.ApplyManualSelection();
+            _bondingManager.SetAdapterEnabled(adapter, toggle.IsChecked == true);
+            string state = adapter.IsEnabled ? "enabled" : "disabled";
+            OnLogReceived($"{adapter.PreviewDisplayName} {state} for Donut downloads.");
         }
     }
 
@@ -538,7 +537,11 @@ public partial class MainWindow : Window
         }
         SyncPreviewAdapters(adapters.OrderBy(adapter => adapter.IsWifi ? 0 : adapter.IsMobilePhone ? 1 : 2).ToArray());
 
-        int activeCount = _bondingManager.GetActiveEnabledAdapters().Count;
+        var activeAdapters = _bondingManager.GetActiveEnabledAdapters();
+        var primary = activeAdapters.FirstOrDefault();
+        foreach (var adapter in adapters)
+            adapter.SetPrimaryDownloadLink(ReferenceEquals(adapter, primary));
+        int activeCount = activeAdapters.Count;
         AdapterCountTextBlock.Text = $"{activeCount} of {adapters.Count} Active";
 
         FooterActiveConnectionsText.Text = activeCount == 0 ? MissingDownloadLinkMessage() : $"{activeCount} active connections";
@@ -546,11 +549,13 @@ public partial class MainWindow : Window
 
         bool wifiOn = adapters.Any(adapter => adapter.IsWifi && adapter.IsEnabled && adapter.IsOnline);
         bool tetherOn = adapters.Any(adapter => adapter.IsEnabled && adapter.IsOnline && adapter.IsMobilePhone);
-        bool ethernetOn = adapters.Any(adapter => adapter.IsEnabled && adapter.IsOnline && !adapter.IsMobilePhone &&
+        bool ethernetOn = adapters.Any(adapter => adapter.IsEnabled && adapter.IsOnline && !adapter.IsMobilePhone && !adapter.IsWifi &&
             (adapter.InterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Ethernet3Megabit
                 or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.GigabitEthernet));
         WifiSummaryText.Text = $"Wi-Fi: {(wifiOn ? "On" : "Off")}";
-        TetherSummaryText.Text = tetherOn ? "Mobile data: On" : $"Ethernet: {(ethernetOn ? "On" : "Off")}";
+        TetherSummaryText.Text = adapters.Any(adapter => adapter.IsMobilePhone)
+            ? $"Mobile data: {(tetherOn ? "On" : "Off")}"
+            : $"Ethernet: {(ethernetOn ? "On" : "Off")}";
         TetherSummaryText.SetResourceReference(TextBlock.ForegroundProperty,
             tetherOn || ethernetOn ? "EthernetOnlineBrush" : "TextSecondaryBrush");
     }

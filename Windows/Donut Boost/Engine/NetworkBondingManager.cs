@@ -160,9 +160,14 @@ public class NetworkBondingManager : IDisposable
         _ => false
     };
 
-    public void ApplyManualSelection()
+    public void SetAdapterEnabled(NetworkAdapterInfo adapter, bool enabled)
     {
-        lock (_lock) CurrentMode = BondingMode.Custom;
+        lock (_lock)
+        {
+            if (!_knownAdapters.TryGetValue(adapter.Id, out var known) || !ReferenceEquals(known, adapter)) return;
+            CurrentMode = BondingMode.Custom;
+            adapter.IsEnabled = enabled;
+        }
         AdaptersChanged?.Invoke();
     }
 
@@ -188,6 +193,7 @@ public class NetworkBondingManager : IDisposable
             _cachedNics = allInterfaces;
         }
 
+        bool adaptersChanged = false;
         lock (_lock)
         {
             var detected = new List<NetworkAdapterInfo>();
@@ -236,6 +242,12 @@ public class NetworkBondingManager : IDisposable
 
                 if (_knownAdapters.TryGetValue(nic.Id, out var existing))
                 {
+                    bool identityChanged = !existing.IsOnline || existing.Name != nic.Name ||
+                        existing.Description != nic.Description || existing.InterfaceType != nic.NetworkInterfaceType;
+                    bool metadataChanged = identityChanged || existing.InterfaceIndex != ifIndex ||
+                        existing.IPv6InterfaceIndex != ipv6Index || !Equals(existing.LocalIp, ipv4?.Address) ||
+                        !Equals(existing.LocalIPv6, ipv6?.Address) || !Equals(existing.GatewayIp, gateway) ||
+                        existing.SpeedBitsPerSecond != nic.Speed;
                     // CRITICAL: Preserve existing instance so live download metrics and UI bindings never get severed!
                     existing.Name = nic.Name;
                     existing.Description = nic.Description;
@@ -247,10 +259,12 @@ public class NetworkBondingManager : IDisposable
                     existing.GatewayIp = gateway;
                     existing.SpeedBitsPerSecond = nic.Speed;
                     existing.IsOnline = true;
+                    if (identityChanged)
+                        existing.PhoneDeviceName = DetectPhoneName(nic);
                     if (CurrentMode != BondingMode.Custom)
                         existing.IsEnabled = MatchesMode(existing, CurrentMode);
-                    existing.PhoneDeviceName = existing.IsMobilePhone ? UsbPhoneDisplayName.Find(nic.Id) : null;
-                    existing.NotifyAdapterMetadataChanged();
+                    if (metadataChanged) existing.NotifyAdapterMetadataChanged();
+                    adaptersChanged |= metadataChanged;
                     detected.Add(existing);
                 }
                 else
@@ -271,7 +285,7 @@ public class NetworkBondingManager : IDisposable
                         IsOnline = true
                     };
 
-                    if (adapter.IsMobilePhone) adapter.PhoneDeviceName = UsbPhoneDisplayName.Find(nic.Id);
+                    adapter.PhoneDeviceName = DetectPhoneName(nic);
 
                     adapter.IsEnabled = MatchesMode(adapter, CurrentMode);
 
@@ -289,18 +303,19 @@ public class NetworkBondingManager : IDisposable
                 }
             }
 
-            bool hasStructuralChange = detected.Count != _adapters.Count ||
-                detected.Any(d => !_adapters.Any(a => a.Id == d.Id && a.IsOnline == d.IsOnline && Equals(a.LocalIp, d.LocalIp)));
+            adaptersChanged |= detected.Count != _adapters.Count ||
+                detected.Any(adapter => !_adapters.Contains(adapter));
 
             _adapters.Clear();
             _adapters.AddRange(detected);
 
-            if (hasStructuralChange)
-            {
-                AdaptersChanged?.Invoke();
-            }
         }
+        if (adaptersChanged) AdaptersChanged?.Invoke();
     }
+
+    private static string? DetectPhoneName(NetworkInterface nic) =>
+        nic.NetworkInterfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2
+            ? null : UsbPhoneDisplayName.Find(nic.Id, NetworkAdapterInfo.LooksLikeMobileAdapter(nic.Name, nic.Description));
 
     private static bool IsVirtualOrOverlayAdapter(NetworkInterface nic)
     {
@@ -406,7 +421,9 @@ public class NetworkBondingManager : IDisposable
     {
         lock (_lock)
         {
-            return _adapters.Where(a => a.IsEnabled && a.IsOnline && a.HasDownloadAddress).ToList();
+            return _adapters.Where(a => a.IsEnabled && a.IsOnline && a.HasDownloadAddress)
+                .OrderByDescending(a => a.IsWifi).ThenByDescending(a => a.GatewayIp is not null)
+                .ThenBy(a => a.Id, StringComparer.Ordinal).ToList();
         }
     }
 

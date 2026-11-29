@@ -180,26 +180,15 @@
                                 </Style>
                             </Border.Style>
                             <Grid x:Name="SwitchSurface" Background="Transparent">
-                                <Border x:Name="OnTint" CornerRadius="13" Background="#22C55E" Opacity="0"/>
-                                <Ellipse x:Name="Knob" Width="22" Height="22" Fill="#FFFFFF" Margin="2,0,0,0" HorizontalAlignment="Left">
-                                    <Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform>
-                                </Ellipse>
+                                <Border x:Name="OnTint" CornerRadius="13" Background="#22C55E" Visibility="Collapsed"/>
+                                <Ellipse x:Name="Knob" Width="22" Height="22" Fill="#FFFFFF" Margin="2,0,0,0" HorizontalAlignment="Left"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard><Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="22" Duration="0:0:0.2"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="OnTint" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                    </Storyboard></BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard><Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.2"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="OnTint" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                                    </Storyboard></BeginStoryboard>
-                                </Trigger.ExitActions>
+                                <Setter TargetName="OnTint" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Knob" Property="Margin" Value="0,0,2,0"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

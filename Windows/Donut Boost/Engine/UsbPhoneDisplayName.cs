@@ -10,7 +10,7 @@ internal static class UsbPhoneDisplayName
     private const string NetworkClass = "{4d36e972-e325-11ce-bfc1-08002be10318}";
     private const string SystemKey = @"SYSTEM\CurrentControlSet";
 
-    internal static string? Find(string adapterId)
+    internal static string? Find(string adapterId, bool knownTether)
     {
         if (!Guid.TryParse(adapterId, out var id)) return null;
         try
@@ -23,8 +23,8 @@ internal static class UsbPhoneDisplayName
             for (int depth = 0; depth < 4; depth++)
             {
                 if (!instance.StartsWith(@"USB\VID_", StringComparison.OrdinalIgnoreCase)) break;
-                if (instance.StartsWith(@"USB\VID_05AC", StringComparison.OrdinalIgnoreCase)) genericName ??= "Apple phone";
-                if (instance.StartsWith(@"USB\VID_04E8", StringComparison.OrdinalIgnoreCase)) genericName ??= "Samsung phone";
+                if (knownTether && instance.StartsWith(@"USB\VID_05AC", StringComparison.OrdinalIgnoreCase)) genericName ??= "Apple phone";
+                if (knownTether && instance.StartsWith(@"USB\VID_04E8", StringComparison.OrdinalIgnoreCase)) genericName ??= "Samsung phone";
                 string? reportedName = ReadBusName(node);
                 if (reportedName is not null && IsPhoneName(reportedName)) return reportedName;
 
