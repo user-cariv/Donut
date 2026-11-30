@@ -12,6 +12,24 @@ import (
 	"net-merge/internal/nics"
 )
 
+func TestMergedReceiveUsesOnlyRelayedTraffic(t *testing.T) {
+	slots := []engine.SlotStats{
+		{Name: "Wi-Fi", Present: true, RateIn4: 10_000_000},
+		{Name: "Phone", Present: true, RateIn6: 5_000_000},
+		{Name: "Other", Present: true, LinkIn: 20_000_000},
+		{Name: "Disconnected", RateIn4: 5_000_000},
+	}
+	const expected = "@merged-receive Download traffic used 2 link(s) · Wi-Fi 80.0 Mbps / Phone 40.0 Mbps"
+	if report := workerLinkReport(true, slots, nil); !strings.Contains(report, "\n"+expected+"\n") {
+		t.Fatalf("missing merged receive sample in %q", report)
+	}
+	if strings.Contains(workerLinkReport(false, slots, nil), "@merged-receive") ||
+		strings.Contains(workerLinkReport(true, slots[2:], nil), "@merged-receive") ||
+		strings.Contains(trayLinkReport(true, slots, nil), "@merged-receive") {
+		t.Fatal("merged traffic appeared outside an active worker receive sample")
+	}
+}
+
 func TestRouteRecovery(t *testing.T) {
 	var recovery routeRecovery
 	now := time.Unix(1_700_000_000, 0)
@@ -115,6 +133,22 @@ func TestTrayLinkReport(t *testing.T) {
 		!strings.Contains(lines[0], "10.0") || !strings.Contains(lines[1], "Wi-Fi") ||
 		!strings.Contains(lines[2], "Received 2.0 MiB · TCP failovers to link 1 · Probe RTT IPv4 19ms") {
 		t.Fatalf("unexpected tray report: %q", report)
+	}
+}
+
+func TestWorkerReportSeparatesIPv4AndIPv6Rates(t *testing.T) {
+	slots := []engine.SlotStats{
+		{Name: "Wi-Fi", Present: true, RateIn4: 1_250_000, RateOut4: 125_000, RateIn6: 2_500_000},
+		{Name: "Tether", Present: true, RateIn4: 625_000, RateOut6: 250_000},
+		{Name: "Removed", RateIn4: 500_000_000, RateIn6: 500_000_000},
+	}
+	const rates = "@protocol-rates IPv4 ↓15.0 ↑1.0 Mbps · IPv6 ↓20.0 ↑2.0 Mbps"
+	if report := workerLinkReport(true, slots, nil); !strings.Contains(report, "\n"+rates+"\n") {
+		t.Fatalf("unexpected protocol rates: %q", report)
+	}
+	if strings.Contains(trayLinkReport(true, slots, nil), "@protocol-rates") ||
+		strings.Contains(workerLinkReport(false, slots, nil), "@protocol-rates") {
+		t.Fatal("protocol rates should only be present in an active worker report")
 	}
 }
 

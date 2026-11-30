@@ -45,7 +45,7 @@ internal static partial class YouTubeDownload
         start.Environment["PYTHONIOENCODING"] = "utf-8";
         foreach (string argument in new[] { "--ignore-config", "--no-plugin-dirs",
             "--js-runtimes", $"deno:{runtime}", "--no-playlist", "--simulate", "--dump-single-json",
-            "--format", "best[protocol=https]", "--match-filter", "!is_live", "--proxy", "",
+            "--format", "best[protocol=https]", "--check-formats", "--match-filter", "!is_live", "--proxy", "",
             "--socket-timeout", "15", "--retries", "2", "--user-agent", NetworkBondingManager.DownloadUserAgent,
             "--source-address", localAddress.ToString(), "--", video.AbsoluteUri })
         {

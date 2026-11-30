@@ -2,9 +2,16 @@ importScripts("handoff.js", "capture-migration.js");
 
 const MENU_SEND = "donutboost-send";
 const MENU_TITLE = "Send to Donut Boost";
+let captureMigration;
+
+function restoreOldBrowserDownloads() {
+  captureMigration ??= retireAutomaticCapture()
+    .catch(error => console.warn("Could not restore previously captured downloads:", error.message))
+    .finally(() => { captureMigration = undefined; });
+}
 
 chrome.runtime.onInstalled.addListener(() => {
-  retireAutomaticCapture().catch(error => console.warn("Could not restore a previously captured download:", error.message));
+  restoreOldBrowserDownloads();
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_SEND,
@@ -14,6 +21,7 @@ chrome.runtime.onInstalled.addListener(() => {
     });
   });
 });
+chrome.runtime.onStartup.addListener(restoreOldBrowserDownloads);
 
 function isYouTubeVideo(value) {
   if (!/^https?:\/\//i.test(value ?? "")) return false;

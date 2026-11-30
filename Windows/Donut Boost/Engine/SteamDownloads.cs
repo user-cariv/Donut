@@ -10,8 +10,9 @@ internal static class SteamDownloads
 {
     internal sealed record Download(string Name, long BytesDownloaded, long TotalBytes, double? RateMbps)
     {
-        public string AppId { get; init; } = "";
         public DateTime? RateSampleTime { get; init; }
+        public DateTime ProgressSampleTime { get; init; }
+        public SteamLiveDownload.Sample? Live { get; init; }
     }
 
     private static readonly Regex StateLine = new(@"^\[(?<time>[^\]]+)\] AppID (?<id>[0-9]+) App update changed : (?<state>.*)$");
@@ -102,8 +103,12 @@ internal static class SteamDownloads
                 continue;
 
             double? measured = active.Count == 1 && rate is { } r && r.Time >= job.Value &&
-                now >= r.Time && now - r.Time < TimeSpan.FromSeconds(10) ? r.Mbps : null;
-            return new Download(name, downloaded, total, measured) { AppId = job.Key, RateSampleTime = measured.HasValue ? rate?.Time : null };
+                now >= r.Time && now - r.Time < TimeSpan.FromSeconds(75) ? r.Mbps : null;
+            return new Download(name, downloaded, total, measured)
+            {
+                RateSampleTime = measured.HasValue ? rate?.Time : null,
+                ProgressSampleTime = File.GetLastWriteTime(path)
+            };
         }
         return null;
     }

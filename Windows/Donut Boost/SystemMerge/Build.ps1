@@ -60,9 +60,38 @@ Update-PinnedSource $socksPath $unsupportedCommand.Replace("`r`n", "`n") $cleanR
 Copy-Item (Join-Path $PSScriptRoot 'Scheduler/*.go') $engineDirectory
 $schedulerPath = Join-Path $engineDirectory 'sched.go'
 Update-PinnedSource $schedulerPath 'sl.setLimit(s.limits[sl.key])' "if next := s.limits[sl.key]; sl.limitMbps() != next {`nsl.setLimit(next)`n}"
-Update-PinnedSource $schedulerPath 'Index int' "Index int`nindex6 int`ndonutDelay [2]atomic.Int64`ndonutBaseRTT [2]atomic.Int64`ndonutProbeAt [2]atomic.Int64`ndonutFailovers atomic.Int64"
-Update-PinnedSource $schedulerPath 'type SlotStats struct {' "type SlotStats struct {`nProbeRTT4 time.Duration`nProbeRTT6 time.Duration`nProbeDelay4 time.Duration`nProbeAt4 int64`nTCPFailovers int64"
+Update-PinnedSource $schedulerPath 'Index int' "Index int`nindex6 int`ndonutDelay [2]atomic.Int64`ndonutBaseRTT [2]atomic.Int64`ndonutProbeAt [2]atomic.Int64`ndonutFailovers atomic.Int64`ndonutTrialAfter [2]time.Time"
+Update-PinnedSource $schedulerPath 'type Scheduler struct {' "type Scheduler struct {`ndonutTrialTurns [2]uint64"
+Update-PinnedSource $schedulerPath 'found.peak[f] = 0' "found.peak[f] = 0`nfound.donutTrialAfter[f] = time.Time{}"
+Update-PinnedSource $schedulerPath 'sl.state[f] = stateUp' "if sl.state[f] == stateDown || !sl.downUntil[f].IsZero() { sl.peak[f] = 0; sl.weight[f] = 1; sl.donutTrialAfter[f] = time.Time{} }`nsl.state[f] = stateUp"
+Update-PinnedSource $schedulerPath 'live, measured := 0, true' 'live := 0'
+$requiresAllMeasured = @'
+		for _, sl := range s.slots {
+			if sl.present && sl.ip(f) != nil && sl.peak[f] < minMeasuredPeak {
+				measured = false
+			}
+		}
+'@
+Update-PinnedSource $schedulerPath $requiresAllMeasured.Replace("`r`n", "`n") ''
+Update-PinnedSource $schedulerPath 'if live < 2 || !measured {' 'if live < 2 || maxPeak < minMeasuredPeak || sl.peak[f] < minMeasuredPeak {'
+Update-PinnedSource $schedulerPath 'sec := dt.Seconds()' "sec := dt.Seconds()`nnow := s.now()"
+$includeInCapacity = @'
+			if !sl.present || sl.ip(f) == nil {
+				continue
+			}
+			live++
+'@
+$healthyCapacity = @'
+			if !sl.donutHasUsableCapacity(f, now) {
+				continue
+			}
+			live++
+'@
+Update-PinnedSource $schedulerPath $includeInCapacity.Replace("`r`n", "`n") $healthyCapacity.Replace("`r`n", "`n")
+Update-PinnedSource $schedulerPath 'if sl.present && sl.ip(f) != nil && sl.peak[f] > 0 {' 'if sl.donutHasUsableCapacity(f, now) && sl.peak[f] > 0 {'
+Update-PinnedSource $schedulerPath 'type SlotStats struct {' "type SlotStats struct {`nProbeRTT4 time.Duration`nProbeRTT6 time.Duration`nProbeDelay4 time.Duration`nProbeAt4 int64`nTCPFailovers int64`nRateIn4, RateOut4, RateIn6, RateOut6 float64"
 Update-PinnedSource $schedulerPath 'BytesIn:  sl.bytesIn' "ProbeRTT4: time.Duration(sl.donutBaseRTT[Fam4].Load() + sl.donutDelay[Fam4].Load()),`nProbeRTT6: time.Duration(sl.donutBaseRTT[Fam6].Load() + sl.donutDelay[Fam6].Load()),`nProbeDelay4: time.Duration(sl.donutDelay[Fam4].Load()),`nProbeAt4: sl.donutProbeAt[Fam4].Load(),`nTCPFailovers: sl.donutFailovers.Load(),`nBytesIn: sl.bytesIn"
+Update-PinnedSource $schedulerPath 'LinkIn: sl.linkRateIn' "RateIn4: sl.rateIn[Fam4], RateOut4: sl.rateOut[Fam4], RateIn6: sl.rateIn[Fam6], RateOut6: sl.rateOut[Fam6],`nLinkIn: sl.linkRateIn"
 $resetPresence = @'
 	for _, sl := range s.slots {
 		sl.present = false
@@ -77,7 +106,34 @@ Update-PinnedSource $schedulerPath 'if sl.present || sl.active.Load() > 0 {' "sl
 foreach ($name in 'probe.go', 'balancer.go', 'flowconn.go') {
     Update-PinnedSource (Join-Path $engineDirectory $name) 'nics.ForceEgress(sl.Index, f == Fam6)' 'nics.ForceEgress(sl.donutInterfaceIndex(f), f == Fam6)'
 }
-Update-PinnedSource (Join-Path $engineDirectory 'balancer.go') 'return conn, sl, f, nil' "if len(tried) > 1 { sl.donutFailovers.Add(1) }`nreturn conn, sl, f, nil"
+$balancerFile = Join-Path $engineDirectory 'balancer.go'
+Update-PinnedSource $balancerFile 'type Balancer struct {' "type Balancer struct {`ndestinations destinationRoutes"
+Update-PinnedSource $balancerFile 'tried := map[string]struct{}{}' @'
+endpoint := destinationEndpoint(host, strconv.Itoa(port))
+tried := map[string]struct{}{}
+excluded := b.destinations.excluded(endpoint, time.Now())
+var destinationFailures []string
+'@
+Update-PinnedSource $balancerFile 'sl := b.S.AcquireFor(f, tried)' @'
+sl := b.S.AcquireFor(f, excluded)
+if sl == nil {
+    sl = b.S.AcquireFor(f, tried)
+}
+'@
+Update-PinnedSource $balancerFile 'tried[sl.key] = struct{}{}' "tried[sl.key] = struct{}{}`nexcluded[sl.key] = struct{}{}"
+Update-PinnedSource $balancerFile 'return conn, sl, f, nil' @'
+if len(tried) > 1 {
+    sl.donutFailovers.Add(1)
+}
+b.destinations.connected(endpoint, sl.key, destinationFailures, time.Now())
+return conn, sl, f, nil
+'@
+Update-PinnedSource $balancerFile 'rep, lastErr = c.rep, err' @'
+if !c.linkDown && c.retry {
+    destinationFailures = append(destinationFailures, sl.key)
+}
+rep, lastErr = c.rep, err
+'@
 Update-PinnedSource (Join-Path $engineDirectory 'flowconn.go') 'b.S.AcquireFor(f, tried)' 'b.S.acquireDonutFlow(f, tried, true)'
 Update-PinnedSource $schedulerPath 'func (s *Scheduler) AcquireFor(f Family, skip map[string]struct{}) *Slot {' @'
 func (s *Scheduler) AcquireFor(f Family, skip map[string]struct{}) *Slot {
@@ -102,11 +158,13 @@ if c, err := d.Dial(network, t); err == nil {
     }
 '@
 Update-PinnedSource $probePath 'if c, err := d.Dial(network, t); err == nil {' $sampleProbe
+Update-PinnedSource $schedulerPath 'bestScore := math.Inf(1)' "bestScore := math.Inf(1)`nreference := 0.0`nhasMeasuredLink := false`nif s.auto { reference = donutReferenceCapacity(pool, f); hasMeasuredLink = donutHasMeasuredLink(pool, f, now) }"
 $scheduler = [IO.File]::ReadAllText($schedulerPath)
 $originalScore = 'if score := float64(load+1) / sl.weight[f]; score < bestScore {'
 if (!$scheduler.Contains($originalScore)) { throw 'Pinned scheduler scoring code changed.' }
 [IO.File]::WriteAllText($schedulerPath, $scheduler.Replace($originalScore,
-    "score := donutFlowScore(sl, f, load, s.auto)`nif responsive && s.auto { score = donutResponsiveScore(sl, f, score) }`nif score < bestScore {"))
+    "if hasMeasuredLink && sl.peak[f] < minMeasuredPeak && (load > 0 || now.Before(sl.donutTrialAfter[f])) { continue }`nscore := donutFlowScore(sl, f, load, s.auto)`nif s.auto { score = donutColdCapScore(sl, f, score, reference) }`nif responsive && s.auto { score = donutResponsiveScore(sl, f, score) }`nif score < bestScore {"))
+Update-PinnedSource $schedulerPath 'best.active.Add(1)' "if s.auto && !responsive { if trial := s.donutTrialLink(pool, f, reference, now); trial != nil { best = trial } }`nif s.auto && best.peak[f] < minMeasuredPeak { best.donutTrialAfter[f] = now.Add(donutTrialCooldown) }`nbest.active.Add(1)"
 
 # Reuse the pinned engine's automatic pause/resume policy without starting its tray app.
 foreach ($name in 'autopause.go', 'autopause_test.go') {

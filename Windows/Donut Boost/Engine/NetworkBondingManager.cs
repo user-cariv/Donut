@@ -334,7 +334,8 @@ public class NetworkBondingManager : IDisposable
 
     internal const string DownloadUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-    internal HttpClient CreateBoundClient(NetworkAdapterInfo adapter, string? browserCookieHeader = null)
+    internal HttpClient CreateBoundClient(NetworkAdapterInfo adapter, string? browserCookieHeader = null,
+        AddressFamily? requiredFamily = null)
     {
         var handler = new SocketsHttpHandler
         {
@@ -348,7 +349,8 @@ public class NetworkBondingManager : IDisposable
                 // Prefer the Wi-Fi IPv6 route where available. Keep IPv4 as a
                 // fallback and prefer it for tethering when both are available.
                 var preferredFamily = adapter.IsWifi ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork;
-                var orderedTargets = targets.GroupBy(ip => ip.AddressFamily)
+                var orderedTargets = targets.Where(ip => requiredFamily is null || ip.AddressFamily == requiredFamily)
+                    .GroupBy(ip => ip.AddressFamily)
                     .OrderByDescending(group => group.Key == preferredFamily)
                     .SelectMany(group => group.Take(2));
                 Exception? lastError = null;

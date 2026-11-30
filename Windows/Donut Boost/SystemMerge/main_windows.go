@@ -148,7 +148,7 @@ func runSystemMerge() (runErr error) {
 			return err
 		}
 	}
-	report(trayLinkReport(tunnel.IsOn(), scheduler.Snapshot(), skipped))
+	report(workerLinkReport(tunnel.IsOn(), scheduler.Snapshot(), skipped))
 	last := time.Now()
 	var nextCapAttempt time.Time
 	nextRouteRefresh := time.Now().Add(10 * time.Second)
@@ -223,7 +223,10 @@ func runSystemMerge() (runErr error) {
 				startTunnel()
 			}
 		}
-		message := trayLinkReport(tunnel.IsOn(), slots, skipped)
+		message := workerLinkReport(tunnel.IsOn(), slots, skipped)
+		if count := balancer.DestinationFailovers(); count > 0 {
+			message += fmt.Sprintf("\n@destination-failovers %d", count)
+		}
 		if waiting && !tunnel.IsOn() {
 			message = "Windows routing active while connections recover\n" + message
 		}
@@ -449,6 +452,54 @@ func summarizeLinks(slots []engine.SlotStats, skipped []nics.Skip) string {
 		}
 	}
 	return "Links: " + strings.Join(lines, "; ")
+}
+
+func workerLinkReport(merging bool, slots []engine.SlotStats, skipped []nics.Skip) string {
+	report := trayLinkReport(merging, slots, skipped)
+	if !merging {
+		return report
+	}
+	var down4, up4, down6, up6 float64
+	for _, slot := range slots {
+		if !slot.Present {
+			continue
+		}
+		down4 += slot.RateIn4
+		up4 += slot.RateOut4
+		down6 += slot.RateIn6
+		up6 += slot.RateOut6
+	}
+	const bytesToMbps = 8.0 / 1_000_000
+	rates := fmt.Sprintf("@protocol-rates IPv4 ↓%.1f ↑%.1f Mbps · IPv6 ↓%.1f ↑%.1f Mbps",
+		down4*bytesToMbps, up4*bytesToMbps, down6*bytesToMbps, up6*bytesToMbps)
+	if received := mergedReceiveReport(slots); received != "" {
+		rates += "\n@merged-receive " + received
+	}
+	header, details, hasDetails := strings.Cut(report, "\n")
+	if hasDetails {
+		return header + "\n" + rates + "\n" + details
+	}
+	return header + "\n" + rates
+}
+
+func mergedReceiveReport(slots []engine.SlotStats) string {
+	var receiving []string
+	for _, slot := range slots {
+		mbps := (slot.RateIn4 + slot.RateIn6) * (8.0 / 1_000_000)
+		if !slot.Present || mbps <= 0 {
+			continue
+		}
+		rate := fmt.Sprintf("%.1f Mbps", mbps)
+		if mbps < 0.1 {
+			rate = "<0.1 Mbps"
+		}
+		name := strings.Join(strings.Fields(slot.Name), " ")
+		receiving = append(receiving, name+" "+rate)
+	}
+	if len(receiving) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Download traffic used %d link(s) · %s", len(receiving), strings.Join(receiving, " / "))
 }
 
 func trayLinkReport(merging bool, slots []engine.SlotStats, skipped []nics.Skip) string {

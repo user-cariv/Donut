@@ -59,6 +59,14 @@ public partial class MainWindow
         int lastReport = 0;
         string? latestReport = null;
         string? lastLoggedStatus = null;
+        const string protocolRatePrefix = "@protocol-rates ";
+        const string destinationFailoverPrefix = "@destination-failovers ";
+        const string mergedReceivePrefix = "@merged-receive ";
+        string? lastLoggedMergedReceive = null;
+        long lastMergedReceiveLog = 0;
+        ulong lastDestinationFailovers = 0;
+        string? lastLoggedProtocolRate = null;
+        long lastProtocolLog = 0;
         void ReadWorkerReport()
         {
             int sequence = view.ReadInt32(0);
@@ -69,13 +77,50 @@ public partial class MainWindow
             if (view.ReadInt32(0) != sequence) return;
             lastReport = sequence;
             latestReport = Encoding.UTF8.GetString(bytes);
-            _mergeTrayReport = latestReport;
+            var lines = latestReport.Split('\n');
+            string? protocolRates = lines.FirstOrDefault(line => line.StartsWith(protocolRatePrefix, StringComparison.Ordinal));
+            string? destinationFailovers = lines.FirstOrDefault(line => line.StartsWith(destinationFailoverPrefix, StringComparison.Ordinal));
+            string? mergedReceive = lines.FirstOrDefault(line => line.StartsWith(mergedReceivePrefix, StringComparison.Ordinal));
+            _mergeTrayReport = string.Join('\n', lines.Where(line =>
+                !line.StartsWith(protocolRatePrefix, StringComparison.Ordinal) &&
+                !line.StartsWith(mergedReceivePrefix, StringComparison.Ordinal) &&
+                !line.StartsWith(destinationFailoverPrefix, StringComparison.Ordinal)));
             UpdateTrayMergeStatus();
+            if (mergedReceive is null)
+            {
+                lastLoggedMergedReceive = null;
+            }
+            else if (mergedReceive != lastLoggedMergedReceive &&
+                     (lastMergedReceiveLog == 0 || Stopwatch.GetElapsedTime(lastMergedReceiveLog) >= TimeSpan.FromSeconds(5)))
+            {
+                lastLoggedMergedReceive = mergedReceive;
+                lastMergedReceiveLog = Stopwatch.GetTimestamp();
+                OnLogReceived($"System Merge · {mergedReceive[mergedReceivePrefix.Length..]}");
+            }
+            if (destinationFailovers is not null &&
+                ulong.TryParse(destinationFailovers.AsSpan(destinationFailoverPrefix.Length), out ulong count) &&
+                count > lastDestinationFailovers)
+            {
+                ulong recovered = count - lastDestinationFailovers;
+                lastDestinationFailovers = count;
+                OnLogReceived($"System Merge rerouted {recovered} TCP connection(s) after the destination failed on another link. That link is temporarily deprioritized for the affected destination.");
+            }
             string status = latestReport.Split('\n', 2)[0].Split(" · ", 2)[0];
             if (status != lastLoggedStatus)
             {
                 lastLoggedStatus = status;
                 OnLogReceived($"System Merge: {status}");
+            }
+            if (protocolRates is null)
+            {
+                lastLoggedProtocolRate = null;
+            }
+            else if (protocolRates != lastLoggedProtocolRate &&
+                     (lastLoggedProtocolRate is null || Stopwatch.GetElapsedTime(lastProtocolLog) >= TimeSpan.FromSeconds(5)))
+            {
+                lastLoggedProtocolRate = protocolRates;
+                lastProtocolLog = Stopwatch.GetTimestamp();
+                OnLogReceived($"System Merge traffic · {protocolRates[protocolRatePrefix.Length..]}");
             }
         }
 

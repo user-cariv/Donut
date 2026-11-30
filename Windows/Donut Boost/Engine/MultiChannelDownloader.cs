@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using DonutBoost.Models;
@@ -128,7 +129,7 @@ public class MultiChannelDownloader
         string? checkpointPath = null;
         DirectDownloadCheckpoint? checkpoint = null;
         string? partialPath = null;
-        bool refreshingMedia = false;
+        bool readyToFinalize = false;
         string? supersededVideoPartial = null;
         string? videoCheckpointPath = null;
 
@@ -148,17 +149,18 @@ public class MultiChannelDownloader
             }
         }
         var browserClients = new Dictionary<string, HttpClient>();
+        AddressFamily? videoAddressFamily = null;
         using var stopProbes = CancellationTokenSource.CreateLinkedTokenSource(token);
         Task<AdapterProbe>[] probeTasks = [];
 
         HttpClient GetClient(NetworkAdapterInfo adapter)
         {
-            if (browserCookieHeader is null) return _bondingManager.GetOrCreateClient(adapter);
+            if (browserCookieHeader is null && videoAddressFamily is null) return _bondingManager.GetOrCreateClient(adapter);
             lock (browserClients)
             {
                 if (!browserClients.TryGetValue(adapter.Id, out var client))
                 {
-                    client = _bondingManager.CreateBoundClient(adapter, browserCookieHeader);
+                    client = _bondingManager.CreateBoundClient(adapter, browserCookieHeader, videoAddressFamily);
                     browserClients.Add(adapter.Id, client);
                 }
                 return client;
@@ -279,6 +281,7 @@ public class MultiChannelDownloader
                 var media = await ResolveVideoOnSelectedLinksAsync(video, enabledAdapters, token);
                 normalizedUrl = media.Media.AbsoluteUri;
                 videoFileName = SanitizeFileName(media.FileName);
+                videoAddressFamily = media.Family;
             }
             else
             {
@@ -316,11 +319,26 @@ public class MultiChannelDownloader
                     return new AdapterProbe(adapter, default);
                 }
             }
-            probeTasks = enabledAdapters.Where(adapter => !adapter.TransferDataLimit.IsReached)
-                .Select(adapter => ProbeAdapterAsync(adapter, stopProbes.Token)).ToArray();
+            bool pinSignedInRoute = browserCookieHeader is not null;
+            var probeCandidates = enabledAdapters.Where(adapter => !adapter.TransferDataLimit.IsReached);
+            probeTasks = pinSignedInRoute ? Array.Empty<Task<AdapterProbe>>() :
+                probeCandidates.Select(adapter => ProbeAdapterAsync(adapter, stopProbes.Token)).ToArray();
             var pendingProbes = probeTasks.ToList();
             var reachable = new List<AdapterProbe>();
             var failedInitialProbes = new HashSet<string>();
+            if (pinSignedInRoute)
+            {
+                foreach (var adapter in probeCandidates)
+                {
+                    var result = await ProbeAdapterAsync(adapter, stopProbes.Token);
+                    token.ThrowIfCancellationRequested();
+                    if (result.Probe.Reachable && (!expectedBytes.HasValue || result.Probe.TotalSize == expectedBytes.Value))
+                    {
+                        reachable.Add(result);
+                        break;
+                    }
+                }
+            }
             while (pendingProbes.Count > 0)
             {
                 var finished = await Task.WhenAny(pendingProbes);
@@ -355,25 +373,25 @@ public class MultiChannelDownloader
                 ?? reachable[0];
             var (fileName, totalSize, supportsRanges, _, entityTag) = selected.Probe;
             fileName = videoFileName ?? fileName;
+            bool splitDownload = !pinSignedInRoute && supportsRanges && totalSize > 0 && entityTag is not null;
             var rangeAdapters = reachable
-                .Where(p => p.Probe.SupportsRanges && p.Probe.TotalSize == totalSize &&
-                    (entityTag is null || p.Probe.EntityTag == entityTag))
+                .Where(p => splitDownload && p.Probe.SupportsRanges && p.Probe.TotalSize == totalSize &&
+                    p.Probe.EntityTag == entityTag)
                 .Select(p => p.Adapter)
                 .ToList();
-            foreach (var probe in reachable.Where(p => supportsRanges && !rangeAdapters.Contains(p.Adapter)))
+            foreach (var probe in reachable.Where(p => splitDownload && !rangeAdapters.Contains(p.Adapter)))
                 LogReceived?.Invoke($"[{probe.Adapter.Name}] The server did not confirm compatible byte ranges on this connection.");
 
             session.FileName = fileName;
             session.TotalBytes = totalSize;
-            session.SupportsRangeRequests = supportsRanges;
-            // Pre-allocate destination file
+            session.SupportsRangeRequests = splitDownload;
             Directory.CreateDirectory(outputFolder);
             lock (_fileLock)
             {
-                if (supportsRanges && entityTag is not null)
+                if (splitDownload)
                 {
                     checkpointPath = videoCheckpointPath ?? DirectDownloadCheckpoint.GetPath(normalizedUrl, outputFolder);
-                    checkpoint = DirectDownloadCheckpoint.Load(checkpointPath, outputFolder, entityTag, totalSize);
+                    checkpoint = DirectDownloadCheckpoint.Load(checkpointPath, outputFolder, entityTag!, totalSize);
                 }
                 if (checkpoint is null && videoCheckpointPath is not null &&
                     DirectDownloadCheckpoint.LoadSaved(videoCheckpointPath, outputFolder) is { } stale)
@@ -390,15 +408,12 @@ public class MultiChannelDownloader
                 }
                 else
                 {
-                    _fileStream = OpenUniqueDestinationFile(outputFolder,
-                        checkpointPath is null ? fileName : fileName + ".donutpart", out string path);
-                    session.DestinationPath = path;
-                    if (checkpointPath is not null) partialPath = path;
-                    else session.FileName = Path.GetFileName(path);
+                    _fileStream = OpenUniqueDestinationFile(outputFolder, fileName + ".donutpart", out string path);
+                    partialPath = session.DestinationPath = path;
                 }
                 try
                 {
-                    if (!resuming && supportsRanges && totalSize > 0)
+                    if (!resuming && splitDownload)
                         _fileStream.SetLength(totalSize);
                     MarkInternetDownload(session.DestinationPath);
                     if (!resuming && checkpointPath is not null)
@@ -425,14 +440,14 @@ public class MultiChannelDownloader
                     throw;
                 }
             }
-            LogReceived?.Invoke($"File: {session.FileName} | Size: {session.FormattedTotalSize} | Supports Range Slicing: {supportsRanges}");
+            LogReceived?.Invoke($"File: {session.FileName} | Size: {session.FormattedTotalSize} | Range slicing: {splitDownload}");
 
             session.Status = _isPaused ? DownloadStatus.Paused : DownloadStatus.Downloading;
             StatusChanged?.Invoke(session);
 
             // Only enabled adapters may receive chunks. Passing allAdapters here
             // caused Wi-Fi to keep downloading in Mobile Data Only mode.
-            if (supportsRanges && totalSize > 0)
+            if (splitDownload)
             {
                 await DownloadMultiChannelAsync(session, rangeAdapters,
                     enabledAdapters.Where(adapter => !failedInitialProbes.Contains(adapter.Id)).ToList(), entityTag,
@@ -441,9 +456,11 @@ public class MultiChannelDownloader
             }
             else
             {
-                LogReceived?.Invoke($"Server did not confirm byte-range support. Using a single stream on {selected.Adapter.Name}.");
+                string reason = pinSignedInRoute ? "Keeping the signed-in download on the connection accepted by the server." :
+                    supportsRanges ? "Server did not provide a strong file identifier." : "Server did not confirm byte-range support.";
+                LogReceived?.Invoke($"{reason} Using a single stream on {selected.Adapter.Name}.");
                 await DownloadSingleStreamAsync(session, selected.Adapter, token, expectedBytes, GetClient,
-                    requireFileResponse, refreshVideoOnFailure);
+                    requireFileResponse, refreshVideoOnFailure, pinSignedInRoute);
             }
 
             if (session.Status == DownloadStatus.Failed)
@@ -463,11 +480,12 @@ public class MultiChannelDownloader
             {
                 SaveCheckpoint();
                 CloseDownloadFile();
-                if (partialPath is not null)
+                readyToFinalize = true;
+                session.DestinationPath = FinalizePartialFile(partialPath!, fileName);
+                session.FileName = Path.GetFileName(session.DestinationPath);
+                if (checkpointPath is not null)
                 {
-                    session.DestinationPath = FinalizePartialFile(partialPath, fileName);
-                    session.FileName = Path.GetFileName(session.DestinationPath);
-                    try { File.Delete(checkpointPath!); }
+                    try { File.Delete(checkpointPath); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         LogReceived?.Invoke($"Could not remove the completed download checkpoint: {ex.Message}");
@@ -481,7 +499,6 @@ public class MultiChannelDownloader
         }
         catch (VideoLinkExpiredException) when (allowMediaRefresh && !token.IsCancellationRequested)
         {
-            refreshingMedia = true;
             throw;
         }
         catch (Exception ex) when (token.IsCancellationRequested &&
@@ -510,10 +527,13 @@ public class MultiChannelDownloader
             {
                 SaveCheckpoint();
                 CloseDownloadFile();
-                if (refreshingMedia && checkpoint is null && session.DestinationPath.Length > 0)
-                    File.Delete(session.DestinationPath);
+                if (!readyToFinalize && checkpoint is null && partialPath is not null)
+                    File.Delete(partialPath);
             }
-            catch (IOException ex) { LogReceived?.Invoke($"Could not finish writing the partial file: {ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LogReceived?.Invoke($"Could not finish handling the partial file: {ex.Message}");
+            }
             finally
             {
                 _bondingManager.FlushDailyUsage();
@@ -522,7 +542,7 @@ public class MultiChannelDownloader
         }
     }
 
-    private async Task<(Uri Media, string FileName)> ResolveVideoOnSelectedLinksAsync(Uri video,
+    private async Task<(Uri Media, string FileName, AddressFamily Family)> ResolveVideoOnSelectedLinksAsync(Uri video,
         IEnumerable<NetworkAdapterInfo> adapters, CancellationToken token)
     {
         IOException? lastError = null;
@@ -532,7 +552,11 @@ public class MultiChannelDownloader
             if (!adapter.IsOnline || !adapter.IsEnabled || adapter.TransferDataLimit.IsReached || address is null)
                 continue;
             using var binding = new AdapterTransferCancellation(adapter, token);
-            try { return await YouTubeDownload.ResolveAsync(video, address, binding.Token); }
+            try
+            {
+                var media = await YouTubeDownload.ResolveAsync(video, address, binding.Token);
+                return (media.Media, media.FileName, address.AddressFamily);
+            }
             catch (IOException ex) { lastError = ex; }
             catch (OperationCanceledException) when (!token.IsCancellationRequested && binding.Token.IsCancellationRequested)
             {
@@ -776,9 +800,10 @@ public class MultiChannelDownloader
                 destinationPath = candidate;
                 return stream;
             }
-            catch (IOException) when (File.Exists(candidate))
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) &&
+                (File.Exists(candidate) || Directory.Exists(candidate)))
             {
-                // Another download or process created this name after our check; try the next suffix.
+                // A file or directory already uses this name. Try the next suffix.
             }
         }
     }
@@ -796,7 +821,8 @@ public class MultiChannelDownloader
                 File.Move(partialPath, destination);
                 return destination;
             }
-            catch (IOException) when (File.Exists(destination)) { }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) &&
+                (File.Exists(destination) || Directory.Exists(destination))) { }
         }
     }
 
@@ -1310,7 +1336,7 @@ public class MultiChannelDownloader
 
         var contentRange = response.Content.Headers.ContentRange;
         if ((requireFileResponse && IsHtmlResponse(response)) ||
-            (entityTag is not null && response.Headers.ETag is { } responseTag && responseTag.ToString() != entityTag) ||
+            (entityTag is not null && response.Headers.ETag?.ToString() != entityTag) ||
             contentRange?.Unit != "bytes" || contentRange.From != startFrom || contentRange.To is null || contentRange.To < startFrom || contentRange.To > requestEnd ||
             (session.TotalBytes > 0 && contentRange.Length != session.TotalBytes) ||
             (response.Content.Headers.ContentLength.HasValue &&
@@ -1371,11 +1397,29 @@ public class MultiChannelDownloader
 
     private async Task DownloadSingleStreamAsync(DownloadSession session, NetworkAdapterInfo preferredAdapter, CancellationToken token,
         long? expectedBytes, Func<NetworkAdapterInfo, HttpClient> getClient, bool requireFileResponse,
-        bool refreshVideoOnFailure)
+        bool refreshVideoOnFailure, bool pinRoute)
     {
         int consecutiveFailures = 0;
+        int restarts = 0;
+        EntityTagHeaderValue? streamTag = null;
         NetworkAdapterInfo? lastAdapter = null;
         bool waitingForAdapter = false;
+
+        void RestartUnverifiedStream(CancellationToken transferToken)
+        {
+            if (++restarts > 2)
+                throw new InvalidDataException("The server could not verify an interrupted download. A complete file was not saved.");
+            lock (_fileLock)
+            {
+                transferToken.ThrowIfCancellationRequested();
+                _fileStream!.SetLength(0);
+                session.DownloadedBytes = 0;
+            }
+            streamTag = null;
+            session.UpdateSpeed(0);
+            ProgressUpdated?.Invoke(session);
+            LogReceived?.Invoke("Restarting the download because the partial file could not be verified against the server.");
+        }
 
         while (!token.IsCancellationRequested && (session.TotalBytes <= 0 || session.DownloadedBytes < session.TotalBytes))
         {
@@ -1388,16 +1432,20 @@ public class MultiChannelDownloader
             if (token.IsCancellationRequested) break;
 
             var enabled = _bondingManager.GetActiveEnabledAdapters();
-            if (AllAdapterDataLimitsReached(enabled))
+            if (pinRoute && preferredAdapter.TransferDataLimit.IsReached)
+                throw new IOException($"The signed-in download reached the data limit for {preferredAdapter.Name}. Raise that limit or start the download again on another connection.");
+            if (!pinRoute && AllAdapterDataLimitsReached(enabled))
                 throw new IOException("The selected adapters reached their data limits. Raise a limit or select another adapter and retry.");
             var active = enabled.Where(adapter => !adapter.TransferDataLimit.IsReached).ToArray();
             var adapter = active.Contains(preferredAdapter) ? preferredAdapter :
-                active.OrderByDescending(a => a.IsWifi).FirstOrDefault();
+                pinRoute ? null : active.OrderByDescending(a => a.IsWifi).FirstOrDefault();
             if (adapter == null)
             {
                 if (!waitingForAdapter)
                 {
-                    LogReceived?.Invoke("Download is waiting for an enabled network adapter.");
+                    LogReceived?.Invoke(pinRoute
+                        ? $"Signed-in download is waiting for {preferredAdapter.Name} to reconnect."
+                        : "Download is waiting for an enabled network adapter.");
                     waitingForAdapter = true;
                 }
                 await Task.Delay(300, token);
@@ -1416,15 +1464,25 @@ public class MultiChannelDownloader
             var client = getClient(adapter);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, session.Url);
-            if (session.DownloadedBytes > 0)
-            {
-                request.Headers.Range = new RangeHeaderValue(session.DownloadedBytes, null);
-            }
-
             try
             {
+                if (session.DownloadedBytes > 0 && streamTag is null)
+                    RestartUnverifiedStream(transferToken);
                 long bytesBeforeAttempt = session.DownloadedBytes;
+                if (bytesBeforeAttempt > 0)
+                {
+                    request.Headers.Range = new RangeHeaderValue(bytesBeforeAttempt, null);
+                    request.Headers.IfRange = new RangeConditionHeaderValue(streamTag!);
+                }
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, transferToken);
+                var responseTag = response.Headers.ETag is { IsWeak: false, Tag: not "*" } strong ? strong : null;
+                if (bytesBeforeAttempt > 0 &&
+                    (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.RequestedRangeNotSatisfiable ||
+                     response.StatusCode == HttpStatusCode.PartialContent && !Equals(streamTag, responseTag)))
+                {
+                    RestartUnverifiedStream(transferToken);
+                    continue;
+                }
                 if (IsPermanentHttpFailure(response.StatusCode))
                     throw new HttpRequestException($"The download server returned HTTP {(int)response.StatusCode}.", null, response.StatusCode);
                 response.EnsureSuccessStatusCode();
@@ -1459,6 +1517,8 @@ public class MultiChannelDownloader
 
                 if (expectedBytes.HasValue && session.TotalBytes != expectedBytes.Value)
                     throw new InvalidDataException("The response no longer matches the file reported by the browser.");
+                if (requestedOffset == 0)
+                    streamTag = responseTag;
 
                 using var contentStream = await response.Content.ReadAsStreamAsync(transferToken);
                 using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(transferToken);
@@ -1736,6 +1796,22 @@ public class MultiChannelDownloader
         var invalid = Path.GetInvalidFileNameChars();
         var clean = string.Concat(name.Split(invalid, StringSplitOptions.RemoveEmptyEntries)).TrimEnd(' ', '.');
         if (string.IsNullOrWhiteSpace(clean)) return "downloaded_file.bin";
+
+        // Leave room for the partial suffix, collision numbers and the Internet zone stream.
+        const int maxNameLength = 220;
+        if (clean.Length > maxNameLength)
+        {
+            string extension = Path.GetExtension(clean);
+            if (extension.Length >= maxNameLength - 1)
+                extension = string.Empty;
+            int stemLength = maxNameLength - extension.Length;
+            if (char.IsHighSurrogate(clean[stemLength - 1]) && char.IsLowSurrogate(clean[stemLength]))
+                stemLength--;
+            string shortenedStem = clean[..stemLength].TrimEnd(' ', '.');
+            clean = shortenedStem.Length > 0 ? shortenedStem + extension
+                : extension.Length > 0 ? "_" + extension : "downloaded_file.bin";
+        }
+
         string stem = clean.Split('.', 2)[0].TrimEnd().ToUpperInvariant();
         bool reservedPort = stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) &&
             "123456789¹²³".Contains(stem[3]);
