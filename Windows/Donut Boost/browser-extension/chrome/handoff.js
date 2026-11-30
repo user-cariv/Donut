@@ -19,6 +19,6 @@ async function sendToDonutBoost(value, tabId) {
   try {
     await chrome.tabs.update(tabId, { url: handoff });
   } catch {
-    throw new Error("Chrome could not open Donut Boost. Check that the Windows app is installed.");
+    throw new Error("Chrome could not open Donut Boost. Check that the desktop app is installed.");
   }
 }

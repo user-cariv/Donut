@@ -14,7 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  macos:
+    uses: ./.github/workflows/build-donut-boost-macos.yml
+    with:
+      public_release: true
+    secrets: inherit
+
   build:
+    needs: macos
     runs-on: windows-latest
     steps:
       - name: Check out repository
@@ -172,6 +179,25 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
+      - name: Include the verified macOS download
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Donut-Boost-macOS
+          path: _site
+
+      - name: Enable the macOS download card
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath '_site/Donut-Boost-macOS.dmg' -PathType Leaf)) {
+            throw 'The verified Donut Boost macOS installer is missing'
+          }
+          $page = '_site/boost.html'
+          $html = Get-Content -LiteralPath $page -Raw
+          $placeholder = '<p class="boost-download-status"><span class="boost-coming-soon">Coming soon</span></p>'
+          if (!$html.Contains($placeholder)) { throw 'The macOS download placeholder is missing' }
+          $download = '<div class="boost-download-actions"><a class="hub-button" href="Donut-Boost-macOS.dmg" download>Download macOS installer</a></div>'
+          $html.Replace($placeholder, $download) | Set-Content -LiteralPath $page -Encoding utf8
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1

@@ -74,11 +74,12 @@
 }
 .boost-download-card .hub-eyebrow { margin: 0 0 7px; }
 .boost-download-note { margin: 10px 0 14px; color: var(--hub-muted); font-size: .9375rem; line-height: 1.6; }
-.boost-macos-icon { display: grid; place-items: center; border-radius: 24%; color: #fff; background: #271d23; font-size: 1.75rem; }
+.boost-macos-icon { color: #fff; background: #271d23; }
+.boost-windows-icon { color: #00a4ef; background: #182433; }
 .boost-coming-soon { display: inline-block; padding: 5px 12px; border-radius: 999px; color: #844626; background: #ffe4cf; font-size: .8125rem; font-weight: 700; }
 body.dark-mode .boost-coming-soon { color: #ffd2ac; background: #483123; }
-.boost-download-icon { width: clamp(44px, 6vw, 64px); aspect-ratio: 1; }
-.boost-download-icon img { display: block; width: 100%; height: auto; border-radius: 24%; }
+.boost-download-icon { display: grid; place-items: center; width: clamp(44px, 6vw, 64px); aspect-ratio: 1; border-radius: 24%; }
+.boost-download-icon svg { width: 57%; height: 57%; fill: currentColor; }
 .boost-download-actions { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 12px; margin-top: 2px; }
 .boost-download-actions .hub-button { width: 100%; min-height: 48px; padding: 10px 14px; text-align: center; justify-content: center; line-height: 1.25; }
 .boost-download-actions .boost-extension-button, body.dark-mode .boost-download-actions .boost-extension-button { color: inherit; background: transparent; border: 1px solid #76635a; box-shadow: none; }
