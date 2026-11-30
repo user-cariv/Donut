@@ -509,9 +509,6 @@
                                         </Button>
 
                                     </WrapPanel>
-                                <TextBlock x:Name="SystemMergeStatus" Text="Starting System Merge" TextWrapping="Wrap"
-                                           MaxWidth="356" HorizontalAlignment="Center" Margin="0,0,0,3"
-                                           Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
                                 <Border Width="356" Padding="4" Margin="0,10,0,0" Background="{StaticResource PreviewCardBrush}" BorderBrush="{StaticResource PreviewGlassEdge}" BorderThickness="1" CornerRadius="11">
                                     <Grid x:Name="PreviewModeTrack" SizeChanged="PreviewModeTrack_SizeChanged" ClipToBounds="True">
                                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>

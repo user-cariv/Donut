@@ -87,8 +87,6 @@ public partial class MainWindow
     private void UpdateTrayMergeStatus()
     {
         string message = _mergeTrayReport?.Split('\n', 2)[0] ?? "Starting System Merge";
-        SystemMergeStatus.Text = message;
-        SystemMergeStatus.ToolTip = _mergeTrayReport ?? message;
         if (_trayMergeStatus is { } status) status.Text = message;
         if (_notificationIcon is { } icon) icon.Text = message.Length > 63 ? message[..63] : message;
     }

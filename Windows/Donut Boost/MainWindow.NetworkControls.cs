@@ -58,6 +58,7 @@ public partial class MainWindow
         using var wifiLimitView = wifiLimit.CreateViewAccessor(0, sizeof(long), MemoryMappedFileAccess.Write);
         int lastReport = 0;
         string? latestReport = null;
+        string? lastLoggedStatus = null;
         void ReadWorkerReport()
         {
             int sequence = view.ReadInt32(0);
@@ -70,6 +71,12 @@ public partial class MainWindow
             latestReport = Encoding.UTF8.GetString(bytes);
             _mergeTrayReport = latestReport;
             UpdateTrayMergeStatus();
+            string status = latestReport.Split('\n', 2)[0].Split(" · ", 2)[0];
+            if (status != lastLoggedStatus)
+            {
+                lastLoggedStatus = status;
+                OnLogReceived($"System Merge: {status}");
+            }
         }
 
         var reportTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
