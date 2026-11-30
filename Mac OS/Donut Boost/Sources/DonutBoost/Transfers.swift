@@ -9,7 +9,7 @@ final class Transfers: ObservableObject {
     enum Phase: String {
         case ready = "Ready", preparing = "Preparing", downloading = "Downloading"
         case paused = "Paused", saving = "Saving", complete = "Finished"
-        case failed = "Failed", cancelled = "Cancelled"
+        case failed = "Failed", cancelling = "Cancelling", cancelled = "Cancelled"
     }
 
     struct Entry: Codable, Identifiable {
@@ -46,7 +46,8 @@ final class Transfers: ObservableObject {
     private var video: Process?
     private let session = URLSession(configuration: .default)
 
-    var busy: Bool { [.preparing, .downloading, .paused, .saving].contains(phase) }
+    var busy: Bool { [.preparing, .downloading, .paused, .saving, .cancelling].contains(phase) }
+    var canCancel: Bool { busy && phase != .cancelling }
     var canPause: Bool { task != nil && (phase == .downloading || phase == .paused) }
     var progress: Double {
         if phase == .complete { return 1 }
@@ -143,13 +144,21 @@ final class Transfers: ObservableObject {
     }
 
     func cancel() {
-        guard busy else { return }
+        guard canCancel else { return }
+        if let video, let id = operation {
+            phase = .cancelling
+            if video.isRunning { video.interrupt() }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard self?.operation == id, self?.phase == .cancelling, video.isRunning else { return }
+                video.terminate()
+            }
+            return
+        }
         operation = nil
         task?.cancel()
         task = nil
         progressObserver = nil
-        if video?.isRunning == true { video?.interrupt() }
-        video = nil
         phase = .cancelled
     }
 
@@ -199,7 +208,12 @@ final class Transfers: ObservableObject {
                     throw error
                 }
             }
-            Task { @MainActor in self?.finish(result, id: id, folder: folder) }
+            Task { @MainActor in
+                if let self { self.finish(result, id: id, folder: folder) }
+                else if case let .success(file) = result {
+                    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                }
+            }
         }
         task = download
         progressObserver = download.progress.observe(\.completedUnitCount, options: [.new]) { [weak self] progress, _ in
@@ -272,6 +286,8 @@ final class Transfers: ObservableObject {
             var pending = Data()
             var planned: [Substring] = []
             var fraction = 0.0
+            var trackBytes: [Substring: Int64] = [:]
+            var trackTotals: [Substring: Int64] = [:]
             let handle = pipe.fileHandleForReading
             while true {
                 let chunk = handle.availableData
@@ -286,6 +302,8 @@ final class Transfers: ObservableObject {
                         let fields = line.split(separator: "\t")
                         guard fields.count == 4, let bytes = Int64(fields[2]) else { continue }
                         let total = Int64(fields[3]) ?? 0
+                        trackBytes[fields[1]] = bytes
+                        if total > 0 { trackTotals[fields[1]] = total }
                         if total > 0 {
                             let track = min(1, max(0, Double(bytes) / Double(total)))
                             let combined = planned.count == 2
@@ -294,16 +312,19 @@ final class Transfers: ObservableObject {
                             fraction = max(fraction, combined)
                         }
                         let progress = fraction
+                        let combinedBytes = trackBytes.values.reduce(0, +)
+                        let allSizesKnown = !planned.isEmpty && planned.allSatisfy { trackTotals[$0] != nil }
+                        let combinedTotal = allSizesKnown ? trackTotals.values.reduce(0, +) : 0
                         Task { @MainActor in
                             guard let self, self.operation == id, self.phase == .downloading else { return }
-                            self.received = bytes
-                            self.expected = total
+                            self.received = combinedBytes
+                            self.expected = combinedTotal
                             self.videoProgress = max(self.videoProgress ?? 0, progress)
                             self.progressKnown = self.progressKnown || total > 0
                         }
                     } else if line == "DONUT_SAVE" || line.hasPrefix("[Merger]") {
                         Task { @MainActor in
-                            guard let self, self.operation == id else { return }
+                            guard let self, self.operation == id, self.phase == .downloading else { return }
                             self.phase = .saving
                         }
                     }
@@ -334,6 +355,15 @@ final class Transfers: ObservableObject {
     }
 
     private func finish(_ result: Result<URL, Error>, id: UUID, folder: URL) {
+        if operation == id, phase == .cancelling {
+            if case let .success(file) = result {
+                try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            }
+            operation = nil
+            video = nil
+            phase = .cancelled
+            return
+        }
         if case let .success(file) = result {
             defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
             guard operation == id else { return }
@@ -407,7 +437,21 @@ final class Transfers: ObservableObject {
     nonisolated private static func safeName(_ input: String) -> String {
         let cleaned = input.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters))
             .joined(separator: "_").trimmingCharacters(in: .whitespacesAndNewlines)
-        return cleaned.isEmpty || cleaned == "." || cleaned == ".." ? "Download" : cleaned
+        guard !cleaned.isEmpty, cleaned != ".", cleaned != ".." else { return "Download" }
+        guard cleaned.utf8.count > 220 else { return cleaned }
+        let path = cleaned as NSString
+        let extensionName = path.pathExtension
+        let suffix = !extensionName.isEmpty && extensionName.utf8.count <= 32 ? ".\(extensionName)" : ""
+        let stem = suffix.isEmpty ? cleaned : path.deletingPathExtension
+        var prefix = ""
+        var byteCount = 0
+        for character in stem {
+            let size = String(character).utf8.count
+            if byteCount + size + suffix.utf8.count > 220 { break }
+            prefix.append(character)
+            byteCount += size
+        }
+        return (prefix.isEmpty ? "Download" : prefix) + suffix
     }
 
     private static func moveUniquely(_ source: URL, into folder: URL) throws -> URL {

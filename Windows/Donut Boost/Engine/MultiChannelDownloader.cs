@@ -129,6 +129,8 @@ public class MultiChannelDownloader
         string? checkpointPath = null;
         DirectDownloadCheckpoint? checkpoint = null;
         string? partialPath = null;
+        string? audioPath = null;
+        string? mergedPath = null;
         bool readyToFinalize = false;
         string? supersededVideoPartial = null;
         string? videoCheckpointPath = null;
@@ -268,6 +270,8 @@ public class MultiChannelDownloader
             }
 
             string? videoFileName = null;
+            Uri? videoAudio = null;
+            string? videoMerger = null;
             string normalizedUrl;
             if (YouTubeDownload.IsYouTubeHost(url))
             {
@@ -279,9 +283,19 @@ public class MultiChannelDownloader
                 session.FileName = "Resolving YouTube video";
                 StatusChanged?.Invoke(session);
                 var media = await ResolveVideoOnSelectedLinksAsync(video, enabledAdapters, token);
-                normalizedUrl = media.Media.AbsoluteUri;
-                videoFileName = SanitizeFileName(media.FileName);
+                normalizedUrl = media.Streams.Media.AbsoluteUri;
+                videoFileName = SanitizeFileName(media.Streams.FileName);
                 videoAddressFamily = media.Family;
+                videoAudio = media.Streams.Audio;
+                if (media.Streams.Height is int height)
+                    LogReceived?.Invoke($"YouTube selected {height}p.");
+                if (videoAudio is not null)
+                {
+                    session.ProgressSpan = 90;
+                    session.FileName = "Preparing HD video tools";
+                    StatusChanged?.Invoke(session);
+                    videoMerger = await YouTubeTools.GetMergerAsync(token);
+                }
             }
             else
             {
@@ -480,9 +494,66 @@ public class MultiChannelDownloader
             {
                 SaveCheckpoint();
                 CloseDownloadFile();
+                string finalPartial = partialPath!;
+                if (new FileInfo(finalPartial).Length != session.DownloadedBytes ||
+                    (session.TotalBytes >= 0 && session.DownloadedBytes != session.TotalBytes))
+                    throw new IOException("The saved bytes do not match the expected download size.");
+                if (videoAudio is not null)
+                {
+                    var audioSession = new DownloadSession { Url = videoAudio.AbsoluteUri };
+                    long videoBytes = session.DownloadedBytes;
+                    _fileStream = OpenUniqueDestinationFile(outputFolder, fileName + ".audio.donutpart", out string audioFile);
+                    audioPath = audioFile;
+                    session.ProgressOverride = 90;
+                    LogReceived?.Invoke("Downloading the YouTube audio track.");
+                    try
+                    {
+                        await DownloadSingleStreamAsync(audioSession, selected.Adapter, token, null, GetClient,
+                            requireFileResponse: true, refreshVideoOnFailure: refreshVideoOnFailure, pinRoute: false,
+                            reportProgress: track =>
+                            {
+                                session.DownloadedBytes = videoBytes + track.DownloadedBytes;
+                                session.TotalBytes = track.TotalBytes > 0 ? videoBytes + track.TotalBytes : -1;
+                                if (track.TotalBytes > 0)
+                                    session.ProgressOverride = Math.Max(session.ProgressOverride ?? 90,
+                                        90 + 9.9 * Math.Clamp((double)track.DownloadedBytes / track.TotalBytes, 0, 1));
+                                session.UpdateSpeed(track.CombinedSpeedBps);
+                                ProgressUpdated?.Invoke(session);
+                            });
+                    }
+                    finally { CloseDownloadFile(); }
+
+                    token.ThrowIfCancellationRequested();
+                    if (audioSession.DownloadedBytes == 0)
+                        throw new IOException("YouTube returned an empty audio track.");
+                    while (_isPaused)
+                        await Task.Delay(200, token);
+                    session.DownloadedBytes = session.TotalBytes = videoBytes + audioSession.DownloadedBytes;
+                    session.ProgressOverride = 99.9;
+                    session.UpdateSpeed(0);
+                    session.Status = DownloadStatus.Finalizing;
+                    StatusChanged?.Invoke(session);
+                    LogReceived?.Invoke("Joining the YouTube video and audio tracks.");
+                    using (OpenUniqueDestinationFile(outputFolder, fileName + ".merge.donutpart", out string mergeFile))
+                        mergedPath = mergeFile;
+                    await YouTubeDownload.MergeAsync(videoMerger!, finalPartial, audioPath, mergedPath,
+                        Path.GetExtension(fileName), token);
+                    MarkInternetDownload(mergedPath);
+                    finalPartial = mergedPath;
+                }
+                token.ThrowIfCancellationRequested();
+                long finalBytes = new FileInfo(finalPartial).Length;
+                if (videoFileName is not null && finalBytes == 0)
+                    throw new IOException("YouTube returned an empty media file.");
+                session.DestinationPath = FinalizePartialFile(finalPartial, fileName);
+                if (mergedPath is null)
+                    partialPath = null;
+                else
+                    mergedPath = null;
                 readyToFinalize = true;
-                session.DestinationPath = FinalizePartialFile(partialPath!, fileName);
                 session.FileName = Path.GetFileName(session.DestinationPath);
+                session.DownloadedBytes = session.TotalBytes = finalBytes;
+                session.UpdateSpeed(0);
                 if (checkpointPath is not null)
                 {
                     try { File.Delete(checkpointPath); }
@@ -527,7 +598,7 @@ public class MultiChannelDownloader
             {
                 SaveCheckpoint();
                 CloseDownloadFile();
-                if (!readyToFinalize && checkpoint is null && partialPath is not null)
+                if (partialPath is not null && (readyToFinalize || checkpoint is null))
                     File.Delete(partialPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -536,13 +607,22 @@ public class MultiChannelDownloader
             }
             finally
             {
+                foreach (string? temporaryTrack in new[] { audioPath, mergedPath })
+                {
+                    if (temporaryTrack is null) continue;
+                    try { File.Delete(temporaryTrack); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        LogReceived?.Invoke($"Could not remove a temporary video file: {ex.Message}");
+                    }
+                }
                 _bondingManager.FlushDailyUsage();
                 foreach (var client in browserClients.Values) client.Dispose();
             }
         }
     }
 
-    private async Task<(Uri Media, string FileName, AddressFamily Family)> ResolveVideoOnSelectedLinksAsync(Uri video,
+    private async Task<(YouTubeDownload.Streams Streams, AddressFamily Family)> ResolveVideoOnSelectedLinksAsync(Uri video,
         IEnumerable<NetworkAdapterInfo> adapters, CancellationToken token)
     {
         IOException? lastError = null;
@@ -555,7 +635,7 @@ public class MultiChannelDownloader
             try
             {
                 var media = await YouTubeDownload.ResolveAsync(video, address, binding.Token);
-                return (media.Media, media.FileName, address.AddressFamily);
+                return (media, address.AddressFamily);
             }
             catch (IOException ex) { lastError = ex; }
             catch (OperationCanceledException) when (!token.IsCancellationRequested && binding.Token.IsCancellationRequested)
@@ -1397,8 +1477,9 @@ public class MultiChannelDownloader
 
     private async Task DownloadSingleStreamAsync(DownloadSession session, NetworkAdapterInfo preferredAdapter, CancellationToken token,
         long? expectedBytes, Func<NetworkAdapterInfo, HttpClient> getClient, bool requireFileResponse,
-        bool refreshVideoOnFailure, bool pinRoute)
+        bool refreshVideoOnFailure, bool pinRoute, Action<DownloadSession>? reportProgress = null)
     {
+        reportProgress ??= ProgressUpdated;
         int consecutiveFailures = 0;
         int restarts = 0;
         EntityTagHeaderValue? streamTag = null;
@@ -1417,7 +1498,7 @@ public class MultiChannelDownloader
             }
             streamTag = null;
             session.UpdateSpeed(0);
-            ProgressUpdated?.Invoke(session);
+            reportProgress?.Invoke(session);
             LogReceived?.Invoke("Restarting the download because the partial file could not be verified against the server.");
         }
 
@@ -1561,7 +1642,7 @@ public class MultiChannelDownloader
                         session.UpdateSpeed(instant);
                         lastBytes = session.DownloadedBytes;
                         stopwatch.Restart();
-                        ProgressUpdated?.Invoke(session);
+                        reportProgress?.Invoke(session);
                     }
 
                 }

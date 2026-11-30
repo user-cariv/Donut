@@ -205,7 +205,7 @@ private struct Dashboard: View {
                             Label("Cancel", systemImage: "xmark").frame(minWidth: 106)
                         }
                         .modifier(GlassControl())
-                        .disabled(!transfers.busy)
+                        .disabled(!transfers.canCancel)
                     }
                 }
                 HStack {

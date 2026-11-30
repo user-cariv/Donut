@@ -9,6 +9,8 @@ namespace DonutBoost.Engine;
 
 internal static partial class YouTubeDownload
 {
+    internal sealed record Streams(Uri Media, Uri? Audio, string FileName, int? Height);
+
     internal static bool IsYouTubeHost(string input) =>
         Uri.TryCreate(input, UriKind.Absolute, out var uri) &&
         uri.Scheme is "http" or "https" &&
@@ -28,7 +30,7 @@ internal static partial class YouTubeDownload
     [GeneratedRegex(@"\A[A-Za-z0-9_-]{11}\z")]
     private static partial Regex VideoId();
 
-    internal static async Task<(Uri Media, string FileName)> ResolveAsync(Uri video, IPAddress localAddress, CancellationToken token)
+    internal static async Task<Streams> ResolveAsync(Uri video, IPAddress localAddress, CancellationToken token)
     {
         var (executable, runtime) = await YouTubeTools.GetAsync(token);
 
@@ -45,15 +47,74 @@ internal static partial class YouTubeDownload
         start.Environment["PYTHONIOENCODING"] = "utf-8";
         foreach (string argument in new[] { "--ignore-config", "--no-plugin-dirs",
             "--js-runtimes", $"deno:{runtime}", "--no-playlist", "--simulate", "--dump-single-json",
-            "--format", "best[protocol=https]", "--check-formats", "--match-filter", "!is_live", "--proxy", "",
+            "--format", "bv*[protocol=https][height<=?2160]+ba[protocol=https]/b[protocol=https][height<=?2160]",
+            "--format-sort-force", "--format-sort", "height,ext:mp4:m4a", "--check-formats", "--match-filter", "!is_live", "--proxy", "",
             "--socket-timeout", "15", "--retries", "2", "--user-agent", NetworkBondingManager.DownloadUserAgent,
             "--source-address", localAddress.ToString(), "--", video.AbsoluteUri })
         {
             start.ArgumentList.Add(argument);
         }
 
+        string result = await RunAsync(start, token);
+        if (string.IsNullOrWhiteSpace(result))
+            throw new IOException("YouTube did not provide a downloadable video with audio.");
+        using var json = JsonDocument.Parse(result);
+        var entry = json.RootElement;
+        Uri? audio = null;
+        var videoFormat = entry;
+        if (entry.TryGetProperty("requested_formats", out var formats))
+        {
+            if (formats.ValueKind != JsonValueKind.Array || formats.GetArrayLength() != 2)
+                throw new IOException("YouTube returned an unexpected combination of video and audio streams.");
+            videoFormat = formats[0];
+            audio = ReadMediaUri(formats[1]);
+        }
+        var media = ReadMediaUri(videoFormat);
+        string title = entry.TryGetProperty("title", out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? "YouTube video" : "YouTube video";
+        string extension = audio is null ? (HasExtension(videoFormat, "webm") ? "webm" : "mp4")
+            : HasExtension(videoFormat, "mp4") && HasExtension(formats[1], "m4a") ? "mp4" : "mkv";
+        int? height = videoFormat.TryGetProperty("height", out var heightValue) &&
+            heightValue.ValueKind == JsonValueKind.Number && heightValue.TryGetInt32(out int pixels) ? pixels : null;
+        return new Streams(media, audio,
+            $"{title[..Math.Min(title.Length, 100)]} [{HttpUtility.ParseQueryString(video.Query)["v"]}].{extension}", height);
+    }
+
+    private static bool HasExtension(JsonElement format, string extension) =>
+        format.TryGetProperty("ext", out var value) && value.ValueKind == JsonValueKind.String && value.GetString() == extension;
+
+    private static Uri ReadMediaUri(JsonElement entry)
+    {
+        if (!entry.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String ||
+            !Uri.TryCreate(url.GetString(), UriKind.Absolute, out var media) || media.Scheme != Uri.UriSchemeHttps ||
+            !media.IsDefaultPort || media.UserInfo.Length != 0 ||
+            !media.IdnHost.EndsWith(".googlevideo.com", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("YouTube did not provide a supported direct media stream.");
+        return media;
+    }
+
+    internal static async Task MergeAsync(string executable, string video, string audio, string output, string extension,
+        CancellationToken token)
+    {
+        var start = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true
+        };
+        foreach (string argument in new[] { "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+            "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,webm", "-i", video,
+            "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,webm", "-i", audio,
+            "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-f", extension == ".mp4" ? "mp4" : "matroska", output })
+            start.ArgumentList.Add(argument);
+        await RunAsync(start, token);
+    }
+
+    private static async Task<string> RunAsync(ProcessStartInfo start, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
-        using var process = Process.Start(start) ?? throw new IOException("Could not start yt-dlp.");
+        using var process = Process.Start(start) ?? throw new IOException($"Could not start {Path.GetFileName(start.FileName)}.");
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
         try
@@ -73,20 +134,7 @@ internal static partial class YouTubeDownload
         string error = (await errors).Trim();
         if (process.ExitCode != 0)
             throw new IOException(error.Split('\n').LastOrDefault()?.Trim() is { Length: > 0 } reason
-                ? reason : "yt-dlp could not resolve this video.");
-        if (string.IsNullOrWhiteSpace(result))
-            throw new IOException("YouTube did not provide a downloadable video with audio.");
-        using var json = JsonDocument.Parse(result);
-        var entry = json.RootElement;
-        if (!entry.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String ||
-            !Uri.TryCreate(url.GetString(), UriKind.Absolute, out var media) || media.Scheme != Uri.UriSchemeHttps ||
-            !media.IsDefaultPort || media.UserInfo.Length != 0 ||
-            !media.IdnHost.EndsWith(".googlevideo.com", StringComparison.OrdinalIgnoreCase))
-            throw new IOException("YouTube did not provide a supported direct video stream.");
-        string title = entry.TryGetProperty("title", out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? "YouTube video" : "YouTube video";
-        string extension = entry.TryGetProperty("ext", out var ext) && ext.ValueKind == JsonValueKind.String &&
-            ext.GetString() == "webm" ? "webm" : "mp4";
-        return (media, $"{title[..Math.Min(title.Length, 100)]} [{HttpUtility.ParseQueryString(video.Query)["v"]}].{extension}");
+                ? reason : $"{Path.GetFileName(start.FileName)} could not process the video.");
+        return result;
     }
 }

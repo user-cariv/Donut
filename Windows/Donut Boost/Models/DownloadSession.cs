@@ -21,7 +21,8 @@ public enum DownloadStatus
     Paused,
     Completed,
     Failed,
-    Cancelled
+    Cancelled,
+    Finalizing
 }
 
 public class DownloadSession
@@ -81,9 +82,12 @@ public class DownloadSession
 
     public List<DownloadChunk> Chunks { get; set; } = new();
 
-    public double ProgressPercentage => TotalBytes > 0 
-        ? Math.Clamp((double)DownloadedBytes / TotalBytes * 100.0, 0.0, 100.0) 
-        : 0.0;
+    internal double ProgressSpan { get; set; } = 100;
+    internal double? ProgressOverride { get; set; }
+
+    public double ProgressPercentage => Status == DownloadStatus.Completed ? 100.0
+        : Math.Clamp(ProgressOverride ?? (TotalBytes > 0 ? (double)DownloadedBytes / TotalBytes * ProgressSpan : 0),
+            0, 99.9);
 
     public string FormattedTotalSize => FormatBytes(TotalBytes);
     public string FormattedDownloadedSize => FormatBytes(DownloadedBytes);

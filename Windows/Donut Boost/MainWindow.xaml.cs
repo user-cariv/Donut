@@ -572,10 +572,11 @@ public partial class MainWindow : Window
 
         PostToUi(() =>
         {
-            if (_downloader.CurrentSession?.Status == DownloadStatus.Cancelled) return;
+            if (_downloader.CurrentSession != session ||
+                session.Status is DownloadStatus.Completed or DownloadStatus.Cancelled or DownloadStatus.Failed
+                    or DownloadStatus.Finalizing) return;
 
-            DownloadProgressBar.Value = session.ProgressPercentage;
-            ProgressPercentTextBlock.Text = $"{session.ProgressPercentage:F1}%";
+            UpdateDownloadProgress(session);
             FileSizeTextBlock.Text = $"{session.FormattedDownloadedSize} / {session.FormattedTotalSize}";
             EtaTextBlock.Text = $"ETA: {session.EstimatedTimeRemaining}";
 
@@ -584,21 +585,33 @@ public partial class MainWindow : Window
                 ? Visibility.Visible : Visibility.Collapsed;
             TitleBarSpeedTextBlock.Text = $"File speed {session.FormattedSpeed}";
             TitleBarStatusBadge.Text = session.Status == DownloadStatus.Paused ? "⏸ PAUSED" : "⚡ BOOSTING SPEED";
-            TitleBarProgressText.Text = $"{session.ProgressPercentage:F1}% (ETA: {session.EstimatedTimeRemaining})";
+            TitleBarProgressText.Text = $"{ProgressPercentTextBlock.Text} (ETA: {session.EstimatedTimeRemaining})";
 
             // Live Sticky Footer Status Strip (Always in view when scrolling down)
             FooterLiveSpeedText.Text = $"File speed {session.FormattedSpeed}";
-            FooterProgressText.Text = $"{session.ProgressPercentage:F1}% • {session.FormattedDownloadedSize} / {session.FormattedTotalSize} (ETA: {session.EstimatedTimeRemaining})";
+            FooterProgressText.Text = $"{ProgressPercentTextBlock.Text} • {session.FormattedDownloadedSize} / {session.FormattedTotalSize} (ETA: {session.EstimatedTimeRemaining})";
         });
+    }
+
+    private void UpdateDownloadProgress(DownloadSession session)
+    {
+        bool active = session.Status is DownloadStatus.Downloading or DownloadStatus.Paused;
+        bool unknown = active && session.TotalBytes <= 0 && !session.ProgressOverride.HasValue;
+        DownloadProgressBar.IsIndeterminate = unknown && session.Status == DownloadStatus.Downloading;
+        DownloadProgressBar.Value = session.Status == DownloadStatus.Cancelled ? 0 : session.ProgressPercentage;
+        ProgressPercentTextBlock.Text = unknown ? "Size unknown" : $"{DownloadProgressBar.Value:F1}%";
     }
 
     private void OnStatusChanged(DownloadSession session)
     {
         PostToUi(() =>
         {
+            if (_downloader.CurrentSession != session) return;
+            UpdateDownloadProgress(session);
             StatusBadgeTextBlock.Text = session.Status switch
             {
                 DownloadStatus.Probing => "Probing Server...",
+                DownloadStatus.Finalizing => "Joining video and audio...",
                 DownloadStatus.Downloading => "⚡ BOOSTING SPEED",
                 DownloadStatus.Paused => "⏸ PAUSED",
                 DownloadStatus.Completed => "✓ Completed",
@@ -607,20 +620,7 @@ public partial class MainWindow : Window
                 _ => "Ready"
             };
 
-            if (session.Status == DownloadStatus.Cancelled)
-            {
-                // Cleanly remove movie name and reset task card to idle
-                FileNameTextBlock.Text = "No active download";
-                FileSizeTextBlock.Text = "-- / --";
-                DownloadProgressBar.Value = 0;
-                ProgressPercentTextBlock.Text = "0%";
-                EtaTextBlock.Text = "Ready to Boost";
-                StatusBadgeTextBlock.Text = "Ready to Boost";
-                TitleBarLiveStatusPanel.Visibility = Visibility.Collapsed;
-                FooterLiveSpeedText.Text = "0.0 Mbps";
-                FooterProgressText.Text = "Ready to Boost";
-            }
-            else
+            if (session.Status != DownloadStatus.Cancelled)
             {
                 FileNameTextBlock.Text = string.IsNullOrWhiteSpace(session.FileName) ? "Starting..." : session.FileName;
                 FileSizeTextBlock.Text = session.TotalBytes > 0 ? $"{session.FormattedDownloadedSize} / {session.FormattedTotalSize}" : "--";
@@ -638,26 +638,33 @@ public partial class MainWindow : Window
 
             bool isRunning = session.Status == DownloadStatus.Downloading;
             bool isPaused = session.Status == DownloadStatus.Paused;
-            bool isProbing = session.Status == DownloadStatus.Probing;
+            bool isPreparing = session.Status is DownloadStatus.Probing or DownloadStatus.Finalizing;
 
             StartBoostButton.IsEnabled = !_runningTransfer && _updateCancellation == null && !_checkingStartupLicense
-                && !isRunning && !isPaused && !isProbing;
+                && !isRunning && !isPaused && !isPreparing;
             PauseResumeButton.IsEnabled = isRunning || isPaused;
             PauseResumeButtonText.Text = isPaused ? "▶ Resume" : "⏸ Pause";
 
-            CancelDownloadButton.IsEnabled = isRunning || isPaused || isProbing;
+            CancelDownloadButton.IsEnabled = isRunning || isPaused || isPreparing;
 
             if (session.Status == DownloadStatus.Completed)
             {
                 EtaTextBlock.Text = "Finished";
                 FooterProgressText.Text = "✓ Completed Successfully!";
             }
+            else if (session.Status == DownloadStatus.Finalizing)
+            {
+                EtaTextBlock.Text = StatusBadgeTextBlock.Text;
+            }
+            else if (session.Status == DownloadStatus.Failed)
+            {
+                EtaTextBlock.Text = "Failed";
+                FooterProgressText.Text = session.ErrorMessage ?? "Download failed.";
+            }
             else if (session.Status == DownloadStatus.Cancelled)
             {
                 FileNameTextBlock.Text = "No active download";
                 FileSizeTextBlock.Text = "-- / --";
-                DownloadProgressBar.Value = 0;
-                ProgressPercentTextBlock.Text = "0%";
                 EtaTextBlock.Text = "Ready to Boost";
                 StatusBadgeTextBlock.Text = "Ready to Boost";
                 TitleBarLiveStatusPanel.Visibility = Visibility.Collapsed;
@@ -930,10 +937,8 @@ public partial class MainWindow : Window
             double mbps = combinedReceiveBps * 8 / 1_000_000.0;
             string speedText = mbps >= 1000 ? $"{(mbps / 1000):F2} Gbps" : $"{mbps:F1} Mbps";
 
-            bool isDirectDownloadActive = _downloader.CurrentSession != null &&
-                (_downloader.CurrentSession.Status == DownloadStatus.Downloading ||
-                 _downloader.CurrentSession.Status == DownloadStatus.Probing ||
-                 _downloader.CurrentSession.Status == DownloadStatus.Paused);
+            bool isDirectDownloadActive = _downloader.CurrentSession?.Status is
+                DownloadStatus.Downloading or DownloadStatus.Probing or DownloadStatus.Paused or DownloadStatus.Finalizing;
             if (isDirectDownloadActive) return;
 
             FooterLiveSpeedText.Text = speedText;
