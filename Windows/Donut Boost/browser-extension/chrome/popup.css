@@ -74,52 +74,6 @@ svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-wi
 }
 .note svg{width:15px;height:15px;margin-top:1px;color:#ffb347}
 
-/* automatic downloads */
-.auto{
-  border-top:1px solid rgba(255,190,100,.16);
-  padding-top:12px;
-}
-.auto summary{
-  list-style:none; display:flex; align-items:center; justify-content:space-between;
-  cursor:pointer; font-size:13px; font-weight:600; color:#e9e2f4;
-}
-.auto summary::-webkit-details-marker{display:none}
-.auto summary svg{transition:transform .2s; color:#ffb347}
-.auto[open] summary svg{transform:rotate(180deg)}
-.auto summary:focus-visible{outline:2px solid #ffb347; outline-offset:4px; border-radius:6px}
-.auto-body{
-  display:grid; gap:8px;
-  margin-top:12px; padding:12px 14px; border-radius:14px;
-  background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);
-}
-.auto-body > label{font-size:12px;font-weight:600;color:#e9e2f4}
-.auto-body > input,.auto-body textarea{
-  width:100%;padding:8px 10px;border:1px solid rgba(255,255,255,.14);
-  border-radius:8px;background:#120e19;color:#fbf6ec;font:inherit;
-}
-.auto-body textarea{resize:vertical}
-.auto-body > input:focus-visible,.auto-body textarea:focus-visible{outline:2px solid #ffb347;outline-offset:1px}
-#capture-feedback{margin:0;font-size:12px;color:#b4abc6}
-#capture-feedback:empty{display:none}
-.row{display:flex; align-items:center; justify-content:space-between; gap:14px}
-.row-t{font-size:13px; font-weight:600; color:#f1eaf9}
-.row-s{font-size:12px; color:#a79fb8; margin-top:2px}
-
-/* switch */
-.switch{position:relative; width:44px; height:26px; flex-shrink:0}
-.switch input{position:absolute; inset:0; opacity:0; margin:0; cursor:pointer}
-.track{
-  position:absolute; inset:0; border-radius:999px; pointer-events:none;
-  background:#2c2538; border:1px solid rgba(255,255,255,.12); transition:background .2s;
-}
-.track::after{
-  content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%;
-  background:#e9e2f4; transition:transform .2s, background .2s;
-}
-.switch input:checked + .track{background:linear-gradient(180deg,#ffb347,#ff8a00); border-color:transparent}
-.switch input:checked + .track::after{transform:translateX(18px); background:#fff}
-.switch input:focus-visible + .track{outline:2px solid #ffb347; outline-offset:2px}
-
 /* footer */
 .foot{display:flex}
 .ghost{

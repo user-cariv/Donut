@@ -44,32 +44,6 @@
     <span id="status" role="status">Review and start the download in the Windows app.</span>
   </p>
 
-  <!-- Automatic downloads -->
-  <details class="auto" id="capture-options">
-    <summary>
-      <span>Automatic browser downloads</span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-    </summary>
-    <form class="auto-body" id="capture-form">
-      <div class="row">
-        <div>
-          <div class="row-t">Send browser downloads to Donut Boost</div>
-          <div class="row-s">Eligible downloads you start in your browser are sent to the Windows app.</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="capture-enabled" aria-label="Automatic browser downloads">
-          <span class="track"></span>
-        </label>
-      </div>
-      <label for="capture-minimum">Minimum size in MB</label>
-      <input id="capture-minimum" type="number" min="0" max="1000000" step="1" value="10" required>
-      <label for="capture-exclusions">Excluded domains, one per line</label>
-      <textarea id="capture-exclusions" rows="3" maxlength="2000" placeholder="example.com"></textarea>
-      <button class="btn secondary" type="submit">Save capture settings</button>
-      <p id="capture-feedback" role="status"></p>
-    </form>
-  </details>
-
   <footer class="foot">
     <button type="button" class="btn ghost" id="reload-extension">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>

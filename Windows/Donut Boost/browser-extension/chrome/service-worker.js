@@ -1,9 +1,10 @@
-importScripts("handoff.js", "capture.js");
+importScripts("handoff.js", "capture-migration.js");
 
 const MENU_SEND = "donutboost-send";
 const MENU_TITLE = "Send to Donut Boost";
 
 chrome.runtime.onInstalled.addListener(() => {
+  retireAutomaticCapture().catch(error => console.warn("Could not restore a previously captured download:", error.message));
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_SEND,

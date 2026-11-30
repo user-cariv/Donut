@@ -82,6 +82,6 @@ Click **Browser extension** in Donut Boost, then double-click **Open Chrome Exte
 
 Right-click a file link, photo, video, audio, or magnet link and choose **Send to Donut Boost**. You can also paste a link into the pinned extension. Review the link in Donut Boost and press **Download** to start. The handoff sends the URL. Media available only inside a browser tab needs the site's download option.
 
-In the bundled extension, open **Automatic browser downloads** to enable capture, set a minimum file size, and exclude specific domains. Chrome or Edge will ask for permission. If Donut Boost is idle, it starts the download immediately. The browser keeps its transfer paused until Donut Boost confirms it completed, then cancels the browser copy. If Donut Boost is busy or the download fails, the browser continues the transfer. Automatic capture skips private browsing and leaves sign-in cookies in the browser.
+Regular browser downloads stay in Chrome or Edge. The **Send to Donut Boost** menu has no minimum file size for supported links.
 
 For a direct HTTPS file that requires a signed-in session, paste the file link in the popup and choose **Send with browser sign-in**. Grant access to the specific site when prompted. Donut Boost uses the matching cookies in memory for that transfer and blocks redirects for that request. Links that require redirects, private browsing, or browser-specific authentication should be downloaded in the browser.
