@@ -41,6 +41,22 @@ Update-PinnedSource $nicDiscovery 'IP: ip4, IP6: ip6, Weight: w' 'WiFi: ai.wifi,
 
 # Retain the pinned scheduler's health and fallback logic while accounting for link load.
 $engineDirectory = Join-Path $source 'internal/engine'
+$socksPath = Join-Path $engineDirectory 'socks5.go'
+# Windows can reset a TCP connection closed with unread input before the rejection reaches the client.
+$unsupportedCommand = @'
+		socksReply(c, repCmdUnsupported)
+		c.Close()
+'@
+$cleanRejection = @'
+		socksReply(c, repCmdUnsupported)
+		if tcp, ok := c.(*net.TCPConn); ok {
+			_ = tcp.CloseWrite()
+			_ = tcp.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+			_, _ = io.Copy(io.Discard, io.LimitReader(tcp, 258))
+		}
+		c.Close()
+'@
+Update-PinnedSource $socksPath $unsupportedCommand.Replace("`r`n", "`n") $cleanRejection.Replace("`r`n", "`n")
 Copy-Item (Join-Path $PSScriptRoot 'Scheduler/*.go') $engineDirectory
 $schedulerPath = Join-Path $engineDirectory 'sched.go'
 Update-PinnedSource $schedulerPath 'sl.setLimit(s.limits[sl.key])' "if next := s.limits[sl.key]; sl.limitMbps() != next {`nsl.setLimit(next)`n}"
