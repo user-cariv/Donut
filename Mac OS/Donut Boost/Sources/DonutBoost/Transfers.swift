@@ -239,7 +239,7 @@ final class Transfers: ObservableObject {
         process.standardOutput = pipe
         process.standardError = pipe
         process.terminationHandler = { [weak self] process in
-            DispatchQueue.global(qos: .utility).async {
+            DispatchQueue.global(qos: .utility).async { [weak self] in
                 let result = Result<URL, Error> {
                     guard process.terminationStatus == 0 else { throw TransferError("YouTube download or audio merge failed.") }
                     let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]

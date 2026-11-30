@@ -34,6 +34,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          sparse-checkout: |
+            Mac OS/Donut Boost
+            Windows/Donut Boost/Assets
       - name: Import Apple Developer ID for the website build
         if: env.NOTARIZE == 'true'
         env:
@@ -62,13 +65,18 @@ jobs:
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/donut-boost-build.log"
-          if ! bash package-macos.sh 2>&1 | tee "$log"; then
+          if [[ "$NOTARIZE" != true ]]; then trace=(-x); else trace=(); fi
+          if ! bash "${trace[@]}" package-macos.sh 2>&1 | tee "$log"; then
             grep -v 'IOServiceMatchingfailed' "$log" | tail -20 |
               while IFS= read -r line; do printf '::error::%s\n' "$line"; done || true
             exit 1
           fi
-          xcrun lipo -verify_arch arm64 x86_64 "build/Donut Boost.app/Contents/MacOS/DonutBoost"
-          hdiutil verify build/Donut-Boost-macOS.dmg
+      - name: Verify the universal binary
+        working-directory: Mac OS/Donut Boost
+        run: xcrun lipo "build/Donut Boost.app/Contents/MacOS/DonutBoost" -verify_arch arm64 x86_64
+      - name: Verify the disk image
+        working-directory: Mac OS/Donut Boost
+        run: hdiutil verify build/Donut-Boost-macOS.dmg
       - name: Notarize the website download
         if: env.NOTARIZE == 'true'
         working-directory: Mac OS/Donut Boost
