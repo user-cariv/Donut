@@ -5,7 +5,7 @@
         Icon="Assets/Donut.ico"
         WindowState="Maximized"
         Height="800" Width="1100"
-        MinHeight="560" MinWidth="960"
+        MinHeight="330" MinWidth="450" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         AllowsTransparency="False"
@@ -87,7 +87,7 @@
                     </Button>
 
                     <!-- Eye-Catching Official Website CTA Button (Next to License Status) -->
-                    <Button Click="OpenWebsiteButton_Click" Cursor="Hand" Margin="10,0,0,0" ToolTip="Visit Official Donut Website (https://user-cariv.github.io/Donut/)">
+                    <Button x:Name="TitleBarWebsiteButton" Click="OpenWebsiteButton_Click" Cursor="Hand" Margin="10,0,0,0" AutomationProperties.Name="Website" ToolTip="Visit Official Donut Website (https://user-cariv.github.io/Donut/)">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="WebBadgeBorder" CornerRadius="15" Padding="13,5" BorderThickness="1" SnapsToDevicePixels="True">
@@ -102,11 +102,16 @@
                                     </Border.BorderBrush>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="🌐" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Website" FontSize="12" FontWeight="SemiBold" Foreground="#FFF0D8" VerticalAlignment="Center"/>
-                                        <TextBlock Text="↗" FontSize="11" FontWeight="Black" Foreground="#FFF0D8" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="WebBadgeLabel" Text="Website" FontSize="12" FontWeight="SemiBold" Foreground="#FFF0D8" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="WebBadgeArrow" Text="↗" FontSize="11" FontWeight="Black" Foreground="#FFF0D8" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
                                 <ControlTemplate.Triggers>
+                                    <Trigger Property="Tag" Value="Compact">
+                                        <Setter TargetName="WebBadgeLabel" Property="Visibility" Value="Collapsed"/>
+                                        <Setter TargetName="WebBadgeArrow" Property="Visibility" Value="Collapsed"/>
+                                        <Setter TargetName="WebBadgeBorder" Property="Padding" Value="7,5"/>
+                                    </Trigger>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="WebBadgeBorder" Property="Background">
                                             <Setter.Value>
@@ -160,7 +165,7 @@
                         </StackPanel>
                     </Button>
                     <Button Click="RefreshAdaptersButton_Click" Background="#1C1E27" BorderBrush="Transparent" Foreground="#E5E8F3"
-                            MinHeight="32" Padding="15,5" Margin="0,6,10,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="Refresh network adapters and connected phones">
+                            MinHeight="32" Padding="15,5" Margin="0,6,10,0" VerticalAlignment="Center" Cursor="Hand" AutomationProperties.Name="Rescan connections" ToolTip="Refresh network adapters and connected phones">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="RescanSurface" CornerRadius="17" Background="{TemplateBinding Background}"
@@ -187,7 +192,7 @@
                         </Button.ContextMenu>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="🔄" FontSize="11" Margin="0,0,6,0"/>
-                            <TextBlock Text="Rescan connections" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="RescanConnectionsLabel" Text="Rescan connections" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
@@ -206,7 +211,7 @@
         </Border>
 
         <!-- Dashboard -->
-        <Grid Grid.Row="1" Margin="22,12,22,16">
+        <Grid x:Name="DashboardLayout" Grid.Row="1" Margin="22,12,22,16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/> <!-- 0. In-App Auto-Update Banner -->
                     <RowDefinition Height="*"/>
@@ -261,10 +266,12 @@
                     </Grid>
                 </Border>
 
-                <Grid Grid.Row="1"><Grid.Background><RadialGradientBrush Center="0.94,0.12" GradientOrigin="0.94,0.12" RadiusX="0.46" RadiusY="0.75"><GradientStop Color="#592B2053"/><GradientStop Color="#002B2053" Offset="1"/></RadialGradientBrush></Grid.Background>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="69*"/><ColumnDefinition Width="30*"/></Grid.ColumnDefinitions>
+                <ScrollViewer x:Name="CompactDashboardViewport" Grid.Row="1" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+                <Grid><Grid.Background><RadialGradientBrush Center="0.94,0.12" GradientOrigin="0.94,0.12" RadiusX="0.46" RadiusY="0.75"><GradientStop Color="#592B2053"/><GradientStop Color="#002B2053" Offset="1"/></RadialGradientBrush></Grid.Background>
+                    <Grid.ColumnDefinitions><ColumnDefinition x:Name="NavigationWidth" Width="70"/><ColumnDefinition Width="69*"/><ColumnDefinition x:Name="ConnectionsWidth" Width="30*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="CompactConnectionsHeight" Height="0"/></Grid.RowDefinitions>
 
-                    <StackPanel Margin="0,3,9,0">
+                    <StackPanel Grid.RowSpan="2" Margin="0,3,9,0">
                         <StackPanel.Resources>
                             <Style x:Key="RailGlass" TargetType="RadioButton">
                                 <Setter Property="Width" Value="45"/>
@@ -310,6 +317,7 @@
                         <Border>
 
                             <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -318,7 +326,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <Border Background="#121214" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="4,2">
+                                <Border x:Name="DownloadLinkField" Background="#121214" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="4,2">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
@@ -534,7 +542,7 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
-                    <Border x:Name="SystemLogCard" Grid.Column="1" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="0,0,0,8" Background="#13111D" BorderBrush="#232633" BorderThickness="1" CornerRadius="14"
+                    <Border x:Name="SystemLogCard" Grid.Column="1" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" Margin="0,0,0,8" Background="#13111D" BorderBrush="#232633" BorderThickness="1" CornerRadius="14"
                                 Padding="12,8">
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
@@ -726,6 +734,7 @@
                     </Border>
                     </Grid>
                 </Grid>
+                </ScrollViewer>
         </Grid>
 
         <!-- Fixed Apple Bottom Status Bar -->
@@ -756,10 +765,10 @@
         <!-- ============================================================== -->
         <Grid x:Name="ActivationOverlayGrid" Grid.Row="1" Grid.RowSpan="2" Background="#141416" Visibility="Collapsed">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Grid VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,40">
+                <Grid VerticalAlignment="Center" MaxWidth="520" Margin="20,24">
                     <!-- Apple macOS Frosted Acrylic Activation Card (Crisp Hairline Border) -->
-                    <Border Width="520" Background="#1C1C1E" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="34,30">
-                        <StackPanel HorizontalAlignment="Center" Width="440">
+                    <Border Background="#1C1C1E" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="20" Padding="24,30">
+                        <StackPanel MaxWidth="440">
                             <!-- Logo Container with Glowing Ring -->
                             <Border Width="68" Height="68" CornerRadius="18" Background="#242018" BorderBrush="#FF9F0A" BorderThickness="1.5" HorizontalAlignment="Center" Margin="0,0,0,16">
                                 <Grid>

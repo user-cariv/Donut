@@ -104,6 +104,7 @@ public partial class MainWindow : Window
             PresentationSource.FromVisual(layout) is not HwndSource source)
             return;
 
+        UpdateWindowLayout();
         const double bottomGap = 8;
         double overlap = 0;
         if (WindowState == WindowState.Maximized)
