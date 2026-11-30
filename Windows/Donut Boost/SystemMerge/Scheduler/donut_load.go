@@ -5,6 +5,15 @@ import (
 	"time"
 )
 
+func donutResponsiveScore(slot *Slot, family Family, flowScore float64) float64 {
+	baseline := time.Duration(slot.donutBaseRTT[family].Load())
+	if baseline <= 0 {
+		return 1e6 + flowScore
+	}
+	delay := time.Duration(slot.donutDelay[family].Load())
+	return (baseline + 2*delay).Seconds() + math.Min(flowScore, 10)*0.001
+}
+
 // Keep flow count as a reservation for new sockets whose traffic has not been sampled.
 func donutFlowScore(slot *Slot, family Family, busy int64, automatic bool) float64 {
 	score := float64(busy+1) / slot.weight[family]

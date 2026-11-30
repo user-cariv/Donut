@@ -11,6 +11,22 @@ internal sealed class DownloadParallelism
     private double _baselineRate;
     private bool _probing;
     private bool _hasSample;
+    private int _workersBeforeProbe;
+    private TimeSpan _nextReduction;
+
+    internal void BackOff(TimeSpan now, TimeSpan delay)
+    {
+        if (now >= _nextReduction)
+        {
+            Workers = Math.Max(1, Workers / 2);
+            _nextReduction = now + TimeSpan.FromSeconds(2);
+        }
+        _probeAfter = Max(_probeAfter, now + delay);
+        _hasSample = false;
+        _probing = false;
+    }
+
+    private static TimeSpan Max(TimeSpan first, TimeSpan second) => first > second ? first : second;
 
     internal void Sample(long bytesReceived, TimeSpan now)
     {
@@ -18,7 +34,7 @@ internal sealed class DownloadParallelism
         if (!_hasSample || elapsed > TimeSpan.FromSeconds(4) || bytesReceived < _lastBytes)
         {
             _hasSample = true;
-            if (_probing) Workers -= 2;
+            if (_probing) Workers = _workersBeforeProbe;
             _probing = false;
             _lastSample = now;
             _lastBytes = bytesReceived;
@@ -34,7 +50,7 @@ internal sealed class DownloadParallelism
             _probing = false;
             if (rate < _baselineRate * 1.10)
             {
-                Workers -= 2;
+                Workers = _workersBeforeProbe;
                 _probeAfter = now + TimeSpan.FromSeconds(12);
                 return;
             }
@@ -43,7 +59,8 @@ internal sealed class DownloadParallelism
         if (Workers < MaximumWorkers && rate > 0 && now >= _probeAfter)
         {
             _baselineRate = rate;
-            Workers += 2;
+            _workersBeforeProbe = Workers;
+            Workers = Math.Min(MaximumWorkers, Workers + 2);
             _probing = true;
         }
     }

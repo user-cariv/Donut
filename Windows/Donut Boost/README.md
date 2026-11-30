@@ -46,6 +46,8 @@ Traditional applications route all traffic through a single default gateway. **D
 
 System Merge starts automatically with Donut Boost after Windows administrator approval. It normally waits for two usable links before sharing new connections. Setting a Wi-Fi speed limit also starts routing on a single working Wi-Fi link so the cap can apply. Slider changes update the running router. Pause and resume an existing download if it was opened before routing started. The notification area shows routing status. Exit Donut Boost from the notification area to return to normal Windows routing.
 
+Choose **Stop System Merge** in the notification area to return to Windows routing while keeping Donut Boost open. The helper renews its active-only tunnel routes every ten seconds. Those routes have a 35-second lifetime after the last successful renewal. **Connection details** shows traffic, received data, successful TCP failovers, and public-endpoint probe latency by link. New UDP flows prefer responsive uplinks. When a link's IPv4 probe latency rises under load, System Merge can pace bulk traffic on that link while honoring any stricter configured speed limit.
+
 ## Torrent downloads
 
 Paste a BitTorrent magnet link into the download field, or use **Torrent / NZB** to choose a `.torrent` file. An HTTP(S) link ending in `.torrent` also works. **Combine connections for torrent peers** assigns outgoing TCP peers to enabled adapters and closes their connections when an adapter is switched off. Tracker and DHT discovery may use the Windows route. Clear the option before starting for the original Windows routing, incoming peers, and HTTP web seeds. Donut Boost shows verified progress and stops the torrent when it completes.
@@ -61,6 +63,16 @@ Use **Download** to start a direct link, magnet link, torrent file, or NZB. Afte
 Use **Overall Mbps limit** to share a speed cap across Donut Boost transfers. Set **Mbps limit** on any adapter to cap that connection separately. Set **MB per transfer** to stop using an adapter after Donut Boost reads that amount through it. If another eligible adapter remains, ranged transfers can continue on it. These saved limits apply to direct downloads and bonded torrent peers, and measure traffic read by Donut Boost. Enter **0** to clear a cap.
 
 Set **MB per day** to share a data budget across that adapter’s transfers until local midnight. Donut Boost saves usage across restarts and applies the stricter of the daily and per-transfer limits.
+
+The direct downloader adjusts parallelism using measured throughput, backs off after repeated slow writes, and delays new range requests on a link that receives an HTTP 429 or 503 response. The activity log summarizes per-link payload, mobile payload, and chunk link changes for split downloads.
+
+## Compare throughput and recovery
+
+On one Windows test PC, connect two independent uplinks and run only one product at a time. Record product versions, adapter and ISP details, and any configured speed or data limits. Repeat each run at least three times and alternate the order of products.
+
+1. Run each uplink alone to establish baseline throughput and latency. In Donut and Plexo, download the same large range-capable file and verify its SHA-256. Record completion time and per-link received bytes. Compare Donut System Merge and NetMerge using the same parallel workload, such as multiple simultaneous downloads from the same server.
+2. While that workload runs, measure median and 95th-percentile RTT plus missed probes to the same endpoint. Measure the idle baseline using the same endpoint and interval.
+3. In separate runs, unplug a tether and force-stop the routing helper while both uplinks are still connected. Record the time until a new internet request succeeds, whether the download finishes, and access to a LAN host and any test VPN before and after recovery. Verify normal **Stop System Merge** separately. A new request and an existing flow can recover differently.
 
 ## Send links from Chrome or Edge
 

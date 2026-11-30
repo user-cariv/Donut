@@ -11,6 +11,7 @@ public partial class MainWindow
     private Forms.ContextMenuStrip? _notificationMenu;
     private Icon? _notificationGlyph;
     private Forms.ToolStripMenuItem? _trayMergeStatus;
+    private Forms.ToolStripMenuItem? _trayMergeToggle;
     private string? _mergeTrayReport;
     private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -31,6 +32,9 @@ public partial class MainWindow
                 _notificationMenu = new Forms.ContextMenuStrip();
                 _trayMergeStatus = new Forms.ToolStripMenuItem("Starting System Merge") { Enabled = false };
                 _notificationMenu.Items.Add(_trayMergeStatus);
+                _trayMergeToggle = new Forms.ToolStripMenuItem("Start System Merge");
+                _trayMergeToggle.Click += async (_, _) => await ToggleSystemMergeAsync();
+                _notificationMenu.Items.Add(_trayMergeToggle);
                 var links = new Forms.ToolStripMenuItem("Connection details");
                 _notificationMenu.Items.Add(links);
                 var startup = new Forms.ToolStripMenuItem("Open tray at Windows sign-in");
@@ -87,8 +91,14 @@ public partial class MainWindow
     private void UpdateTrayMergeStatus()
     {
         if (_trayMergeStatus is not { } status || _notificationIcon is not { } icon) return;
-        status.Text = _mergeTrayReport?.Split('\n', 2)[0] ??
-            "Starting System Merge";
+        status.Text = _mergePausedByUser
+            ? _stopSystemMerge is null ? "System Merge paused" : "Stopping System Merge"
+            : _mergeTrayReport?.Split('\n', 2)[0] ?? "Starting System Merge";
+        if (_trayMergeToggle is { } toggle)
+        {
+            toggle.Text = _stopSystemMerge is null ? "Start System Merge" : "Stop System Merge";
+            toggle.Enabled = !_mergePausedByUser || _stopSystemMerge is null;
+        }
         icon.Text = status.Text.Length > 63 ? status.Text[..63] : status.Text;
     }
 
@@ -138,6 +148,7 @@ public partial class MainWindow
         _notificationMenu?.Dispose();
         _notificationMenu = null;
         _trayMergeStatus = null;
+        _trayMergeToggle = null;
         _notificationGlyph?.Dispose();
         _notificationGlyph = null;
     }

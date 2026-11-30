@@ -106,13 +106,42 @@ func TestLiveWifiLimit(t *testing.T) {
 
 func TestTrayLinkReport(t *testing.T) {
 	report := trayLinkReport(false, []engine.SlotStats{
-		{Name: "Wi-Fi", Present: true, State: "up", LinkIn: 1_250_000, LinkOut: 125_000},
+		{Name: "Wi-Fi", Present: true, State: "up", LinkIn: 1_250_000, LinkOut: 125_000,
+			BytesIn: 2 * 1024 * 1024, TCPFailovers: 1, ProbeRTT4: 19 * time.Millisecond},
 		{Name: "Old tether", LinkIn: 2_000_000},
 	}, nil)
 	lines := strings.Split(report, "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], "Waiting for two links") ||
-		!strings.Contains(lines[0], "10.0") || !strings.Contains(lines[1], "Wi-Fi") {
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "Waiting for two links") ||
+		!strings.Contains(lines[0], "10.0") || !strings.Contains(lines[1], "Wi-Fi") ||
+		!strings.Contains(lines[2], "Received 2.0 MiB · TCP failovers to link 1 · Probe RTT IPv4 19ms") {
 		t.Fatalf("unexpected tray report: %q", report)
+	}
+}
+
+func TestCongestionLimitsUseFreshProbesAndKeepManualCaps(t *testing.T) {
+	now := time.Now()
+	state := make(map[string]congestionLimit)
+	slot := engine.SlotStats{Name: "Wi-Fi", Present: true, State: "up", RateIn: 10_000_000,
+		ProbeAt4: now.UnixNano(), ProbeDelay4: 90 * time.Millisecond}
+	limits := map[string]float64{"Wi-Fi": 30}
+	applyCongestionLimits(limits, state, []engine.SlotStats{slot}, now)
+	if state["Wi-Fi"].mbps != 68 || limits["Wi-Fi"] != 30 {
+		t.Fatalf("expected automatic 68 Mbps while preserving 30 Mbps manual cap: %v / %v", state, limits)
+	}
+	slot.RateIn /= 2
+	limits = make(map[string]float64)
+	applyCongestionLimits(limits, state, []engine.SlotStats{slot}, now.Add(time.Second))
+	if limits["Wi-Fi"] != 68 {
+		t.Fatal("reused probe changed limit")
+	}
+	for i := 1; i <= 2; i++ {
+		at := now.Add(time.Duration(i) * time.Second)
+		slot.ProbeAt4, slot.ProbeDelay4 = at.UnixNano(), 15*time.Millisecond
+		limits = make(map[string]float64)
+		applyCongestionLimits(limits, state, []engine.SlotStats{slot}, at)
+	}
+	if limits["Wi-Fi"] != 0 {
+		t.Fatal("cap should clear after sustained recovery")
 	}
 }
 

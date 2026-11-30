@@ -151,8 +151,10 @@ func runSystemMerge() (runErr error) {
 	report(trayLinkReport(tunnel.IsOn(), scheduler.Snapshot(), skipped))
 	last := time.Now()
 	var nextCapAttempt time.Time
+	nextRouteRefresh := time.Now().Add(10 * time.Second)
 	var restoreError error
 	var connectivity routeRecovery
+	congestion := make(map[string]congestionLimit)
 	startTunnel := func() {
 		restoreError = tunnel.On()
 		if restoreError != nil {
@@ -169,6 +171,12 @@ func runSystemMerge() (runErr error) {
 			return nil
 		}
 		now := time.Now()
+		if !now.Before(nextRouteRefresh) {
+			if err := tunnel.RefreshDonutRoutes(); err != nil {
+				return fmt.Errorf("System Merge stopped because it could not renew its routes: %w", err)
+			}
+			nextRouteRefresh = now.Add(10 * time.Second)
+		}
 		select {
 		case scan := <-updates:
 			adapters = scan.adapters
@@ -178,12 +186,13 @@ func runSystemMerge() (runErr error) {
 		}
 		wifiCap := readWifiLimit()
 		effectiveLimits := limitsWithWifiCap(limits, adapters, wifiCap)
+		scheduler.Tick(now.Sub(last))
+		slots := scheduler.Snapshot()
+		applyCongestionLimits(effectiveLimits, congestion, slots, now)
 		if !maps.Equal(appliedLimits, effectiveLimits) {
 			scheduler.SetLimits(effectiveLimits)
 			appliedLimits = effectiveLimits
 		}
-		scheduler.Tick(now.Sub(last))
-		slots := scheduler.Snapshot()
 		healthy := healthyLinkCount(slots)
 		fallback, waiting := connectivity.tick(now, tunnel.IsOn(), healthy)
 		if fallback {
@@ -226,6 +235,42 @@ func runSystemMerge() (runErr error) {
 		}
 		report(message)
 		last = now
+	}
+}
+
+type congestionLimit struct {
+	probe int64
+	mbps  float64
+	clean int
+}
+
+func applyCongestionLimits(limits map[string]float64, state map[string]congestionLimit, slots []engine.SlotStats, now time.Time) {
+	for _, slot := range slots {
+		if !slot.Present || slot.State != "up" || slot.ProbeAt4 == 0 || now.Sub(time.Unix(0, slot.ProbeAt4)) > 40*time.Second {
+			delete(state, slot.Name)
+			continue
+		}
+		current := state[slot.Name]
+		if current.probe != slot.ProbeAt4 {
+			current.probe = slot.ProbeAt4
+			bulkMbps := max(slot.RateIn, slot.RateOut) * 8 / 1_000_000
+			switch {
+			case slot.ProbeDelay4 >= 75*time.Millisecond && bulkMbps >= 2:
+				current.clean = 0
+				current.mbps = max(2, bulkMbps*0.85)
+			case slot.ProbeDelay4 <= 25*time.Millisecond || bulkMbps < 1:
+				current.clean++
+				if current.clean >= 2 {
+					current.mbps = 0
+				}
+			default:
+				current.clean = 0
+			}
+			state[slot.Name] = current
+		}
+		if current.mbps > 0 && (limits[slot.Name] <= 0 || limits[slot.Name] > current.mbps) {
+			limits[slot.Name] = current.mbps
+		}
 	}
 }
 
@@ -275,13 +320,10 @@ func openWifiLimit(session string) (func() float64, func(), error) {
 }
 
 func limitsWithWifiCap(base map[string]float64, adapters []nics.Nic, mbps float64) map[string]float64 {
-	if mbps <= 0 {
-		return base
-	}
 	limits := make(map[string]float64, len(base)+1)
 	maps.Copy(limits, base)
 	for _, adapter := range adapters {
-		if adapter.WiFi {
+		if mbps > 0 && adapter.WiFi && (limits[adapter.Name] <= 0 || mbps < limits[adapter.Name]) {
 			limits[adapter.Name] = mbps
 		}
 	}
@@ -421,6 +463,18 @@ func trayLinkReport(merging bool, slots []engine.SlotStats, skipped []nics.Skip)
 		up += slot.LinkOut
 		lines = append(lines, fmt.Sprintf("%s · ↓%.1f ↑%.1f Mbps · IPv4 %s / IPv6 %s",
 			slot.Name, slot.LinkIn*bytesToMbps, slot.LinkOut*bytesToMbps, slot.State, slot.State6))
+		latency := []string{}
+		if slot.State == "up" && slot.ProbeRTT4 > 0 {
+			latency = append(latency, fmt.Sprintf("IPv4 %s", slot.ProbeRTT4.Round(time.Millisecond)))
+		}
+		if slot.State6 == "up" && slot.ProbeRTT6 > 0 {
+			latency = append(latency, fmt.Sprintf("IPv6 %s", slot.ProbeRTT6.Round(time.Millisecond)))
+		}
+		detail := fmt.Sprintf("Received %.1f MiB · TCP failovers to link %d", float64(slot.BytesIn)/(1024*1024), slot.TCPFailovers)
+		if len(latency) > 0 {
+			detail += " · Probe RTT " + strings.Join(latency, " / ")
+		}
+		lines = append(lines, detail)
 	}
 	for _, adapter := range skipped {
 		if strings.HasPrefix(adapter.Reason, "no default gateway") || adapter.Reason == "no usable IP address" {

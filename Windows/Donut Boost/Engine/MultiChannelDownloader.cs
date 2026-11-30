@@ -120,6 +120,8 @@ public class MultiChannelDownloader
         DirectDownloadCheckpoint? checkpoint = null;
         string? partialPath = null;
         var browserClients = new Dictionary<string, HttpClient>();
+        using var stopProbes = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<AdapterProbe>[] probeTasks = [];
 
         HttpClient GetClient(NetworkAdapterInfo adapter)
         {
@@ -220,6 +222,8 @@ public class MultiChannelDownloader
             {
                 throw new InvalidOperationException("No active network adapters selected! Please ensure Wi-Fi is connected or plug in your phone with USB Tethering.");
             }
+            if (AllAdapterDataLimitsReached(enabledAdapters))
+                throw new IOException("The selected adapters reached their data limits. Raise a limit or select another adapter and retry.");
 
             LogReceived?.Invoke($"Found {allAdapters.Count} network connection(s) available for download ({enabledAdapters.Count} enabled):");
             foreach (var adp in allAdapters)
@@ -238,12 +242,9 @@ public class MultiChannelDownloader
                 throw new InvalidOperationException("Signed-in downloads require a direct HTTPS link.");
             session.Url = normalizedUrl;
             bool requireFileResponse = browserCookieHeader is not null || expectedBytes.HasValue;
-            // Check each adapter against this host. A failed Wi-Fi probe must not
-            // force a range-capable mobile connection into single-stream mode.
-            var probes = await Task.WhenAll(enabledAdapters.OrderByDescending(a => a.IsWifi)
-                .Select(async adapter =>
+            probeTasks = enabledAdapters.Where(adapter => !adapter.TransferDataLimit.IsReached).Select(async adapter =>
                 {
-                    using var adapterTransfer = new AdapterTransferCancellation(adapter, token);
+                    using var adapterTransfer = new AdapterTransferCancellation(adapter, stopProbes.Token);
                     using var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(adapterTransfer.Token);
                     probeTimeout.CancelAfter(TimeSpan.FromSeconds(16));
                     try
@@ -251,17 +252,31 @@ public class MultiChannelDownloader
                         var probe = await ProbeUrlAsync(GetClient(adapter), normalizedUrl, probeTimeout.Token, requireFileResponse);
                         if (!probe.Reachable)
                             LogReceived?.Invoke($"[{adapter.Name}] The server did not accept the download probe.");
-                        return (Adapter: adapter, Probe: probe);
+                        return new AdapterProbe(adapter, probe);
                     }
                     catch (OperationCanceledException) when (!token.IsCancellationRequested)
                     {
                         if (!adapterTransfer.Token.IsCancellationRequested)
                             LogReceived?.Invoke($"[{adapter.Name}] Download probe timed out.");
-                        return (Adapter: adapter, Probe: (FileName: string.Empty, TotalSize: -1L, SupportsRanges: false, Reachable: false, EntityTag: (string?)null));
+                        return new AdapterProbe(adapter, default);
                     }
-                }));
-            var reachable = probes.Where(p => p.Probe.Reachable &&
-                (!expectedBytes.HasValue || expectedBytes.Value == p.Probe.TotalSize)).ToList();
+                }).ToArray();
+            var pendingProbes = probeTasks.ToList();
+            var reachable = new List<AdapterProbe>();
+            while (pendingProbes.Count > 0)
+            {
+                var finished = await Task.WhenAny(pendingProbes);
+                pendingProbes.Remove(finished);
+                var result = await finished;
+                if (!result.Probe.Reachable || (expectedBytes.HasValue && result.Probe.TotalSize != expectedBytes.Value))
+                    continue;
+
+                reachable.Add(result);
+                // The strong validator lets slower links prove compatibility and join
+                // after the first link has already started writing the file.
+                if (result.Probe.SupportsRanges && result.Probe.TotalSize > 0 && result.Probe.EntityTag is not null)
+                    break;
+            }
             if (reachable.Count == 0)
             {
                 if (expectedBytes.HasValue)
@@ -271,9 +286,9 @@ public class MultiChannelDownloader
                 throw new IOException("No selected adapter could open this download. If the server generated a temporary URL, try a fresh direct link.");
             }
 
-            var selected = reachable.FirstOrDefault(p => p.Probe.SupportsRanges && p.Probe.TotalSize > 0);
-            if (selected.Adapter == null)
-                selected = reachable[0];
+            var selected = reachable.FirstOrDefault(p => p.Probe.SupportsRanges && p.Probe.TotalSize > 0 && p.Probe.EntityTag is not null)
+                ?? reachable.FirstOrDefault(p => p.Probe.SupportsRanges && p.Probe.TotalSize > 0)
+                ?? reachable[0];
             var (fileName, totalSize, supportsRanges, _, entityTag) = selected.Probe;
             var rangeAdapters = reachable
                 .Where(p => p.Probe.SupportsRanges && p.Probe.TotalSize == totalSize &&
@@ -348,7 +363,7 @@ public class MultiChannelDownloader
             if (supportsRanges && totalSize > 0)
             {
                 await DownloadMultiChannelAsync(session, rangeAdapters, enabledAdapters, entityTag,
-                    SaveCheckpoint, GetClient, requireFileResponse, token);
+                    SaveCheckpoint, GetClient, requireFileResponse, pendingProbes, token);
             }
             else
             {
@@ -405,6 +420,10 @@ public class MultiChannelDownloader
         }
         finally
         {
+            stopProbes.Cancel();
+            try { await Task.WhenAll(probeTasks); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { LogReceived?.Invoke($"Download adapter probe ended: {ex.Message}"); }
             try { SaveCheckpoint(); CloseDownloadFile(); }
             catch (IOException ex) { LogReceived?.Invoke($"Could not finish writing the partial file: {ex.Message}"); }
             finally
@@ -682,13 +701,20 @@ public class MultiChannelDownloader
         catch (NotSupportedException) { }
     }
 
+    private sealed record AdapterProbe(NetworkAdapterInfo Adapter,
+        (string FileName, long TotalSize, bool SupportsRanges, bool Reachable, string? EntityTag) Probe);
+
     private async Task DownloadMultiChannelAsync(DownloadSession session, List<NetworkAdapterInfo> adapters,
         List<NetworkAdapterInfo> probedAdapters, string? entityTag, Action saveCheckpoint,
-        Func<NetworkAdapterInfo, HttpClient> getClient, bool requireFileResponse, CancellationToken token)
+        Func<NetworkAdapterInfo, HttpClient> getClient, bool requireFileResponse, List<Task<AdapterProbe>> pendingProbes,
+        CancellationToken cancellationToken)
     {
+        using var pipeline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var token = pipeline.Token;
         SafeFileHandle output = _fileStream!.SafeFileHandle;
-        // Compute chunk size: between 2 MB and 16 MB depending on total size
-        long chunkSize = Math.Clamp(session.TotalBytes / (adapters.Count * 24L), 1024 * 1024, 8 * 1024 * 1024);
+        // Leave enough chunks for adapters that may join after the transfer starts.
+        int expectedAdapters = adapters.Count + pendingProbes.Count;
+        long chunkSize = Math.Clamp(session.TotalBytes / (expectedAdapters * 24L), 1024 * 1024, 8 * 1024 * 1024);
         int chunkIndex = 0;
         long currentOffset = session.DownloadedBytes;
 
@@ -715,6 +741,8 @@ public class MultiChannelDownloader
         var handoffs = new Dictionary<DownloadChunk, (string AdapterId, TimeSpan Expires)>();
         var handedOff = new HashSet<DownloadChunk>();
         var recentRangeRates = new Dictionary<string, (double Rate, TimeSpan At)>();
+        var lastAdapterByChunk = new Dictionary<DownloadChunk, string>();
+        int adapterChanges = 0;
 
         LogReceived?.Invoke($"⚡ Bonding pipeline active: {chunks.Count} chunks of {DownloadSession.FormatBytes(chunkSize)} bonded across {adapters.Count} connection(s).");
 
@@ -765,6 +793,7 @@ public class MultiChannelDownloader
         var workerAdapters = new List<NetworkAdapterInfo>();
         var trackedAdapterIds = new HashSet<string>(probedAdapters.Select(a => a.Id));
         var workerLock = new object();
+        bool acceptingAdapters = true;
 
         void SpawnWorkersForAdapter(NetworkAdapterInfo adp)
         {
@@ -772,6 +801,7 @@ public class MultiChannelDownloader
             lock (workerLock) workerAdapters.Add(adp);
             var parallelism = new DownloadParallelism();
             var recovery = new DownloadLinkRecovery();
+            TimeSpan serverRetryAfter = TimeSpan.Zero;
             for (int w = 0; w < DownloadParallelism.MaximumWorkers; w++)
             {
                 int workerIndex = w;
@@ -806,9 +836,9 @@ public class MultiChannelDownloader
                             bool recoveryProbe = false;
                             lock (queueLock)
                             {
-                                if (pendingQueue.Count >= DownloadParallelism.MaximumWorkers)
+                                if (workerClock.Elapsed >= serverRetryAfter && pendingQueue.Count >= DownloadParallelism.MaximumWorkers)
                                     parallelism.Sample(adp.TotalBytesDownloaded, workerClock.Elapsed);
-                                if (workerIndex < parallelism.Workers)
+                                if (workerClock.Elapsed >= serverRetryAfter && workerIndex < parallelism.Workers)
                                 {
                                     var now = workerClock.Elapsed;
                                     var available = pendingQueue.First;
@@ -821,6 +851,9 @@ public class MultiChannelDownloader
                                         chunk = available.Value;
                                         pendingQueue.Remove(available);
                                         handoffs.Remove(chunk);
+                                        if (lastAdapterByChunk.TryGetValue(chunk, out string? previousAdapter) && previousAdapter != adp.Id)
+                                            adapterChanges++;
+                                        lastAdapterByChunk[chunk] = adp.Id;
                                         chunk.AssignedAdapterId = adp.Id;
                                         attempt = new TailRangeTransfer(adp, chunk.BytesDownloaded, now, token);
                                         activeRanges.Add(chunk, attempt);
@@ -879,6 +912,15 @@ public class MultiChannelDownloader
                             catch (Exception ex)
                             {
                                 attemptThrew = true;
+                                if (ex is ServerBackoffException backoff)
+                                {
+                                    lock (queueLock)
+                                    {
+                                        TimeSpan now = workerClock.Elapsed;
+                                        serverRetryAfter = serverRetryAfter > now + backoff.Delay ? serverRetryAfter : now + backoff.Delay;
+                                        parallelism.BackOff(now, backoff.Delay);
+                                    }
+                                }
                                 if (!token.IsCancellationRequested && !_isPaused && adp.IsEnabled && adp.IsOnline)
                                 {
                                     string msg = $"[{adp.Name}] Notice on chunk {chunk.Index}: {ex.Message}";
@@ -931,6 +973,8 @@ public class MultiChannelDownloader
                                 long transferred = chunk.BytesDownloaded - bytesBeforeAttempt;
                                 if (success && transferred > 0 && elapsed > 0)
                                     recentRangeRates[adp.Id] = (transferred / elapsed, workerClock.Elapsed);
+                                if (adapterTransfer.SlowWrites >= 3)
+                                    parallelism.BackOff(workerClock.Elapsed, TimeSpan.FromSeconds(12));
                                 bool madeProgress = success || chunk.BytesDownloaded > bytesBeforeAttempt;
                                 recovery.Finish(workerClock.Elapsed, recoveryProbe, madeProgress,
                                     stalled: retryDelayMs > 0 && !_isPaused && adp.IsEnabled && adp.IsOnline);
@@ -969,20 +1013,14 @@ public class MultiChannelDownloader
         Action onAdaptersChanged = () =>
         {
             var activeAdapters = _bondingManager.GetActiveEnabledAdapters();
-            foreach (var adp in activeAdapters)
+            lock (workerLock)
             {
-                bool isNew = false;
-                lock (workerLock)
+                if (!acceptingAdapters)
+                    return;
+                foreach (var adp in activeAdapters)
                 {
-                    if (trackedAdapterIds.Add(adp.Id))
-                    {
-                        isNew = true;
-                    }
-                }
-
-                if (isNew)
-                {
-                    LogReceived?.Invoke($"⚡ New connection joined download pipeline: [{adp.IconGlyph} {adp.Name}] ({adp.TypeLabel})");
+                    if (!trackedAdapterIds.Add(adp.Id))
+                        continue;
                     SpawnWorkersForAdapter(adp);
                 }
             }
@@ -996,13 +1034,22 @@ public class MultiChannelDownloader
             onAdaptersChanged();
             while (!token.IsCancellationRequested && !chunks.All(c => c.IsCompleted))
             {
+                foreach (var probeTask in pendingProbes.Where(probe => probe.IsCompleted).ToArray())
+                {
+                    pendingProbes.Remove(probeTask);
+                    var (adapter, probe) = await probeTask;
+                    if (probe.Reachable && probe.SupportsRanges && probe.TotalSize == session.TotalBytes && probe.EntityTag == entityTag)
+                        SpawnWorkersForAdapter(adapter);
+                    else if (probe.Reachable)
+                        LogReceived?.Invoke($"[{adapter.Name}] The server did not confirm the same file on this connection.");
+                }
                 Task[] currentTasks;
                 lock (workerLock)
                 {
                     bool noChunksInFlight;
                     lock (queueLock)
                         noChunksInFlight = pendingQueue.Count > 0 && pendingQueue.Count == chunks.Count(chunk => !chunk.IsCompleted);
-                    if (noChunksInFlight && AllAdapterDataLimitsReached(workerAdapters.Where(adapter => adapter.IsEnabled && adapter.IsOnline).ToArray()))
+                    if (pendingProbes.Count == 0 && noChunksInFlight && AllAdapterDataLimitsReached(workerAdapters.Where(adapter => adapter.IsEnabled && adapter.IsOnline).ToArray()))
                     {
                         session.ErrorMessage = "The selected adapters reached their data limits. Raise a limit or select another adapter and retry.";
                         session.Status = DownloadStatus.Failed;
@@ -1011,20 +1058,28 @@ public class MultiChannelDownloader
                     }
                     currentTasks = workerTasks.ToArray();
                 }
-                await Task.WhenAny(Task.WhenAll(currentTasks), Task.Delay(500, token));
+                await Task.WhenAny(pendingProbes.Cast<Task>().Append(Task.WhenAll(currentTasks)).Append(Task.Delay(500, token)));
             }
         }
         finally
         {
             _bondingManager.AdaptersChanged -= onAdaptersChanged;
-            try { await Task.WhenAll(workerTasks); }
+            Task[] remainingWorkers;
+            lock (workerLock)
+            {
+                acceptingAdapters = false;
+                remainingWorkers = workerTasks.ToArray();
+            }
+            pipeline.Cancel();
+            try { await Task.WhenAll(remainingWorkers.Append(monitorTask)); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         }
 
-        try { await monitorTask; }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-
         session.UpdateSpeed(0);
+        var contributions = workerAdapters.OrderBy(adapter => adapter.Name)
+            .Select(adapter => $"{adapter.Name}: {DownloadSession.FormatBytes(adapter.TotalBytesDownloaded)}");
+        long mobileBytes = workerAdapters.Where(adapter => adapter.IsMobilePhone).Sum(adapter => adapter.TotalBytesDownloaded);
+        LogReceived?.Invoke($"Transfer summary · {string.Join(" · ", contributions)} · Mobile payload {DownloadSession.FormatBytes(mobileBytes)} · Chunk link changes {adapterChanges}");
         foreach (var adp in adapters)
         {
             adp.NotifyMetricsChanged();
@@ -1059,6 +1114,12 @@ public class MultiChannelDownloader
         finally { attempt.EndRead(); }
         using var response = headers;
         readTimeout.CancelAfter(Timeout.InfiniteTimeSpan);
+        if (response.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable)
+        {
+            var retry = response.Headers.RetryAfter;
+            double seconds = (retry?.Delta ?? (retry?.Date - DateTimeOffset.UtcNow))?.TotalSeconds ?? 4;
+            throw new ServerBackoffException(response.StatusCode, TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 300)));
+        }
         response.EnsureSuccessStatusCode();
 
         if (response.StatusCode != System.Net.HttpStatusCode.PartialContent)
@@ -1097,7 +1158,10 @@ public class MultiChannelDownloader
             if (bytesRead < 0) return true;
             if (bytesRead == 0) break;
 
+            long writeStarted = Stopwatch.GetTimestamp();
             await RandomAccess.WriteAsync(output, buffer.AsMemory(0, bytesRead), writeOffset, token);
+            if (Stopwatch.GetElapsedTime(writeStarted) >= TimeSpan.FromMilliseconds(25))
+                attempt.SlowWrites++;
             // A checkpoint may only include bytes whose write has completed.
             lock (_fileLock)
                 chunk.BytesDownloaded += bytesRead;
@@ -1300,6 +1364,12 @@ public class MultiChannelDownloader
     private static bool AllAdapterDataLimitsReached(IReadOnlyCollection<NetworkAdapterInfo> adapters) =>
         adapters.Count > 0 && adapters.All(adapter => adapter.TransferDataLimit.IsReached);
 
+    private sealed class ServerBackoffException(System.Net.HttpStatusCode status, TimeSpan delay)
+        : HttpRequestException($"Server returned HTTP {(int)status}. Retrying this link in {delay.TotalSeconds:N0} seconds.", null, status)
+    {
+        public TimeSpan Delay { get; } = delay;
+    }
+
     private sealed class TailRangeTransfer : IDisposable
     {
         private readonly CancellationTokenSource _handoff;
@@ -1318,6 +1388,7 @@ public class MultiChannelDownloader
         public string AdapterId { get; }
         public long InitialBytes { get; }
         public TimeSpan StartedAt { get; }
+        public int SlowWrites { get; set; }
         public string? HandoffTo { get; private set; }
         public CancellationToken Token => _transfer.Token;
 

@@ -44,7 +44,9 @@ $engineDirectory = Join-Path $source 'internal/engine'
 Copy-Item (Join-Path $PSScriptRoot 'Scheduler/*.go') $engineDirectory
 $schedulerPath = Join-Path $engineDirectory 'sched.go'
 Update-PinnedSource $schedulerPath 'sl.setLimit(s.limits[sl.key])' "if next := s.limits[sl.key]; sl.limitMbps() != next {`nsl.setLimit(next)`n}"
-Update-PinnedSource $schedulerPath 'Index int' "Index int`nindex6 int`ndonutDelay [2]atomic.Int64`ndonutBaseRTT [2]atomic.Int64"
+Update-PinnedSource $schedulerPath 'Index int' "Index int`nindex6 int`ndonutDelay [2]atomic.Int64`ndonutBaseRTT [2]atomic.Int64`ndonutProbeAt [2]atomic.Int64`ndonutFailovers atomic.Int64"
+Update-PinnedSource $schedulerPath 'type SlotStats struct {' "type SlotStats struct {`nProbeRTT4 time.Duration`nProbeRTT6 time.Duration`nProbeDelay4 time.Duration`nProbeAt4 int64`nTCPFailovers int64"
+Update-PinnedSource $schedulerPath 'BytesIn:  sl.bytesIn' "ProbeRTT4: time.Duration(sl.donutBaseRTT[Fam4].Load() + sl.donutDelay[Fam4].Load()),`nProbeRTT6: time.Duration(sl.donutBaseRTT[Fam6].Load() + sl.donutDelay[Fam6].Load()),`nProbeDelay4: time.Duration(sl.donutDelay[Fam4].Load()),`nProbeAt4: sl.donutProbeAt[Fam4].Load(),`nTCPFailovers: sl.donutFailovers.Load(),`nBytesIn: sl.bytesIn"
 $resetPresence = @'
 	for _, sl := range s.slots {
 		sl.present = false
@@ -59,6 +61,15 @@ Update-PinnedSource $schedulerPath 'if sl.present || sl.active.Load() > 0 {' "sl
 foreach ($name in 'probe.go', 'balancer.go', 'flowconn.go') {
     Update-PinnedSource (Join-Path $engineDirectory $name) 'nics.ForceEgress(sl.Index, f == Fam6)' 'nics.ForceEgress(sl.donutInterfaceIndex(f), f == Fam6)'
 }
+Update-PinnedSource (Join-Path $engineDirectory 'balancer.go') 'return conn, sl, f, nil' "if len(tried) > 1 { sl.donutFailovers.Add(1) }`nreturn conn, sl, f, nil"
+Update-PinnedSource (Join-Path $engineDirectory 'flowconn.go') 'b.S.AcquireFor(f, tried)' 'b.S.acquireDonutFlow(f, tried, true)'
+Update-PinnedSource $schedulerPath 'func (s *Scheduler) AcquireFor(f Family, skip map[string]struct{}) *Slot {' @'
+func (s *Scheduler) AcquireFor(f Family, skip map[string]struct{}) *Slot {
+    return s.acquireDonutFlow(f, skip, false)
+}
+
+func (s *Scheduler) acquireDonutFlow(f Family, skip map[string]struct{}, responsive bool) *Slot {
+'@
 $probePath = Join-Path $engineDirectory 'probe.go'
 $sampleProbe = @'
 started := time.Now()
@@ -71,6 +82,7 @@ if c, err := d.Dial(network, t); err == nil {
             sl.donutBaseRTT[f].Store(baseline)
         }
         sl.donutDelay[f].Store(elapsed - baseline)
+        sl.donutProbeAt[f].Store(time.Now().UnixNano())
     }
 '@
 Update-PinnedSource $probePath 'if c, err := d.Dial(network, t); err == nil {' $sampleProbe
@@ -78,7 +90,7 @@ $scheduler = [IO.File]::ReadAllText($schedulerPath)
 $originalScore = 'if score := float64(load+1) / sl.weight[f]; score < bestScore {'
 if (!$scheduler.Contains($originalScore)) { throw 'Pinned scheduler scoring code changed.' }
 [IO.File]::WriteAllText($schedulerPath, $scheduler.Replace($originalScore,
-    'if score := donutFlowScore(sl, f, load, s.auto); score < bestScore {'))
+    "score := donutFlowScore(sl, f, load, s.auto)`nif responsive && s.auto { score = donutResponsiveScore(sl, f, score) }`nif score < bestScore {"))
 
 # Reuse the pinned engine's automatic pause/resume policy without starting its tray app.
 foreach ($name in 'autopause.go', 'autopause_test.go') {
@@ -91,6 +103,7 @@ $tun = Join-Path $source 'internal/tun/tun.go'
 $windowsTun = Join-Path $source 'internal/tun/tun_windows.go'
 $nics = Join-Path $source 'internal/nics/nics.go'
 [IO.File]::WriteAllText($tun, [IO.File]::ReadAllText($tun).Replace('tunName = "net-merge"', 'tunName = "Donut Boost Merge"'))
+Update-PinnedSource $tun 'routes6 = []string{"::/1", "8000::/1"}' 'routes6 = []string{"2000::/3"}'
 [IO.File]::WriteAllText($nics, [IO.File]::ReadAllText($nics).Replace('wintun|net-merge|', 'wintun|net-merge|donut boost merge|'))
 $platform = [IO.File]::ReadAllText($windowsTun).
     Replace('wun.WintunTunnelType = "net-merge"', 'wun.WintunTunnelType = "Donut Boost Merge"').
@@ -103,7 +116,37 @@ $platform = [IO.File]::ReadAllText($windowsTun).
     Replace('exec.Command("powershell",', 'exec.Command(filepath.Join(systemDirectory(), "WindowsPowerShell", "v1.0", "powershell.exe"),').
     Replace('exec.Command(name, args...)', 'exec.Command(filepath.Join(systemDirectory(), name+".exe"), args...)')
 $platform = [regex]::Replace($platform, '(?s)func restoreStrongHost\(\) \{.*?\n\}', '')
+$platform = $platform.
+    Replace('"fmt"', "`"context`"`n`"fmt`"").
+    Replace('run("route", "add", dst[0], "mask", dst[1], "0.0.0.0", "metric", "1", "if", idx)', 'leasedRoute("ipv4", "add", dst[0]+"/1", idx)').
+    Replace('run("route", "delete", dst[0], "mask", dst[1], "0.0.0.0", "if", strconv.Itoa(idx))', 'run("netsh", "interface", "ipv4", "delete", "route", "prefix="+dst[0]+"/1", "interface="+strconv.Itoa(idx), "store=active")').
+    Replace('run("netsh", "interface", "ipv6", "add", "route", "prefix="+p, "interface="+idx, "metric=1", "store=active")', 'leasedRoute("ipv6", "add", p, idx)').
+    Replace('cmd := exec.Command(filepath.Join(systemDirectory(), name+".exe"), args...)', "ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)`ndefer cancel()`ncmd := exec.CommandContext(ctx, filepath.Join(systemDirectory(), name+`".exe`"), args...)")
 $platform += @"
+
+func leasedRoute(family, verb, prefix, index string) error {
+    return run("netsh", "interface", family, verb, "route", "prefix="+prefix,
+        "interface="+index, "metric=1", "validlifetime=35", "preferredlifetime=35", "store=active")
+}
+
+func (t *Tun) RefreshDonutRoutes() error {
+    t.mu.Lock()
+    defer t.mu.Unlock()
+    if !t.on {
+        return nil
+    }
+    idx := strconv.Itoa(t.idx)
+    for _, dst := range routes4win {
+        if err := leasedRoute("ipv4", "set", dst[0]+"/1", idx); err != nil {
+            return err
+        }
+    }
+    for _, prefix := range routes6 {
+        // IPv6 installation is best-effort, and an absent route leaves Windows routing active.
+        _ = leasedRoute("ipv6", "set", prefix, idx)
+    }
+    return nil
+}
 
 func systemDirectory() string {
     dir, err := windows.GetSystemDirectory()
@@ -117,7 +160,7 @@ func systemDirectory() string {
 
 Push-Location $source
 try {
-    gofmt -w internal/nics/nics.go internal/nics/info_windows.go internal/engine/sched.go internal/engine/probe.go
+    gofmt -w internal/nics/nics.go internal/nics/info_windows.go internal/engine/sched.go internal/engine/probe.go internal/engine/balancer.go internal/tun/tun.go internal/tun/tun_windows.go
     if ($LASTEXITCODE -ne 0) { throw 'System Merge sources could not be formatted.' }
     go test ./cmd/donut-system-merge ./internal/engine ./internal/nics ./internal/tun
     if ($LASTEXITCODE -ne 0) { throw 'System Merge engine tests failed.' }

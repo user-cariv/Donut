@@ -16,6 +16,20 @@ public partial class MainWindow
 {
     private EventWaitHandle? _stopSystemMerge;
     private MemoryMappedViewAccessor? _systemMergeWifiLimit;
+    private bool _mergePausedByUser;
+
+    private async Task ToggleSystemMergeAsync()
+    {
+        if (_stopSystemMerge is { } stop)
+        {
+            _mergePausedByUser = true;
+            stop.Set();
+            UpdateTrayMergeStatus();
+            return;
+        }
+        _mergePausedByUser = false;
+        await StartSystemMergeAsync();
+    }
 
     private void UpdateSystemMergeWifiLimit(double mbps) =>
         _systemMergeWifiLimit?.Write(0, (long)Math.Round(mbps * 1000));
@@ -114,11 +128,11 @@ public partial class MainWindow
                 stop.Set();
                 await exited;
                 ReadWorkerReport();
-                if (!_windowClosed)
+                if (!_windowClosed && !_mergePausedByUser)
                     throw new InvalidOperationException(latestReport ?? "System merge could not start. Check your network adapters and reopen Donut Boost.");
             }
             ReadWorkerReport();
-            if (!_windowClosed)
+            if (!_windowClosed && !_mergePausedByUser)
                 throw new InvalidOperationException(worker.ExitCode != 0 && latestReport is not null
                     ? latestReport : "System Merge stopped unexpectedly.");
         }
