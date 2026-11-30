@@ -332,6 +332,8 @@ public class NetworkBondingManager : IDisposable
     public HttpClient GetOrCreateClient(NetworkAdapterInfo adapter) =>
         _clientPool.GetOrAdd(adapter.Id, _ => CreateBoundClient(adapter));
 
+    internal const string DownloadUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
     internal HttpClient CreateBoundClient(NetworkAdapterInfo adapter, string? browserCookieHeader = null)
     {
         var handler = new SocketsHttpHandler
@@ -392,7 +394,7 @@ public class NetworkBondingManager : IDisposable
         {
             Timeout = TimeSpan.FromMinutes(10)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(DownloadUserAgent);
         if (browserCookieHeader is not null)
             client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", browserCookieHeader);
         return client;

@@ -1,32 +1,59 @@
 importScripts("handoff.js", "capture.js");
 
-const MENU_LINK = "donutboost-send-link";
-const MENU_PAGE = "donutboost-send-page";
+const MENU_SEND = "donutboost-send";
+const MENU_TITLE = "Send to Donut Boost";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
-      id: MENU_LINK,
-      title: "Send link to Donut Boost",
-      contexts: ["link"],
-    });
-    chrome.contextMenus.create({
-      id: MENU_PAGE,
-      title: "Send this page to Donut Boost",
-      contexts: ["page"],
+      id: MENU_SEND,
+      title: MENU_TITLE,
+      contexts: ["link", "image", "video", "audio", "page"],
       documentUrlPatterns: ["http://*/*", "https://*/*"],
     });
   });
 });
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  const value = info.menuItemId === MENU_LINK ? info.linkUrl
-    : info.menuItemId === MENU_PAGE ? info.pageUrl : null;
-  if (!value || !/^(https?:\/\/|magnet:)/i.test(value)) return;
+function isYouTubeVideo(value) {
+  if (!/^https?:\/\//i.test(value ?? "")) return false;
+  let url;
+  try { url = new URL(value); }
+  catch { return false; }
+  if (url.hostname === "youtu.be") return /^\/[\w-]{11}\/?$/.test(url.pathname);
+  return ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname)
+    && (url.pathname === "/watch" && /^[\w-]{11}$/.test(url.searchParams.get("v") ?? "")
+      || /^\/(shorts|live|embed)\/[\w-]{11}\/?$/.test(url.pathname));
+}
 
+function contextDownloadUrl(info) {
+  if (isYouTubeVideo(info.linkUrl)) return info.linkUrl;
+  if (info.mediaType === "video") {
+    const videoPage = [info.frameUrl, info.pageUrl].find(isYouTubeVideo);
+    if (videoPage) return videoPage;
+  }
+  if (info.mediaType) {
+    if (/^https?:\/\//i.test(info.srcUrl ?? "")) return info.srcUrl;
+    return info.linkUrl;
+  }
+  return info.linkUrl ?? info.pageUrl;
+}
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== MENU_SEND || !Number.isInteger(tab?.id) || tab.id < 0) return;
+  const tabId = tab.id;
   try {
-    await sendToDonutBoost(value, tab?.id);
+    const value = contextDownloadUrl(info);
+    if (!value && info.mediaType)
+      throw new Error("This media has no direct download link. Use the site's download option.");
+    await sendToDonutBoost(value, tabId);
+    await Promise.allSettled([
+      chrome.action.setBadgeText({ tabId, text: "" }),
+      chrome.action.setTitle({ tabId, title: MENU_TITLE }),
+    ]);
   } catch (error) {
-    console.warn(error.message);
+    await Promise.allSettled([
+      chrome.action.setBadgeText({ tabId, text: "!" }),
+      chrome.action.setTitle({ tabId, title: error.message }),
+    ]);
   }
 });

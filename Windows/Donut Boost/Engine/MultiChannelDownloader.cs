@@ -46,7 +46,7 @@ public class MultiChannelDownloader
 
     public void Pause()
     {
-        if (_currentSession != null && _currentSession.Status == DownloadStatus.Downloading)
+        if (_currentSession is { Status: DownloadStatus.Downloading })
         {
             _isPaused = true;
             _currentSession.Status = DownloadStatus.Paused;
@@ -91,24 +91,33 @@ public class MultiChannelDownloader
         await _downloadGate.WaitAsync(externalToken);
         try
         {
-            await StartDownloadCoreAsync(url, outputFolder, externalToken, expectedBytes, browserCookieHeader);
+            _cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+            var token = _cts.Token;
+            _isPaused = false;
+            _throttler.ResetSchedule();
+            foreach (var adapter in _bondingManager.Adapters)
+                adapter.TransferDataLimit.Reset();
+
+            try
+            {
+                await StartDownloadCoreAsync(url, outputFolder, token, expectedBytes, browserCookieHeader, allowMediaRefresh: true);
+            }
+            catch (VideoLinkExpiredException) when (!token.IsCancellationRequested)
+            {
+                LogReceived?.Invoke("Refreshing the YouTube media link. Verified saved bytes will be reused when available.");
+                await StartDownloadCoreAsync(url, outputFolder, token, expectedBytes, browserCookieHeader, allowMediaRefresh: false);
+            }
         }
         finally
         {
+            Interlocked.Exchange(ref _cts, null)?.Dispose();
             _downloadGate.Release();
         }
     }
 
-    private async Task StartDownloadCoreAsync(string url, string outputFolder, CancellationToken externalToken,
-        long? expectedBytes, string? browserCookieHeader)
+    private async Task StartDownloadCoreAsync(string url, string outputFolder, CancellationToken token,
+        long? expectedBytes, string? browserCookieHeader, bool allowMediaRefresh)
     {
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
-        var token = _cts.Token;
-        _isPaused = false;
-        _throttler.ResetSchedule();
-        foreach (var adapter in _bondingManager.Adapters)
-            adapter.TransferDataLimit.Reset();
-
         var session = new DownloadSession
         {
             Url = url,
@@ -119,6 +128,25 @@ public class MultiChannelDownloader
         string? checkpointPath = null;
         DirectDownloadCheckpoint? checkpoint = null;
         string? partialPath = null;
+        bool refreshingMedia = false;
+        string? supersededVideoPartial = null;
+        string? videoCheckpointPath = null;
+
+        void RemoveSupersededVideoPartial()
+        {
+            if (supersededVideoPartial is null) return;
+            try
+            {
+                File.Delete(supersededVideoPartial);
+                supersededVideoPartial = null;
+                if (checkpoint is null && videoCheckpointPath is not null)
+                    File.Delete(videoCheckpointPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LogReceived?.Invoke($"Could not remove the replaced video partial: {ex.Message}");
+            }
+        }
         var browserClients = new Dictionary<string, HttpClient>();
         using var stopProbes = CancellationTokenSource.CreateLinkedTokenSource(token);
         Task<AdapterProbe>[] probeTasks = [];
@@ -237,38 +265,73 @@ public class MultiChannelDownloader
                 adp.TotalBytesDownloaded = 0;
             }
 
-            string normalizedUrl = NormalizeDownloadUrl(url);
+            string? videoFileName = null;
+            string normalizedUrl;
+            if (YouTubeDownload.IsYouTubeHost(url))
+            {
+                if (browserCookieHeader is not null || expectedBytes.HasValue)
+                    throw new IOException("Send the YouTube video link directly to Donut Boost.");
+                var video = YouTubeDownload.GetVideoUri(url) ??
+                    throw new InvalidOperationException("Send a link to one YouTube video.");
+                videoCheckpointPath = DirectDownloadCheckpoint.GetPath(video.AbsoluteUri, outputFolder);
+                session.FileName = "Resolving YouTube video";
+                StatusChanged?.Invoke(session);
+                var media = await ResolveVideoOnSelectedLinksAsync(video, enabledAdapters, token);
+                normalizedUrl = media.Media.AbsoluteUri;
+                videoFileName = SanitizeFileName(media.FileName);
+            }
+            else
+            {
+                normalizedUrl = NormalizeDownloadUrl(url);
+            }
             if (browserCookieHeader is not null && !normalizedUrl.StartsWith("https://", StringComparison.Ordinal))
                 throw new InvalidOperationException("Signed-in downloads require a direct HTTPS link.");
             session.Url = normalizedUrl;
-            bool requireFileResponse = browserCookieHeader is not null || expectedBytes.HasValue;
-            probeTasks = enabledAdapters.Where(adapter => !adapter.TransferDataLimit.IsReached).Select(async adapter =>
+            bool requireFileResponse = browserCookieHeader is not null || expectedBytes.HasValue || videoFileName is not null;
+            bool refreshVideoOnFailure = videoFileName is not null && allowMediaRefresh;
+            int rejectedVideoProbe = 0;
+            var probeClock = Stopwatch.StartNew();
+            async Task<AdapterProbe> ProbeAdapterAsync(NetworkAdapterInfo adapter, CancellationToken probeToken)
+            {
+                using var adapterTransfer = new AdapterTransferCancellation(adapter, probeToken);
+                using var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(adapterTransfer.Token);
+                probeTimeout.CancelAfter(TimeSpan.FromSeconds(16));
+                try
                 {
-                    using var adapterTransfer = new AdapterTransferCancellation(adapter, stopProbes.Token);
-                    using var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(adapterTransfer.Token);
-                    probeTimeout.CancelAfter(TimeSpan.FromSeconds(16));
-                    try
-                    {
-                        var probe = await ProbeUrlAsync(GetClient(adapter), normalizedUrl, probeTimeout.Token, requireFileResponse);
-                        if (!probe.Reachable)
-                            LogReceived?.Invoke($"[{adapter.Name}] The server did not accept the download probe.");
-                        return new AdapterProbe(adapter, probe);
-                    }
-                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                    {
-                        if (!adapterTransfer.Token.IsCancellationRequested)
-                            LogReceived?.Invoke($"[{adapter.Name}] Download probe timed out.");
-                        return new AdapterProbe(adapter, default);
-                    }
-                }).ToArray();
+                    var probe = await ProbeUrlAsync(GetClient(adapter), normalizedUrl, probeTimeout.Token,
+                        requireFileResponse, refreshVideoOnFailure);
+                    if (!probe.Reachable)
+                        LogReceived?.Invoke($"[{adapter.Name}] The server did not accept the download probe.");
+                    return new AdapterProbe(adapter, probe);
+                }
+                catch (VideoLinkExpiredException)
+                {
+                    Interlocked.Exchange(ref rejectedVideoProbe, 1);
+                    return new AdapterProbe(adapter, default);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    if (!adapterTransfer.Token.IsCancellationRequested)
+                        LogReceived?.Invoke($"[{adapter.Name}] Download probe timed out.");
+                    return new AdapterProbe(adapter, default);
+                }
+            }
+            probeTasks = enabledAdapters.Where(adapter => !adapter.TransferDataLimit.IsReached)
+                .Select(adapter => ProbeAdapterAsync(adapter, stopProbes.Token)).ToArray();
             var pendingProbes = probeTasks.ToList();
             var reachable = new List<AdapterProbe>();
+            var failedInitialProbes = new HashSet<string>();
             while (pendingProbes.Count > 0)
             {
                 var finished = await Task.WhenAny(pendingProbes);
                 pendingProbes.Remove(finished);
                 var result = await finished;
-                if (!result.Probe.Reachable || (expectedBytes.HasValue && result.Probe.TotalSize != expectedBytes.Value))
+                if (!result.Probe.Reachable)
+                {
+                    failedInitialProbes.Add(result.Adapter.Id);
+                    continue;
+                }
+                if (expectedBytes.HasValue && result.Probe.TotalSize != expectedBytes.Value)
                     continue;
 
                 reachable.Add(result);
@@ -279,6 +342,7 @@ public class MultiChannelDownloader
             }
             if (reachable.Count == 0)
             {
+                if (Volatile.Read(ref rejectedVideoProbe) != 0) throw new VideoLinkExpiredException();
                 if (expectedBytes.HasValue)
                     throw new IOException("Donut Boost could not verify the browser's file. Continue the download in the browser.");
                 if (browserCookieHeader is not null)
@@ -290,6 +354,7 @@ public class MultiChannelDownloader
                 ?? reachable.FirstOrDefault(p => p.Probe.SupportsRanges && p.Probe.TotalSize > 0)
                 ?? reachable[0];
             var (fileName, totalSize, supportsRanges, _, entityTag) = selected.Probe;
+            fileName = videoFileName ?? fileName;
             var rangeAdapters = reachable
                 .Where(p => p.Probe.SupportsRanges && p.Probe.TotalSize == totalSize &&
                     (entityTag is null || p.Probe.EntityTag == entityTag))
@@ -307,9 +372,12 @@ public class MultiChannelDownloader
             {
                 if (supportsRanges && entityTag is not null)
                 {
-                    checkpointPath = DirectDownloadCheckpoint.GetPath(normalizedUrl, outputFolder);
+                    checkpointPath = videoCheckpointPath ?? DirectDownloadCheckpoint.GetPath(normalizedUrl, outputFolder);
                     checkpoint = DirectDownloadCheckpoint.Load(checkpointPath, outputFolder, entityTag, totalSize);
                 }
+                if (checkpoint is null && videoCheckpointPath is not null &&
+                    DirectDownloadCheckpoint.LoadSaved(videoCheckpointPath, outputFolder) is { } stale)
+                    supersededVideoPartial = Path.Combine(outputFolder, stale.PartialName);
                 bool resuming = checkpoint is not null;
                 if (resuming)
                 {
@@ -336,7 +404,11 @@ public class MultiChannelDownloader
                     if (!resuming && checkpointPath is not null)
                     {
                         checkpoint = new DirectDownloadCheckpoint(Path.GetFileName(partialPath!), entityTag!, totalSize, 0);
-                        try { checkpoint.Save(checkpointPath); }
+                        try
+                        {
+                            checkpoint.Save(checkpointPath);
+                            RemoveSupersededVideoPartial();
+                        }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         {
                             LogReceived?.Invoke($"Download can continue without restart recovery: {ex.Message}");
@@ -355,20 +427,23 @@ public class MultiChannelDownloader
             }
             LogReceived?.Invoke($"File: {session.FileName} | Size: {session.FormattedTotalSize} | Supports Range Slicing: {supportsRanges}");
 
-            session.Status = DownloadStatus.Downloading;
+            session.Status = _isPaused ? DownloadStatus.Paused : DownloadStatus.Downloading;
             StatusChanged?.Invoke(session);
 
             // Only enabled adapters may receive chunks. Passing allAdapters here
             // caused Wi-Fi to keep downloading in Mobile Data Only mode.
             if (supportsRanges && totalSize > 0)
             {
-                await DownloadMultiChannelAsync(session, rangeAdapters, enabledAdapters, entityTag,
-                    SaveCheckpoint, GetClient, requireFileResponse, pendingProbes, token);
+                await DownloadMultiChannelAsync(session, rangeAdapters,
+                    enabledAdapters.Where(adapter => !failedInitialProbes.Contains(adapter.Id)).ToList(), entityTag,
+                    SaveCheckpoint, GetClient, requireFileResponse, pendingProbes, ProbeAdapterAsync,
+                    probeClock.Elapsed, videoFileName is not null, refreshVideoOnFailure, token);
             }
             else
             {
                 LogReceived?.Invoke($"Server did not confirm byte-range support. Using a single stream on {selected.Adapter.Name}.");
-                await DownloadSingleStreamAsync(session, selected.Adapter, token, expectedBytes, GetClient, requireFileResponse);
+                await DownloadSingleStreamAsync(session, selected.Adapter, token, expectedBytes, GetClient,
+                    requireFileResponse, refreshVideoOnFailure);
             }
 
             if (session.Status == DownloadStatus.Failed)
@@ -399,11 +474,18 @@ public class MultiChannelDownloader
                     }
                 }
                 session.Status = DownloadStatus.Completed;
+                RemoveSupersededVideoPartial();
                 StatusChanged?.Invoke(session);
                 LogReceived?.Invoke($"✓ Download completed successfully! File saved to {session.DestinationPath}");
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (VideoLinkExpiredException) when (allowMediaRefresh && !token.IsCancellationRequested)
+        {
+            refreshingMedia = true;
+            throw;
+        }
+        catch (Exception ex) when (token.IsCancellationRequested &&
+            ex is OperationCanceledException or VideoLinkExpiredException)
         {
             if (session.Status != DownloadStatus.Failed)
                 session.Status = DownloadStatus.Cancelled;
@@ -424,15 +506,42 @@ public class MultiChannelDownloader
             try { await Task.WhenAll(probeTasks); }
             catch (OperationCanceledException) { }
             catch (Exception ex) { LogReceived?.Invoke($"Download adapter probe ended: {ex.Message}"); }
-            try { SaveCheckpoint(); CloseDownloadFile(); }
+            try
+            {
+                SaveCheckpoint();
+                CloseDownloadFile();
+                if (refreshingMedia && checkpoint is null && session.DestinationPath.Length > 0)
+                    File.Delete(session.DestinationPath);
+            }
             catch (IOException ex) { LogReceived?.Invoke($"Could not finish writing the partial file: {ex.Message}"); }
             finally
             {
                 _bondingManager.FlushDailyUsage();
                 foreach (var client in browserClients.Values) client.Dispose();
-                Interlocked.Exchange(ref _cts, null)?.Dispose();
             }
         }
+    }
+
+    private async Task<(Uri Media, string FileName)> ResolveVideoOnSelectedLinksAsync(Uri video,
+        IEnumerable<NetworkAdapterInfo> adapters, CancellationToken token)
+    {
+        IOException? lastError = null;
+        foreach (var adapter in adapters)
+        {
+            var address = adapter.LocalIp ?? adapter.LocalIPv6;
+            if (!adapter.IsOnline || !adapter.IsEnabled || adapter.TransferDataLimit.IsReached || address is null)
+                continue;
+            using var binding = new AdapterTransferCancellation(adapter, token);
+            try { return await YouTubeDownload.ResolveAsync(video, address, binding.Token); }
+            catch (IOException ex) { lastError = ex; }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && binding.Token.IsCancellationRequested)
+            {
+                lastError = new IOException($"{adapter.Name} disconnected during video lookup.");
+            }
+            LogReceived?.Invoke($"[{adapter.Name}] YouTube lookup failed. Checking other selected connections.");
+        }
+        token.ThrowIfCancellationRequested();
+        throw lastError ?? new IOException("No selected connection could look up the YouTube video.");
     }
 
     private void CloseDownloadFile()
@@ -707,6 +816,10 @@ public class MultiChannelDownloader
     private async Task DownloadMultiChannelAsync(DownloadSession session, List<NetworkAdapterInfo> adapters,
         List<NetworkAdapterInfo> probedAdapters, string? entityTag, Action saveCheckpoint,
         Func<NetworkAdapterInfo, HttpClient> getClient, bool requireFileResponse, List<Task<AdapterProbe>> pendingProbes,
+        Func<NetworkAdapterInfo, CancellationToken, Task<AdapterProbe>> probeAdapter,
+        TimeSpan startupTime,
+        bool youtubeMedia,
+        bool refreshVideoOnFailure,
         CancellationToken cancellationToken)
     {
         using var pipeline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -714,7 +827,7 @@ public class MultiChannelDownloader
         SafeFileHandle output = _fileStream!.SafeFileHandle;
         // Leave enough chunks for adapters that may join after the transfer starts.
         int expectedAdapters = adapters.Count + pendingProbes.Count;
-        long chunkSize = Math.Clamp(session.TotalBytes / (expectedAdapters * 24L), 1024 * 1024, 8 * 1024 * 1024);
+        long chunkSize = Math.Clamp(session.TotalBytes / (expectedAdapters * 24L), 1024 * 1024, 16 * 1024 * 1024);
         int chunkIndex = 0;
         long currentOffset = session.DownloadedBytes;
 
@@ -740,9 +853,12 @@ public class MultiChannelDownloader
         var activeRanges = new Dictionary<DownloadChunk, TailRangeTransfer>();
         var handoffs = new Dictionary<DownloadChunk, (string AdapterId, TimeSpan Expires)>();
         var handedOff = new HashSet<DownloadChunk>();
-        var recentRangeRates = new Dictionary<string, (double Rate, TimeSpan At)>();
-        var lastAdapterByChunk = new Dictionary<DownloadChunk, string>();
+        var recentRangeRates = new Dictionary<string, (NetworkAdapterInfo Adapter, double Rate, TimeSpan At)>();
+        var lastAdapterByChunk = new Dictionary<DownloadChunk, (string Id, TimeSpan ReleasedAt)>();
         int adapterChanges = 0;
+        TimeSpan longestHandoff = TimeSpan.Zero;
+        long headerTicks = 0, readTicks = 0, writeTicks = 0, retryWaitTicks = 0;
+        int rangeRequests = 0, failedRequests = 0;
 
         LogReceived?.Invoke($"⚡ Bonding pipeline active: {chunks.Count} chunks of {DownloadSession.FormatBytes(chunkSize)} bonded across {adapters.Count} connection(s).");
 
@@ -793,7 +909,9 @@ public class MultiChannelDownloader
         var workerAdapters = new List<NetworkAdapterInfo>();
         var trackedAdapterIds = new HashSet<string>(probedAdapters.Select(a => a.Id));
         var workerLock = new object();
-        bool acceptingAdapters = true;
+        var retryProbesAfter = new Dictionary<string, TimeSpan>();
+        var dynamicProbes = new HashSet<Task<AdapterProbe>>();
+        var rejectedVideoLinks = new HashSet<string>();
 
         void SpawnWorkersForAdapter(NetworkAdapterInfo adp)
         {
@@ -838,7 +956,8 @@ public class MultiChannelDownloader
                             {
                                 if (workerClock.Elapsed >= serverRetryAfter && pendingQueue.Count >= DownloadParallelism.MaximumWorkers)
                                     parallelism.Sample(adp.TotalBytesDownloaded, workerClock.Elapsed);
-                                if (workerClock.Elapsed >= serverRetryAfter && workerIndex < parallelism.Workers)
+                                if (!rejectedVideoLinks.Contains(adp.Id) && workerClock.Elapsed >= serverRetryAfter &&
+                                    workerIndex < parallelism.Workers)
                                 {
                                     var now = workerClock.Elapsed;
                                     var available = pendingQueue.First;
@@ -851,34 +970,56 @@ public class MultiChannelDownloader
                                         chunk = available.Value;
                                         pendingQueue.Remove(available);
                                         handoffs.Remove(chunk);
-                                        if (lastAdapterByChunk.TryGetValue(chunk, out string? previousAdapter) && previousAdapter != adp.Id)
+                                        if (lastAdapterByChunk.TryGetValue(chunk, out var previous) && previous.Id != adp.Id)
+                                        {
                                             adapterChanges++;
-                                        lastAdapterByChunk[chunk] = adp.Id;
+                                            longestHandoff = TimeSpan.FromTicks(Math.Max(longestHandoff.Ticks, (now - previous.ReleasedAt).Ticks));
+                                        }
+                                        lastAdapterByChunk.Remove(chunk);
                                         chunk.AssignedAdapterId = adp.Id;
                                         attempt = new TailRangeTransfer(adp, chunk.BytesDownloaded, now, token);
+                                        if (recentRangeRates.TryGetValue(adp.Id, out var measured) &&
+                                            now - measured.At < TimeSpan.FromSeconds(15) &&
+                                            recentRangeRates.Values.Any(competing => competing.Adapter.Id != adp.Id &&
+                                                competing.Adapter.IsOnline && competing.Adapter.IsEnabled &&
+                                                !competing.Adapter.TransferDataLimit.IsReached &&
+                                                now - competing.At < TimeSpan.FromSeconds(15) && competing.Rate > measured.Rate * 1.75))
+                                        {
+                                            attempt.MaxRequestBytes = (long)Math.Clamp(measured.Rate * 0.75, 1024 * 1024, chunkSize);
+                                        }
+                                        rangeRequests++;
                                         activeRanges.Add(chunk, attempt);
                                     }
                                     else if (pendingQueue.Count == 0 && adp.TotalBytesDownloaded > 0 &&
-                                             !activeRanges.Values.Any(range => range.AdapterId == adp.Id) &&
+                                             activeRanges.Values.Count(range => range.AdapterId == adp.Id) < parallelism.Workers &&
                                              !activeRanges.Values.Any(range => range.HandoffTo == adp.Id))
                                     {
+                                        DownloadChunk? bestCandidate = null;
+                                        TailRangeTransfer? bestSource = null;
+                                        double bestSavings = 0;
                                         foreach (var (candidate, source) in activeRanges)
                                         {
-                                            if (source.AdapterId == adp.Id || source.HandoffTo != null) continue;
+                                            if (source.AdapterId == adp.Id || source.HandoffTo != null || handedOff.Contains(candidate)) continue;
                                             long downloaded = candidate.BytesDownloaded;
                                             long remaining = candidate.TotalBytes - downloaded;
                                             if (remaining <= 0) continue;
                                             double seconds = (now - source.StartedAt).TotalSeconds;
-                                            bool worthwhile = false;
+                                            double savings = source.IsWaitingForNetwork ? 0.01 : 0;
                                             if (seconds >= 2 && recentRangeRates.TryGetValue(adp.Id, out var alternate) &&
                                                 now - alternate.At < TimeSpan.FromSeconds(30))
                                             {
                                                 double sourceRate = Math.Max(1, (downloaded - source.InitialBytes) / seconds);
-                                                worthwhile = 0.5 + remaining / alternate.Rate < 0.75 * remaining / sourceRate;
+                                                savings = Math.Max(savings, 0.75 * remaining / sourceRate - (0.5 + remaining / alternate.Rate));
                                             }
-                                            if ((!source.IsWaitingForNetwork && !worthwhile) || !handedOff.Add(candidate)) continue;
-                                            source.HandOff(adp.Id);
-                                            break;
+                                            if (savings <= bestSavings) continue;
+                                            bestCandidate = candidate;
+                                            bestSource = source;
+                                            bestSavings = savings;
+                                        }
+                                        if (bestCandidate is not null && bestSource is not null)
+                                        {
+                                            handedOff.Add(bestCandidate);
+                                            bestSource.HandOff(adp.Id);
                                         }
                                     }
                                 }
@@ -912,7 +1053,16 @@ public class MultiChannelDownloader
                             catch (Exception ex)
                             {
                                 attemptThrew = true;
-                                if (ex is ServerBackoffException backoff)
+                                bool rejectedVideo = youtubeMedia && ex is HttpRequestException { StatusCode: { } status } &&
+                                    IsRejectedVideoStatus(status);
+                                if (rejectedVideo)
+                                {
+                                    bool firstRejection;
+                                    lock (queueLock) firstRejection = rejectedVideoLinks.Add(adp.Id);
+                                    if (firstRejection)
+                                        LogReceived?.Invoke($"[{adp.Name}] YouTube rejected this link. Other selected links can continue.");
+                                }
+                                else if (ex is ServerBackoffException backoff)
                                 {
                                     lock (queueLock)
                                     {
@@ -921,7 +1071,7 @@ public class MultiChannelDownloader
                                         parallelism.BackOff(now, backoff.Delay);
                                     }
                                 }
-                                if (!token.IsCancellationRequested && !_isPaused && adp.IsEnabled && adp.IsOnline)
+                                if (!rejectedVideo && !token.IsCancellationRequested && !_isPaused && adp.IsEnabled && adp.IsOnline)
                                 {
                                     string msg = $"[{adp.Name}] Notice on chunk {chunk.Index}: {ex.Message}";
                                     LogReceived?.Invoke(msg);
@@ -971,8 +1121,18 @@ public class MultiChannelDownloader
                                 activeRanges.Remove(chunk);
                                 double elapsed = (workerClock.Elapsed - adapterTransfer.StartedAt).TotalSeconds;
                                 long transferred = chunk.BytesDownloaded - bytesBeforeAttempt;
-                                if (success && transferred > 0 && elapsed > 0)
-                                    recentRangeRates[adp.Id] = (transferred / elapsed, workerClock.Elapsed);
+                                if (!attemptThrew && !interrupted && transferred > 0 && elapsed > 0)
+                                {
+                                    double rate = transferred / elapsed;
+                                    if (recentRangeRates.TryGetValue(adp.Id, out var previous) &&
+                                        workerClock.Elapsed - previous.At < TimeSpan.FromSeconds(15))
+                                        rate = 0.75 * previous.Rate + 0.25 * rate;
+                                    recentRangeRates[adp.Id] = (adp, rate, workerClock.Elapsed);
+                                }
+                                headerTicks += adapterTransfer.HeaderTicks;
+                                readTicks += adapterTransfer.ReadTicks;
+                                writeTicks += adapterTransfer.WriteTicks;
+                                if (attemptThrew) failedRequests++;
                                 if (adapterTransfer.SlowWrites >= 3)
                                     parallelism.BackOff(workerClock.Elapsed, TimeSpan.FromSeconds(12));
                                 bool madeProgress = success || chunk.BytesDownloaded > bytesBeforeAttempt;
@@ -980,6 +1140,7 @@ public class MultiChannelDownloader
                                     stalled: retryDelayMs > 0 && !_isPaused && adp.IsEnabled && adp.IsOnline);
                                 if (!chunk.IsCompleted && !token.IsCancellationRequested && session.Status != DownloadStatus.Failed)
                                 {
+                                    lastAdapterByChunk[chunk] = (adp.Id, workerClock.Elapsed);
                                     if (adapterTransfer.HandoffTo is { } destination)
                                     {
                                         handoffs.Add(chunk, (destination, workerClock.Elapsed + TimeSpan.FromSeconds(1)));
@@ -995,7 +1156,11 @@ public class MultiChannelDownloader
 
                             // Let a healthy worker resume the saved range while this worker backs off.
                             if (retryDelayMs > 0)
-                                await Task.Delay(retryDelayMs, token);
+                            {
+                                long retryStarted = Stopwatch.GetTimestamp();
+                                try { await Task.Delay(retryDelayMs, token); }
+                                finally { Interlocked.Add(ref retryWaitTicks, Stopwatch.GetTimestamp() - retryStarted); }
+                            }
 
                             if (!success && token.IsCancellationRequested) break;
                         }
@@ -1009,47 +1174,58 @@ public class MultiChannelDownloader
             SpawnWorkersForAdapter(adapter);
         }
 
-        // Dynamically spawn workers if a phone or secondary connection is plugged in mid-download!
-        Action onAdaptersChanged = () =>
-        {
-            var activeAdapters = _bondingManager.GetActiveEnabledAdapters();
-            lock (workerLock)
-            {
-                if (!acceptingAdapters)
-                    return;
-                foreach (var adp in activeAdapters)
-                {
-                    if (!trackedAdapterIds.Add(adp.Id))
-                        continue;
-                    SpawnWorkersForAdapter(adp);
-                }
-            }
-        };
-
-        _bondingManager.AdaptersChanged += onAdaptersChanged;
-
         try
         {
-            // Catch connections that arrived while the ranges were being prepared.
-            onAdaptersChanged();
             while (!token.IsCancellationRequested && !chunks.All(c => c.IsCompleted))
             {
+                // A new link must prove it sees the same representation before it writes any ranges.
+                if (entityTag is not null)
+                {
+                    foreach (var adapter in _bondingManager.GetActiveEnabledAdapters())
+                    {
+                        if (!adapter.TransferDataLimit.IsReached &&
+                            retryProbesAfter.GetValueOrDefault(adapter.Id) <= workerClock.Elapsed &&
+                            trackedAdapterIds.Add(adapter.Id))
+                        {
+                            var task = probeAdapter(adapter, token);
+                            pendingProbes.Add(task);
+                            dynamicProbes.Add(task);
+                        }
+                    }
+                }
                 foreach (var probeTask in pendingProbes.Where(probe => probe.IsCompleted).ToArray())
                 {
                     pendingProbes.Remove(probeTask);
+                    dynamicProbes.Remove(probeTask);
                     var (adapter, probe) = await probeTask;
                     if (probe.Reachable && probe.SupportsRanges && probe.TotalSize == session.TotalBytes && probe.EntityTag == entityTag)
                         SpawnWorkersForAdapter(adapter);
                     else if (probe.Reachable)
                         LogReceived?.Invoke($"[{adapter.Name}] The server did not confirm the same file on this connection.");
+                    else
+                    {
+                        trackedAdapterIds.Remove(adapter.Id);
+                        retryProbesAfter[adapter.Id] = workerClock.Elapsed + TimeSpan.FromSeconds(5);
+                    }
                 }
                 Task[] currentTasks;
                 lock (workerLock)
                 {
                     bool noChunksInFlight;
+                    bool allVideoLinksRejected;
+                    var onlineWorkers = workerAdapters.Where(adapter => adapter.IsEnabled && adapter.IsOnline).ToArray();
                     lock (queueLock)
+                    {
                         noChunksInFlight = pendingQueue.Count > 0 && pendingQueue.Count == chunks.Count(chunk => !chunk.IsCompleted);
-                    if (pendingProbes.Count == 0 && noChunksInFlight && AllAdapterDataLimitsReached(workerAdapters.Where(adapter => adapter.IsEnabled && adapter.IsOnline).ToArray()))
+                        var available = onlineWorkers.Where(adapter => !adapter.TransferDataLimit.IsReached).ToArray();
+                        allVideoLinksRejected = available.Length > 0 && available.All(adapter => rejectedVideoLinks.Contains(adapter.Id));
+                    }
+                    if (pendingProbes.Count == 0 && noChunksInFlight && allVideoLinksRejected)
+                    {
+                        if (refreshVideoOnFailure) throw new VideoLinkExpiredException();
+                        throw new IOException("YouTube rejected the refreshed media link on every working connection.");
+                    }
+                    if (pendingProbes.Count == 0 && noChunksInFlight && AllAdapterDataLimitsReached(onlineWorkers))
                     {
                         session.ErrorMessage = "The selected adapters reached their data limits. Raise a limit or select another adapter and retry.";
                         session.Status = DownloadStatus.Failed;
@@ -1063,15 +1239,13 @@ public class MultiChannelDownloader
         }
         finally
         {
-            _bondingManager.AdaptersChanged -= onAdaptersChanged;
             Task[] remainingWorkers;
             lock (workerLock)
             {
-                acceptingAdapters = false;
                 remainingWorkers = workerTasks.ToArray();
             }
             pipeline.Cancel();
-            try { await Task.WhenAll(remainingWorkers.Append(monitorTask)); }
+            try { await Task.WhenAll(remainingWorkers.Append(monitorTask).Concat(dynamicProbes)); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         }
 
@@ -1079,7 +1253,8 @@ public class MultiChannelDownloader
         var contributions = workerAdapters.OrderBy(adapter => adapter.Name)
             .Select(adapter => $"{adapter.Name}: {DownloadSession.FormatBytes(adapter.TotalBytesDownloaded)}");
         long mobileBytes = workerAdapters.Where(adapter => adapter.IsMobilePhone).Sum(adapter => adapter.TotalBytesDownloaded);
-        LogReceived?.Invoke($"Transfer summary · {string.Join(" · ", contributions)} · Mobile payload {DownloadSession.FormatBytes(mobileBytes)} · Chunk link changes {adapterChanges}");
+        LogReceived?.Invoke($"Transfer summary · {workerClock.Elapsed.TotalSeconds:F1}s · {string.Join(" · ", contributions)} · Mobile payload {DownloadSession.FormatBytes(mobileBytes)} · Chunk link changes {adapterChanges} · Longest reassignment wait {longestHandoff.TotalSeconds:F2}s");
+        LogReceived?.Invoke($"Transfer timings · Setup {startupTime.TotalSeconds:F2}s · Worker totals: request to headers {Stopwatch.GetElapsedTime(0, headerTicks).TotalSeconds:F2}s, network reads {Stopwatch.GetElapsedTime(0, readTicks).TotalSeconds:F2}s, disk writes {Stopwatch.GetElapsedTime(0, writeTicks).TotalSeconds:F2}s, retry waits {Stopwatch.GetElapsedTime(0, retryWaitTicks).TotalSeconds:F2}s · Failed requests {failedRequests}/{rangeRequests}");
         foreach (var adp in adapters)
         {
             adp.NotifyMetricsChanged();
@@ -1101,7 +1276,8 @@ public class MultiChannelDownloader
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Range = new RangeHeaderValue(startFrom, chunk.EndOffset);
+        long requestEnd = startFrom + Math.Min(chunk.EndOffset - startFrom, attempt.MaxRequestBytes - 1);
+        request.Headers.Range = new RangeHeaderValue(startFrom, requestEnd);
         if (entityTag is not null)
             request.Headers.IfRange = new RangeConditionHeaderValue(EntityTagHeaderValue.Parse(entityTag));
 
@@ -1109,9 +1285,14 @@ public class MultiChannelDownloader
         var stallTimeout = TimeSpan.FromSeconds(hasProvenAlternate ? 6 : 12);
         readTimeout.CancelAfter(stallTimeout);
         attempt.BeginRead();
+        long requestStarted = Stopwatch.GetTimestamp();
         HttpResponseMessage headers;
         try { headers = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, readTimeout.Token); }
-        finally { attempt.EndRead(); }
+        finally
+        {
+            attempt.HeaderTicks += Stopwatch.GetTimestamp() - requestStarted;
+            attempt.EndRead();
+        }
         using var response = headers;
         readTimeout.CancelAfter(Timeout.InfiniteTimeSpan);
         if (response.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable)
@@ -1130,7 +1311,7 @@ public class MultiChannelDownloader
         var contentRange = response.Content.Headers.ContentRange;
         if ((requireFileResponse && IsHtmlResponse(response)) ||
             (entityTag is not null && response.Headers.ETag is { } responseTag && responseTag.ToString() != entityTag) ||
-            contentRange?.Unit != "bytes" || contentRange.From != startFrom || contentRange.To is null || contentRange.To < startFrom || contentRange.To > chunk.EndOffset ||
+            contentRange?.Unit != "bytes" || contentRange.From != startFrom || contentRange.To is null || contentRange.To < startFrom || contentRange.To > requestEnd ||
             (session.TotalBytes > 0 && contentRange.Length != session.TotalBytes) ||
             (response.Content.Headers.ContentLength.HasValue &&
              response.Content.Headers.ContentLength.Value != contentRange.To.Value - contentRange.From.Value + 1))
@@ -1151,15 +1332,21 @@ public class MultiChannelDownloader
             int length = (int)Math.Min(buffer.Length, responseEnd - writeOffset + 1);
             readTimeout.CancelAfter(stallTimeout);
             attempt.BeginRead();
+            long readStarted = Stopwatch.GetTimestamp();
             int bytesRead;
             try { bytesRead = await adapter.TransferDataLimit.ReadAsync(buffer.AsMemory(0, length), contentStream.ReadAsync, readTimeout.Token); }
-            finally { attempt.EndRead(); }
+            finally
+            {
+                attempt.ReadTicks += Stopwatch.GetTimestamp() - readStarted;
+                attempt.EndRead();
+            }
             readTimeout.CancelAfter(Timeout.InfiniteTimeSpan);
             if (bytesRead < 0) return true;
             if (bytesRead == 0) break;
 
             long writeStarted = Stopwatch.GetTimestamp();
-            await RandomAccess.WriteAsync(output, buffer.AsMemory(0, bytesRead), writeOffset, token);
+            try { await RandomAccess.WriteAsync(output, buffer.AsMemory(0, bytesRead), writeOffset, token); }
+            finally { attempt.WriteTicks += Stopwatch.GetTimestamp() - writeStarted; }
             if (Stopwatch.GetElapsedTime(writeStarted) >= TimeSpan.FromMilliseconds(25))
                 attempt.SlowWrites++;
             // A checkpoint may only include bytes whose write has completed.
@@ -1183,7 +1370,8 @@ public class MultiChannelDownloader
     }
 
     private async Task DownloadSingleStreamAsync(DownloadSession session, NetworkAdapterInfo preferredAdapter, CancellationToken token,
-        long? expectedBytes, Func<NetworkAdapterInfo, HttpClient> getClient, bool requireFileResponse)
+        long? expectedBytes, Func<NetworkAdapterInfo, HttpClient> getClient, bool requireFileResponse,
+        bool refreshVideoOnFailure)
     {
         int consecutiveFailures = 0;
         NetworkAdapterInfo? lastAdapter = null;
@@ -1349,6 +1537,9 @@ public class MultiChannelDownloader
                     throw;
                 if (!_isPaused && !token.IsCancellationRequested)
                 {
+                    if (refreshVideoOnFailure && ex is HttpRequestException { StatusCode: { } rejection } &&
+                        IsRejectedVideoStatus(rejection))
+                        throw new VideoLinkExpiredException();
                     if (ex is HttpRequestException httpError && httpError.StatusCode is { } status && IsPermanentHttpFailure(status))
                         throw new InvalidOperationException($"The download server returned HTTP {(int)status}.");
                     consecutiveFailures++;
@@ -1363,6 +1554,12 @@ public class MultiChannelDownloader
 
     private static bool AllAdapterDataLimitsReached(IReadOnlyCollection<NetworkAdapterInfo> adapters) =>
         adapters.Count > 0 && adapters.All(adapter => adapter.TransferDataLimit.IsReached);
+
+    private static bool IsRejectedVideoStatus(HttpStatusCode status) =>
+        status is HttpStatusCode.Forbidden or HttpStatusCode.Gone;
+
+    private sealed class VideoLinkExpiredException()
+        : IOException("The YouTube server rejected the temporary media link.");
 
     private sealed class ServerBackoffException(System.Net.HttpStatusCode status, TimeSpan delay)
         : HttpRequestException($"Server returned HTTP {(int)status}. Retrying this link in {delay.TotalSeconds:N0} seconds.", null, status)
@@ -1389,6 +1586,10 @@ public class MultiChannelDownloader
         public long InitialBytes { get; }
         public TimeSpan StartedAt { get; }
         public int SlowWrites { get; set; }
+        public long MaxRequestBytes { get; set; } = long.MaxValue;
+        public long HeaderTicks { get; set; }
+        public long ReadTicks { get; set; }
+        public long WriteTicks { get; set; }
         public string? HandoffTo { get; private set; }
         public CancellationToken Token => _transfer.Token;
 
@@ -1458,7 +1659,7 @@ public class MultiChannelDownloader
     }
 
     private async Task<(string FileName, long TotalSize, bool SupportsRanges, bool Reachable, string? EntityTag)> ProbeUrlAsync(
-        HttpClient client, string url, CancellationToken token, bool requireFileResponse)
+        HttpClient client, string url, CancellationToken token, bool requireFileResponse, bool refreshVideoOnFailure)
     {
         string rawFileName = string.Empty;
         try
@@ -1480,6 +1681,8 @@ public class MultiChannelDownloader
             using var rangeReq = new HttpRequestMessage(HttpMethod.Get, url);
             rangeReq.Headers.Range = new RangeHeaderValue(0, 0);
             using var rangeRes = await client.SendAsync(rangeReq, HttpCompletionOption.ResponseHeadersRead, rangeTimeout.Token);
+            if (refreshVideoOnFailure && IsRejectedVideoStatus(rangeRes.StatusCode))
+                throw new VideoLinkExpiredException();
             if (requireFileResponse && IsHtmlResponse(rangeRes)) return (fileName, -1, false, false, null);
             if (rangeRes.StatusCode == System.Net.HttpStatusCode.PartialContent &&
                 rangeRes.Content.Headers.ContentRange is { Unit: "bytes", From: 0, To: 0, Length: > 0 } range)
@@ -1502,6 +1705,8 @@ public class MultiChannelDownloader
         try
         {
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
+            if (refreshVideoOnFailure && IsRejectedVideoStatus(response.StatusCode))
+                throw new VideoLinkExpiredException();
             if (response.StatusCode == System.Net.HttpStatusCode.OK && (!requireFileResponse || !IsHtmlResponse(response)))
                 return (GetFileName(response, fileName), response.Content.Headers.ContentLength ?? -1, false, true, null);
 

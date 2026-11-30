@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Send to Donut Boost",
-  "version": "1.0.8",
-  "description": "Send a direct download link or magnet link from Chrome to Donut Boost.",
+  "version": "1.0.9",
+  "description": "Send file links, photos, videos, audio, and magnet links to Donut Boost.",
   "icons": {
     "16": "icons/boost-16.png",
     "32": "icons/boost-32.png",

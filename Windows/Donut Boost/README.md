@@ -46,7 +46,7 @@ Traditional applications route all traffic through a single default gateway. **D
 
 System Merge starts automatically with Donut Boost after Windows administrator approval. It normally waits for two usable links before sharing new connections. Setting a Wi-Fi speed limit also enables routing on a single working Wi-Fi link so the cap can apply. Slider changes update the running router. Pause and resume an existing download if it was opened before routing started. The System Log records routing status changes, and the notification area shows current status.
 
-Choose **Exit Donut Boost** in the notification area to return to Windows routing. The helper renews its active-only tunnel routes every ten seconds. Those routes have a 35-second lifetime after the last successful renewal. **Connection details** shows traffic, received data, successful TCP failovers, and public-endpoint probe latency by link. New UDP flows prefer responsive uplinks. When a link's IPv4 probe latency rises under load, System Merge can pace bulk traffic on that link while honoring any stricter configured speed limit.
+Choose **Exit Donut Boost** in the notification area to return to Windows routing. The helper renews its active-only tunnel routes every ten seconds. Those routes have a 35-second lifetime after the last successful renewal. The notification area menu shows traffic, received data, successful TCP failovers, and public-endpoint probe latency by link. New UDP flows prefer responsive uplinks. When a link's IPv4 probe latency rises under load, System Merge can pace bulk traffic on that link while honoring any stricter configured speed limit.
 
 ## Torrent downloads
 
@@ -58,13 +58,15 @@ Choose a local `.nzb` file using **Torrent / NZB**, enter your provider's TLS ho
 
 ## Downloads
 
+To save a YouTube video you have permission to download, send its link to Donut Boost and choose **Download**. Donut Boost retrieves yt-dlp and Deno from their official releases and verifies them before use. It checks your selected adapters for a direct stream with video and audio together and downloads through those adapters with your limits. If YouTube rejects a temporary stream URL, Donut Boost refreshes it once and resumes from saved bytes when the server confirms the same file.
+
 Use **Download** to start a direct link, magnet link, torrent file, or NZB. After a restart, submit the same direct link with the same destination folder. If the server supports byte ranges and provides an unchanged strong ETag, Donut Boost resumes from its saved checkpoint in the partial file. It may download some later chunks again. Retrying a torrent rechecks its partial data.
 
 Use **Overall Mbps limit** to share a speed cap across Donut Boost transfers. Set **Mbps limit** on any adapter to cap that connection separately. Set **MB per transfer** to stop using an adapter after Donut Boost reads that amount through it. If another eligible adapter remains, ranged transfers can continue on it. These saved limits apply to direct downloads and bonded torrent peers, and measure traffic read by Donut Boost. Enter **0** to clear a cap.
 
 Set **MB per day** to share a data budget across that adapter’s transfers until local midnight. Donut Boost saves usage across restarts and applies the stricter of the daily and per-transfer limits.
 
-The direct downloader adjusts parallelism using measured throughput, backs off after repeated slow writes, and delays new range requests on a link that receives an HTTP 429 or 503 response. The activity log summarizes per-link payload, mobile payload, and chunk link changes for split downloads.
+The direct downloader adjusts parallelism and range sizes using measured throughput. Slower links receive shorter requests when a faster link is available. It backs off after repeated slow writes and delays requests on links that receive HTTP 429 or 503. Newly connected links join a split download after confirming the file size and strong ETag. The System Log records elapsed time, per-link payload, range reassignments, failed requests, and time workers spent waiting for response headers, reading the network, and writing to disk.
 
 ## Compare throughput and recovery
 
@@ -78,7 +80,7 @@ On one Windows test PC, connect two independent uplinks and run only one product
 
 Click **Browser extension** in Donut Boost, then double-click **Open Chrome Extensions** in File Explorer. Turn on **Developer mode**, click **Load unpacked**, and select **Select this folder to unpack in chrome extension**. In Edge, open `edge://extensions` and select the same folder. After updating Donut Boost, use **Reload** on the extension card or **Reload extension** in the toolbar popup to load the new files.
 
-Right-click a direct download or magnet link, or paste it into the pinned panel. The extension opens Donut Boost and fills its download box. Review the link and press **Boost Download** to start. The handoff sends only the URL, so links that depend on browser cookies may fail.
+Right-click a file link, photo, video, audio, or magnet link and choose **Send to Donut Boost**. You can also paste a link into the pinned extension. Review the link in Donut Boost and press **Download** to start. The handoff sends the URL. Media available only inside a browser tab needs the site's download option.
 
 In the bundled extension, open **Automatic browser downloads** to enable capture, set a minimum file size, and exclude specific domains. Chrome or Edge will ask for permission. If Donut Boost is idle, it starts the download immediately. The browser keeps its transfer paused until Donut Boost confirms it completed, then cancels the browser copy. If Donut Boost is busy or the download fails, the browser continues the transfer. Automatic capture skips private browsing and leaves sign-in cookies in the browser.
 

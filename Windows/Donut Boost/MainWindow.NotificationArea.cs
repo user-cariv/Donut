@@ -31,8 +31,8 @@ public partial class MainWindow
                 _notificationMenu = new Forms.ContextMenuStrip();
                 _trayMergeStatus = new Forms.ToolStripMenuItem("Starting System Merge") { Enabled = false };
                 _notificationMenu.Items.Add(_trayMergeStatus);
-                var links = new Forms.ToolStripMenuItem("Connection details");
-                _notificationMenu.Items.Add(links);
+                var connectionRows = new List<Forms.ToolStripMenuItem>();
+                _notificationMenu.Items.Add(new Forms.ToolStripSeparator());
                 var startup = new Forms.ToolStripMenuItem("Open tray at Windows sign-in");
                 startup.Click += (_, _) => SetTrayStartup(!startup.Checked);
                 _notificationMenu.Items.Add(startup);
@@ -43,23 +43,26 @@ public partial class MainWindow
                 {
                     UpdateTrayMergeStatus();
                     startup.Checked = ReadTrayStartup();
-                    foreach (var item in links.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())
+                    foreach (var item in connectionRows)
                     {
-                        links.DropDownItems.Remove(item);
+                        _notificationMenu.Items.Remove(item);
                         item.Dispose();
                     }
-                    var details = _mergeTrayReport?.Split('\n').Skip(1).ToArray();
-                    if (details is { Length: > 0 })
+                    connectionRows.Clear();
+
+                    var details = _mergeTrayReport?.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).ToArray();
+                    if (details is null or { Length: 0 })
                     {
-                        foreach (string detail in details)
-                            links.DropDownItems.Add(new Forms.ToolStripMenuItem(detail) { Enabled = false });
+                        details = _bondingManager.Adapters.Where(adapter => adapter.IsOnline)
+                            .Select(adapter => $"{adapter.PreviewDisplayName} · {adapter.SpeedMbps:F1} Mbps received")
+                            .ToArray();
                     }
-                    else
+                    foreach (string detail in details)
                     {
-                        foreach (var adapter in _bondingManager.Adapters.Where(adapter => adapter.IsOnline))
-                            links.DropDownItems.Add(new Forms.ToolStripMenuItem($"{adapter.PreviewDisplayName} · {adapter.SpeedMbps:F1} Mbps received") { Enabled = false });
+                        var row = new Forms.ToolStripMenuItem(detail) { Enabled = false };
+                        _notificationMenu.Items.Insert(1 + connectionRows.Count, row);
+                        connectionRows.Add(row);
                     }
-                    links.Enabled = links.DropDownItems.Count > 0;
                 };
                 _notificationIcon = new Forms.NotifyIcon
                 {

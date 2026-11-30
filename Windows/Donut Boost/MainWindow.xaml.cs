@@ -156,7 +156,9 @@ public partial class MainWindow : Window
         UrlTextBox.Text = link;
         RestoreFromBackground();
         UrlTextBox.Focus();
-        OnLogReceived("Browser link received. Review it, then select Download to start.");
+        OnLogReceived(YouTubeDownload.GetVideoUri(link) is not null
+            ? "YouTube video received. Select Download to save it to your download destination."
+            : "Browser link received. Review it, then select Download to start.");
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)

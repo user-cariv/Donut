@@ -1,8 +1,8 @@
 {
   "latestVersion": "1.0.19",
   "minRequiredVersion": "1.0.0",
-  "releaseDate": "2026-11-29",
-  "releaseNotes": "System Merge falls back to normal Windows routing when all usable links disappear and keeps IPv6 available on capable links. Direct downloads recover more cleanly after adapter address changes. Adapter cards now show which links Donut downloads can use.",
+  "releaseDate": "2026-11-30",
+  "releaseNotes": "Right-click file links, photos, videos, or audio to send them to Donut Boost. YouTube tools are set up automatically and temporary links can refresh during downloads. Direct downloads adapt request sizes to each connection. The tray shows connection details in one menu.",
   "downloadUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe",
   "fallbackUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe"
 }
