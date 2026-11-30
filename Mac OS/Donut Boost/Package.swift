@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "DonutBoost",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v26)],
     targets: [.executableTarget(name: "DonutBoost")],
     swiftLanguageModes: [.v5]
 )

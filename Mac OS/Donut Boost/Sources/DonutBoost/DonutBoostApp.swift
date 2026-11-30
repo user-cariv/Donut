@@ -439,36 +439,22 @@ private enum Palette {
 
 @ViewBuilder
 private func glassGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-    if #available(macOS 26, *) { GlassEffectContainer(spacing: 10, content: content) }
-    else { content() }
+    GlassEffectContainer(spacing: 10, content: content)
 }
 
 private struct GlassSurface: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: 16))
-        } else {
-            content.background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.13)))
-        }
+        content.glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 }
 
 private struct GlassControl: ViewModifier {
     var prominent = false
     func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            if prominent {
-                content.buttonStyle(.glassProminent).tint(Palette.amber)
-            } else {
-                content.buttonStyle(.glass)
-            }
+        if prominent {
+            content.buttonStyle(.glassProminent).tint(Palette.amber)
         } else {
-            if prominent {
-                content.buttonStyle(.borderedProminent).tint(Palette.amber)
-            } else {
-                content.buttonStyle(.bordered)
-            }
+            content.buttonStyle(.glass)
         }
     }
 }

@@ -203,6 +203,7 @@ jobs:
           } else {
             $download = '<div class="boost-download-actions"><a class="hub-button" href="Donut-Boost-macOS.dmg" download>Download macOS preview</a><p class="boost-download-note">Apple notarization is pending. macOS may block the preview on first launch.</p></div>'
           }
+          $download = $download.Replace('href="Donut-Boost-macOS.dmg"', "href=`"Donut-Boost-macOS.dmg?v=$env:GITHUB_SHA`"")
           $html.Replace($placeholder, $download) | Set-Content -LiteralPath $page -Encoding utf8
 
       - name: Upload Pages artifact

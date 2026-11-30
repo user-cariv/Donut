@@ -58,7 +58,7 @@ jobs:
           security list-keychains -d user -s "$keychain"
           security import "$certificate" -k "$keychain" -P "$APPLE_DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
-      - name: Build universal app and DMG
+      - name: Build Apple silicon app and DMG
         working-directory: Mac OS/Donut Boost
         env:
           APPLE_SIGNING_IDENTITY: ${{ env.NOTARIZE == 'true' && secrets.APPLE_SIGNING_IDENTITY || '' }}
@@ -70,9 +70,16 @@ jobs:
               while IFS= read -r line; do printf '::error::%s\n' "$line"; done || true
             exit 1
           fi
-      - name: Verify the universal binary
+      - name: Verify the architecture and deployment target
         working-directory: Mac OS/Donut Boost
-        run: xcrun lipo "build/Donut Boost.app/Contents/MacOS/DonutBoost" -verify_arch arm64 x86_64
+        run: |
+          set -euo pipefail
+          app="build/Donut Boost.app"
+          binary="$app/Contents/MacOS/DonutBoost"
+          test "$(xcrun lipo -archs "$binary")" = arm64
+          xcrun vtool -show-build "$binary" | awk '$1 == "minos" && $2 ~ /^26\.0(\.0)?$/ { found = 1 } END { exit !found }'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = 26.0
+          test -s "$app/Contents/Resources/DonutBoost.icns"
       - name: Verify the disk image
         working-directory: Mac OS/Donut Boost
         run: hdiutil verify build/Donut-Boost-macOS.dmg

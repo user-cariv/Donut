@@ -1,16 +1,15 @@
 # Donut Boost for macOS
 
 Donut Boost is a SwiftUI downloader with a live network gauge, connection cards,
-and download history. It uses native Liquid Glass on macOS 26 and later and
-SwiftUI materials on macOS 14 and 15. Gauge and navigation animations respect
-Reduce Motion.
+and download history. It requires an Apple silicon Mac running macOS 26 or
+later and uses native Liquid Glass. Gauge and navigation animations respect Reduce Motion.
 
 ## Build on a Mac
 
 Use an Xcode installation with the macOS 26 SDK or later. Run
-`bash package-macos.sh` from this directory to create the universal
+`bash package-macos.sh` from this directory to create the Apple silicon
 `build/Donut Boost.app` and `build/Donut-Boost-macOS.dmg`. The script uses the
-repository's Donut Boost artwork for the app icon. Set `APPLE_SIGNING_IDENTITY`
+same Donut Boost artwork as the Windows app for the app icon and header. Set `APPLE_SIGNING_IDENTITY`
 to use a Developer ID certificate. Notarize the artifact before distributing it.
 
 Direct HTTP and HTTPS downloads use URLSession and support pause, resume, and

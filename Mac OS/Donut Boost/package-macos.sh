@@ -10,14 +10,10 @@ trap 'rm -rf "$stage"' EXIT
 trap 'printf "error: macOS packaging stopped on line %s\n" "$LINENO" >&2' ERR
 
 mkdir -p "$app/Contents/"{MacOS,Resources}
-for arch in arm64 x86_64; do
-    echo "Compiling Donut Boost for $arch"
-    xcrun swiftc -O -swift-version 5 -parse-as-library -target "$arch-apple-macos14.0" \
-        -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
-        Sources/DonutBoost/*.swift -o "$stage/DonutBoost-$arch"
-done
-echo "Creating the universal executable"
-xcrun lipo -create "$stage/DonutBoost-arm64" "$stage/DonutBoost-x86_64" -output "$app/Contents/MacOS/DonutBoost"
+echo "Compiling Donut Boost for Apple silicon on macOS 26 and later"
+xcrun swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macos26.0 \
+    -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
+    Sources/DonutBoost/*.swift -o "$app/Contents/MacOS/DonutBoost"
 
 logo="$root/../../Windows/Donut Boost/Assets/DonutBoostLogo.png"
 png="$app/Contents/Resources/DonutBoostLogo.png"
