@@ -44,9 +44,9 @@ Traditional applications route all traffic through a single default gateway. **D
 - **System Proxy Safety:** Automatic registry proxy cleanup on application close, exit, or crash to ensure Windows network settings are never left modified.
 - **Native Windows WPF:** Built on .NET 8 for fast, smooth performance and low CPU/RAM usage.
 
-System Merge starts automatically with Donut Boost after Windows administrator approval. It normally waits for two usable links before sharing new connections. Setting a Wi-Fi speed limit also starts routing on a single working Wi-Fi link so the cap can apply. Slider changes update the running router. Pause and resume an existing download if it was opened before routing started. The notification area shows routing status. Exit Donut Boost from the notification area to return to normal Windows routing.
+System Merge starts automatically with Donut Boost after Windows administrator approval. It normally waits for two usable links before sharing new connections. Setting a Wi-Fi speed limit also enables routing on a single working Wi-Fi link so the cap can apply. Slider changes update the running router. Pause and resume an existing download if it was opened before routing started. The dashboard and notification area show routing status.
 
-Choose **Stop System Merge** in the notification area to return to Windows routing while keeping Donut Boost open. The helper renews its active-only tunnel routes every ten seconds. Those routes have a 35-second lifetime after the last successful renewal. **Connection details** shows traffic, received data, successful TCP failovers, and public-endpoint probe latency by link. New UDP flows prefer responsive uplinks. When a link's IPv4 probe latency rises under load, System Merge can pace bulk traffic on that link while honoring any stricter configured speed limit.
+Choose **Exit Donut Boost** in the notification area to return to Windows routing. The helper renews its active-only tunnel routes every ten seconds. Those routes have a 35-second lifetime after the last successful renewal. **Connection details** shows traffic, received data, successful TCP failovers, and public-endpoint probe latency by link. New UDP flows prefer responsive uplinks. When a link's IPv4 probe latency rises under load, System Merge can pace bulk traffic on that link while honoring any stricter configured speed limit.
 
 ## Torrent downloads
 
@@ -72,7 +72,7 @@ On one Windows test PC, connect two independent uplinks and run only one product
 
 1. Run each uplink alone to establish baseline throughput and latency. In Donut and Plexo, download the same large range-capable file and verify its SHA-256. Record completion time and per-link received bytes. Compare Donut System Merge and NetMerge using the same parallel workload, such as multiple simultaneous downloads from the same server.
 2. While that workload runs, measure median and 95th-percentile RTT plus missed probes to the same endpoint. Measure the idle baseline using the same endpoint and interval.
-3. In separate runs, unplug a tether and force-stop the routing helper while both uplinks are still connected. Record the time until a new internet request succeeds, whether the download finishes, and access to a LAN host and any test VPN before and after recovery. Verify normal **Stop System Merge** separately. A new request and an existing flow can recover differently.
+3. In separate runs, unplug a tether and force-stop the routing helper while both uplinks are still connected. Record the time until a new internet request succeeds, whether the download finishes, and access to a LAN host and any test VPN before and after recovery. Verify **Exit Donut Boost** restores Windows routing. A new request and an existing flow can recover differently.
 
 ## Send links from Chrome or Edge
 
