@@ -9,17 +9,17 @@ on:
         default: false
     secrets:
       APPLE_DEVELOPER_ID_P12:
-        required: true
+        required: false
       APPLE_DEVELOPER_ID_PASSWORD:
-        required: true
+        required: false
       APPLE_SIGNING_IDENTITY:
-        required: true
+        required: false
       APPLE_ID:
-        required: true
+        required: false
       APPLE_APP_PASSWORD:
-        required: true
+        required: false
       APPLE_TEAM_ID:
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -28,12 +28,14 @@ jobs:
   package:
     runs-on: macos-26
     timeout-minutes: 35
+    env:
+      NOTARIZE: ${{ inputs.public_release && secrets.APPLE_DEVELOPER_ID_P12 != '' && secrets.APPLE_DEVELOPER_ID_PASSWORD != '' && secrets.APPLE_SIGNING_IDENTITY != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Import Apple Developer ID for the website build
-        if: inputs.public_release
+        if: env.NOTARIZE == 'true'
         env:
           APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
           APPLE_DEVELOPER_ID_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_PASSWORD }}
@@ -56,13 +58,13 @@ jobs:
       - name: Build universal app and DMG
         working-directory: Mac OS/Donut Boost
         env:
-          APPLE_SIGNING_IDENTITY: ${{ inputs.public_release && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ env.NOTARIZE == 'true' && secrets.APPLE_SIGNING_IDENTITY || '' }}
         run: |
           bash package-macos.sh
           xcrun lipo -verify_arch arm64 x86_64 "build/Donut Boost.app/Contents/MacOS/DonutBoost"
           hdiutil verify build/Donut-Boost-macOS.dmg
       - name: Notarize the website download
-        if: inputs.public_release
+        if: env.NOTARIZE == 'true'
         working-directory: Mac OS/Donut Boost
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -78,8 +80,11 @@ jobs:
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
           hdiutil verify "$dmg"
+          touch build/Donut-Boost-macOS.notarized
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Donut-Boost-macOS
-          path: Mac OS/Donut Boost/build/Donut-Boost-macOS.dmg
+          path: |
+            Mac OS/Donut Boost/build/Donut-Boost-macOS.dmg
+            Mac OS/Donut Boost/build/Donut-Boost-macOS.notarized
           if-no-files-found: error
