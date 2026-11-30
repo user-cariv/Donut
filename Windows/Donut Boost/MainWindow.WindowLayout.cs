@@ -7,6 +7,7 @@ namespace DonutBoost;
 public partial class MainWindow
 {
     private bool _compactWindowLayout;
+    private bool _snapButtonPressed;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -15,14 +16,42 @@ public partial class MainWindow
             HwndSource.FromHwnd(new WindowInteropHelper(this).Handle) is { } source)
         {
             // WPF invokes the latest hook first, ahead of WindowChrome's hit test.
-            source.AddHook(HitTestSnapButton);
+            source.AddHook(HandleSnapButton);
         }
     }
 
-    private nint HitTestSnapButton(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    private nint HandleSnapButton(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
         const int nonClientHitTest = 0x0084;
+        const int nonClientLeftButtonDown = 0x00A1;
+        const int nonClientLeftButtonUp = 0x00A2;
+        const int clientLeftButtonUp = 0x0202;
+        const int cancelMode = 0x001F;
         const int maximizeButton = 9;
+
+        // HTMAXBUTTON enables Snap Layouts, but routes mouse clicks around the WPF button.
+        if (message == nonClientLeftButtonDown)
+        {
+            _snapButtonPressed = wParam == maximizeButton;
+            handled = _snapButtonPressed;
+            return 0;
+        }
+
+        if (message == nonClientLeftButtonUp)
+        {
+            bool clicked = _snapButtonPressed && wParam == maximizeButton;
+            _snapButtonPressed = false;
+            if (clicked)
+            {
+                handled = true;
+                ToggleMaximize();
+            }
+            return 0;
+        }
+
+        if (message is clientLeftButtonUp or cancelMode)
+            _snapButtonPressed = false;
+
         if (message != nonClientHitTest || !MaximizeButton.IsVisible || !MaximizeButton.IsEnabled)
             return 0;
 

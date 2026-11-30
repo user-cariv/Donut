@@ -65,6 +65,8 @@ body.dark-mode .account-input,body.dark-mode .account-textarea,:root[data-theme=
 body.dark-mode .account-secondary,:root[data-theme="dark"] .account-secondary{border-color:#514137;background:#30261f;color:#f7f0ea}
 body.dark-mode .account-primary,:root[data-theme="dark"] .account-primary{background:#ffab78;color:#32190e}
 body.dark-mode .account-reset-link,:root[data-theme="dark"] .account-reset-link{color:#ffad7c}
+body.dark-mode .account-message,:root[data-theme="dark"] .account-message{color:#a4d6ac}
+body.dark-mode .account-message[data-kind="error"],:root[data-theme="dark"] .account-message[data-kind="error"]{color:#ffab9c}
 body.dark-mode .account-user-card,:root[data-theme="dark"] .account-user-card{border-color:#514137;background:#30261f}
 @media(max-width:760px){.account-trigger{min-height:36px;padding:0 12px;font-size:12px}.account-dialog{padding:26px 21px;border-radius:24px}.account-layer{padding:12px}.hub-nav{display:grid;height:auto;min-height:0;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand actions" "links links";align-items:center;gap:8px 10px}.hub-nav>.hub-brand{grid-area:brand;min-width:0}.hub-nav nav{grid-area:links;display:flex;width:100%;justify-content:space-between;gap:8px;padding:5px 0 2px;font-size:12px}.hub-nav>.account-actions{grid-area:actions}}
 @media(max-width:760px){.hub-support{width:min(100% - 32px,560px);margin-bottom:80px;padding:25px;grid-template-columns:minmax(0,1fr)}}

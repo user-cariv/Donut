@@ -11,6 +11,29 @@
     })
     : null;
   let authUser = null;
+
+  function signupErrorMessage(error) {
+    switch (error?.code) {
+      case "weak_password":
+        return "Choose a stronger password and try again.";
+      case "email_address_invalid":
+      case "validation_failed":
+        return "Check your email address and password, then try again.";
+      case "email_address_not_authorized":
+      case "email_provider_disabled":
+      case "signup_disabled":
+        return "Donut can’t send signup confirmations right now. Please try again later.";
+      case "over_email_send_rate_limit":
+      case "over_request_rate_limit":
+        return "Too many signup attempts. Wait a while before trying again.";
+      default:
+        if (error?.name === "AuthRetryableFetchError") {
+          return "Couldn’t reach Donut’s account service. Check your connection and try again.";
+        }
+        return "Donut couldn’t create your account. Try again later, or sign in if you already have an account.";
+    }
+  }
+
   const buttons = [];
   const header = document.querySelector("header");
   if (!header) return;
@@ -217,7 +240,7 @@
         }
       } catch (error) {
         message.textContent = form.dataset.accountForm === "create"
-          ? "We couldn’t create the account. Check the details or try signing in if you may already have an account."
+          ? signupErrorMessage(error)
           : "Email or password is incorrect, or sign-in is temporarily unavailable.";
         message.dataset.kind = "error";
       } finally {
