@@ -20,7 +20,9 @@ echo "Creating the universal executable"
 xcrun lipo -create "$stage/DonutBoost-arm64" "$stage/DonutBoost-x86_64" -output "$app/Contents/MacOS/DonutBoost"
 
 logo="$root/../../Windows/Donut Boost/Assets/DonutBoostLogo.png"
-cp "$logo" "$app/Contents/Resources/DonutBoostLogo.png"
+png="$app/Contents/Resources/DonutBoostLogo.png"
+# The source artwork contains JPEG data despite its filename.
+sips -s format png -z 1024 1024 "$logo" --out "$png"
 # Package the 1024x1024 artwork as the ICNS 512pt @2x PNG representation.
 /usr/bin/perl -e '
     use strict;
@@ -35,7 +37,7 @@ cp "$logo" "$app/Contents/Resources/DonutBoostLogo.png"
     open my $icon, ">:raw", $ARGV[1] or die $!;
     print {$icon} pack("a4Na4N", "icns", 16 + length($png), "ic10", 8 + length($png)), $png;
     close $icon or die $!;
-' "$logo" "$app/Contents/Resources/DonutBoost.icns"
+' "$png" "$app/Contents/Resources/DonutBoost.icns"
 cp Info.plist "$app/Contents/Info.plist"
 
 if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
