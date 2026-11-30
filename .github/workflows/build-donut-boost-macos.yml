@@ -63,7 +63,7 @@ jobs:
           set -o pipefail
           log="$RUNNER_TEMP/donut-boost-build.log"
           if ! bash package-macos.sh 2>&1 | tee "$log"; then
-            grep -E 'error:|failed|not found|No such file' "$log" | head -15 |
+            grep -v 'IOServiceMatchingfailed' "$log" | tail -20 |
               while IFS= read -r line; do printf '::error::%s\n' "$line"; done || true
             exit 1
           fi

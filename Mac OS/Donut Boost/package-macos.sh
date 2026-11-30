@@ -7,8 +7,9 @@ output="$root/build"
 app="$output/Donut Boost.app"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/donut-boost.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
+trap 'printf "error: macOS packaging stopped on line %s\n" "$LINENO" >&2' ERR
 
-mkdir -p "$app/Contents/"{MacOS,Resources} "$stage/DonutBoost.iconset"
+mkdir -p "$app/Contents/"{MacOS,Resources}
 for arch in arm64 x86_64; do
     xcrun swiftc -O -swift-version 5 -parse-as-library -target "$arch-apple-macos14.0" \
         -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
@@ -18,12 +19,21 @@ xcrun lipo -create "$stage/DonutBoost-arm64" "$stage/DonutBoost-x86_64" -output 
 
 logo="$root/../../Windows/Donut Boost/Assets/DonutBoostLogo.png"
 cp "$logo" "$app/Contents/Resources/DonutBoostLogo.png"
-for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" "$logo" --out "$stage/DonutBoost.iconset/icon_${size}x${size}.png" >/dev/null
-    twice=$((size * 2))
-    sips -z "$twice" "$twice" "$logo" --out "$stage/DonutBoost.iconset/icon_${size}x${size}@2x.png" >/dev/null
-done
-iconutil -c icns "$stage/DonutBoost.iconset" -o "$app/Contents/Resources/DonutBoost.icns"
+# Package the 1024x1024 artwork as the ICNS 512pt @2x PNG representation.
+/usr/bin/perl -e '
+    use strict;
+    use warnings;
+    open my $source, "<:raw", $ARGV[0] or die $!;
+    local $/;
+    my $png = <$source>;
+    die "Expected a 1024x1024 PNG\n"
+        unless substr($png, 0, 8) eq "\x89PNG\r\n\x1a\n"
+        && unpack("NN", substr($png, 16, 8)) == 1024
+        && unpack("N", substr($png, 20, 4)) == 1024;
+    open my $icon, ">:raw", $ARGV[1] or die $!;
+    print {$icon} pack("a4Na4N", "icns", 16 + length($png), "ic10", 8 + length($png)), $png;
+    close $icon or die $!;
+' "$logo" "$app/Contents/Resources/DonutBoost.icns"
 cp Info.plist "$app/Contents/Info.plist"
 
 if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
