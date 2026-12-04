@@ -225,8 +225,8 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:11px}.product-footer{min
       <div class="platform-copy">
         <span class="eyebrow">Windows · x64</span>
         <h3>Donut Island for Windows</h3>
-        <a class="btn" href="https://github.com/user-cariv/Donut/releases/latest/download/Donut-Island-Windows-x64.zip">Download Windows preview</a>
-        <p class="platform-note">Windows 10 (build 19041+) and Windows 11. ZIP download; Developer Mode is required for notification access. See setup steps below.</p>
+        <a class="btn" href="https://github.com/user-cariv/Donut/releases/download/v1.0.16/Donut-Island-Setup-win-x64.exe">Download Windows installer</a>
+        <p class="platform-note">Windows 10 (build 19041+) and Windows 11. Developer Mode is required for notification access. No desktop shortcut; updates install automatically.</p>
       </div>
     </article>
     <article class="platform-card">
@@ -245,7 +245,9 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:11px}.product-footer{min
   <div class="head"><h2>Good to know.</h2><p>Setup and features differ between Windows and Mac.</p></div>
   <div class="faq">
     <details><summary>Which computers are supported?</summary><p>Windows: x64 PCs on Windows 10 build 19041 or later, or Windows 11. Mac: Apple silicon MacBook Pro (2021 or later) or MacBook Air (M2 or later) with a notch, running macOS 27 or later.</p></details>
-    <details><summary>How do I install the Windows preview?</summary><p>Extract the ZIP, turn on Developer Mode in Windows Settings under System &gt; For developers, then run Install-Donut-Island.ps1 from the extracted folder in PowerShell. The script registers the app so Windows can grant notification access. The download includes setup instructions.</p></details>
+    <details><summary>How do I install Donut Island for Windows?</summary><p>Turn on Developer Mode in Windows Settings under System &gt; For developers, then run the installer. It registers the app for notification access, starts Donut Island in the system tray, and creates no desktop shortcut.</p></details>
+    <details><summary>How do Windows updates work?</summary><p>Donut Island checks for updates at startup. When an update is available, it downloads and verifies the installer, then restarts automatically to finish installing.</p></details>
+    <details><summary>How do I uninstall the Windows app?</summary><p>Uninstall Donut Island from Windows Settings &gt; Apps or Control Panel &gt; Programs and Features. This removes the app, its notification registration, startup entry, and saved app data.</p></details>
     <details><summary>What can the Windows version do?</summary><p>It can show supported Windows notifications and compatible media controls. Phone Link must forward phone notifications. Google Calendar sync is optional and requires a separate API project and OAuth setup; it is not configured in the preview by default.</p></details>
     <details><summary>Can I answer or decline calls on Windows?</summary><p>No. Windows can forward Phone Link call notifications, but it does not let Donut Island answer or decline calls.</p></details>
     <details><summary>Which MacBooks work?</summary><p>MacBook Pro 14-inch and 16-inch (2021 and later), and MacBook Air 13-inch and 15-inch with M2 or later. Donut Island for Mac requires macOS 27 or later and a built-in notch.</p></details>

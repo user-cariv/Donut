@@ -1,0 +1,239 @@
+<Window x:Class="WinIsland.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        Width="440" Height="170" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
+
+    <Window.Resources>
+        <!-- Flat icon button: no chrome, soft press scale + hover fade -->
+        <Style x:Key="IconBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="Opacity" Value="0.85"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="RenderTransform">
+                <Setter.Value><ScaleTransform ScaleX="1" ScaleY="1"/></Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="1"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="RenderTransform">
+                        <Setter.Value><ScaleTransform ScaleX="0.88" ScaleY="0.88"/></Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Green "Join" pill button -->
+        <Style x:Key="JoinBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#30D158"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="11" Padding="12,4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="B" Property="Opacity" Value="0.65"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Border x:Name="Pill" Background="#000000" CornerRadius="15" Width="160" Height="30"
+                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0"
+                MouseEnter="Pill_MouseEnter" MouseLeave="Pill_MouseLeave" MouseWheel="Pill_MouseWheel">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="PillOffset"/>
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.45" Color="Black"/>
+            </Border.Effect>
+            <Border.ContextMenu>
+                <ContextMenu Opened="Menu_Opened" Closed="Menu_Closed">
+                    <MenuItem Header="Start with Windows" IsCheckable="True" Click="AutoStart_Click"/>
+                    <MenuItem Header="Quit Donut Island" Click="Quit_Click"/>
+                </ContextMenu>
+            </Border.ContextMenu>
+
+            <Grid>
+                <!-- ===== COMPACT ===== -->
+                <Grid x:Name="CompactLayer">
+                    <Border x:Name="MiniArtFrame" Width="22" Height="22" CornerRadius="6" Margin="8,0,0,0"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" Background="#222"
+                            Visibility="Collapsed">
+                        <Border.Clip>
+                            <RectangleGeometry Rect="0,0,22,22" RadiusX="6" RadiusY="6"/>
+                        </Border.Clip>
+                        <Image x:Name="MiniArtImg" Stretch="UniformToFill"/>
+                    </Border>
+
+                    <!-- microphone / camera in-use dots -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Ellipse x:Name="MicDot" Width="8" Height="8" Fill="#FF9F0A" Visibility="Collapsed" Margin="2,0"/>
+                        <Ellipse x:Name="CamDot" Width="8" Height="8" Fill="#30D158" Visibility="Collapsed" Margin="2,0"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="CompactPlaybackIndicator" Orientation="Horizontal"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Margin="0,0,14,0" Height="16" Visibility="Collapsed">
+                        <Rectangle x:Name="Bar1" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" Fill="#1ED760" Margin="0,0,2.5,0"/>
+                        <Rectangle x:Name="Bar2" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" Fill="#1ED760" Margin="0,0,2.5,0"/>
+                        <Rectangle x:Name="Bar3" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" Fill="#1ED760" Margin="0,0,2.5,0"/>
+                        <Rectangle x:Name="Bar4" Width="3" Height="4" RadiusX="1.5" RadiusY="1.5" Fill="#1ED760"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- ===== MEDIA (hover) ===== -->
+                <Grid x:Name="MediaLayer" Width="372" Height="122" Opacity="0"
+                      HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0"
+                      IsHitTestVisible="False">
+                    <Grid Height="94" VerticalAlignment="Top">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Width="64" Height="64" CornerRadius="12" Background="#1c1c1e"
+                                VerticalAlignment="Top" Margin="0,0,14,0">
+                            <Border.Clip>
+                                <RectangleGeometry Rect="0,0,64,64" RadiusX="12" RadiusY="12"/>
+                            </Border.Clip>
+                            <Image x:Name="ArtImg" Stretch="UniformToFill"/>
+                        </Border>
+
+                        <Grid Grid.Column="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock x:Name="TitleText" Grid.Row="0" Text="Nothing playing" Foreground="White"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="ArtistText" Grid.Row="1" Text="" Foreground="#8E8E93"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5"
+                                       TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+
+                            <!-- seek bar (click or drag) -->
+                            <Grid Grid.Row="2" Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="PosText" Text="0:00" Foreground="#8E8E93" FontSize="10" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Grid x:Name="SeekArea" Grid.Column="1" Height="18" Background="Transparent" Cursor="Hand"
+                                      MouseLeftButtonDown="Seek_Down" MouseMove="Seek_Move" MouseLeftButtonUp="Seek_Up">
+                                    <Border x:Name="Track" Height="4" CornerRadius="2" Background="#3A3A3C" VerticalAlignment="Center">
+                                        <Border x:Name="Fill" Height="4" CornerRadius="2" Background="White" HorizontalAlignment="Left" Width="0"/>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="DurText" Grid.Column="2" Text="0:00" Foreground="#8E8E93" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </Grid>
+
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Style="{StaticResource IconBtn}" Width="44" Height="30" Click="Prev_Click">
+                                    <Path Fill="White" Data="M3,2 L3,14 L5,14 L5,8.9 L13,14 L13,2 L5,7.1 L5,2 Z" Stretch="Uniform" Width="18" Height="18"/>
+                                </Button>
+                                <Button Style="{StaticResource IconBtn}" Width="52" Height="30" Click="PlayPause_Click">
+                                    <Path x:Name="PlayIcon" Fill="White" Stretch="Uniform" Width="20" Height="20" Data="M4,2 L14,8 L4,14 Z"/>
+                                </Button>
+                                <Button Style="{StaticResource IconBtn}" Width="44" Height="30" Click="Next_Click">
+                                    <Path Fill="White" Data="M13,2 L13,14 L11,14 L11,8.9 L3,14 L3,2 L11,7.1 L11,2 Z" Stretch="Uniform" Width="18" Height="18"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+
+                    <!-- calendar footer with Join button -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Center">
+                        <TextBlock x:Name="CalText" VerticalAlignment="Center" MaxWidth="250"
+                                   Foreground="#8E8E93" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" Text=""/>
+                        <Button x:Name="JoinBtn" Style="{StaticResource JoinBtn}" Content="Join"
+                                Margin="10,0,0,0" Visibility="Collapsed" Click="JoinNext_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- ===== NOTIFICATION (calls / messages / calendar / battery) ===== -->
+                <Grid x:Name="NotifLayer" Width="372" Height="56" Opacity="0"
+                      HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0"
+                      IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="NotifIconBg" Width="48" Height="48" CornerRadius="24" Background="#2C2C2E"
+                            Margin="0,0,12,0" VerticalAlignment="Center">
+                        <Grid>
+                            <TextBlock x:Name="NotifIcon" Text="💬" FontFamily="Segoe UI Emoji" FontSize="22"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="NotifIconImg" Margin="10" Visibility="Collapsed"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="NotifApp" Foreground="#8E8E93" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="NotifTitle" Foreground="White" FontSize="15" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                        <TextBlock x:Name="NotifBody" Foreground="#C7C7CC" FontSize="12.5"
+                                   TextTrimming="CharacterEllipsis" FontFamily="Segoe UI Variable Text, Segoe UI"/>
+                    </StackPanel>
+                    <Button x:Name="JoinNoteBtn" Grid.Column="2" Style="{StaticResource JoinBtn}" Content="Join"
+                            VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed" Click="JoinNote_Click"/>
+                </Grid>
+
+                <!-- ===== VOLUME HUD ===== -->
+                <Grid x:Name="HudLayer" Width="272" Height="30" Opacity="0"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="HudIcon" Text="🔊" FontFamily="Segoe UI Emoji" FontSize="18"
+                               VerticalAlignment="Center" Margin="0,0,12,0" Foreground="White"/>
+                    <Border x:Name="HudTrack" Grid.Column="1" Height="6" CornerRadius="3" Background="#3A3A3C" VerticalAlignment="Center">
+                        <Border x:Name="HudFill" Height="6" CornerRadius="3" Background="White" HorizontalAlignment="Left" Width="0"/>
+                    </Border>
+                    <TextBlock x:Name="HudPct" Grid.Column="2" Text="0" Foreground="#C7C7CC" FontSize="12"
+                               Width="30" TextAlignment="Right" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,37 @@
+Donut Island for Windows
+
+Requirements
+- Windows 10 build 19041 or later, or Windows 11
+- 64-bit (x64) PC
+- Developer Mode is required for notification access
+
+Install
+1. Turn on Developer Mode in Windows Settings > System > For developers.
+2. Run Donut-Island-Setup-win-x64.exe and follow the installer.
+3. If prompted, allow notification access in Settings > Privacy & security > Notifications.
+
+Donut Island starts automatically when you sign in, runs from the system tray, and keeps
+the island on top. No desktop or Start menu shortcut is created. Right-click the tray
+icon to quit Donut Island or change its startup setting.
+
+Updates are checked automatically when Donut Island starts. A verified update is installed
+and Donut Island restarts automatically.
+
+Phone Link calls and messages
+- Pair your phone in Phone Link and turn on notifications in Phone Link settings.
+- On Android, allow notification access for Link to Windows.
+- Keep Windows notifications enabled and Do Not Disturb / Focus off.
+- Donut Island can show forwarded call notifications but cannot answer or decline calls.
+
+Media controls
+- Works with compatible Windows media sessions, including supported browsers and players.
+- Volume control changes the active app's Windows audio session.
+
+Google Calendar
+- Calendar sync is optional and is not configured in this preview by default.
+- It requires a Google Calendar API project and a desktop OAuth client credentials.json file.
+- See SETUP.md in the Donut Island Windows source for configuration details.
+
+To remove Donut Island and its saved data, uninstall it from Windows Settings > Apps >
+Installed apps (or Control Panel > Programs and Features). Uninstall removes its Google
+Calendar sign-in data and the notification registration.

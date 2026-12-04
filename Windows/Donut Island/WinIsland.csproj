@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\DonutIsland.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Google Calendar sync -->
+    <PackageReference Include="Google.Apis.Calendar.v3" Version="1.*" />
+    <!-- System volume (volume bar + scroll-to-change) -->
+    <PackageReference Include="NAudio" Version="2.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Your Google OAuth file (see SETUP.md) gets copied next to the exe -->
+    <None Include="credentials.json" Condition="Exists('credentials.json')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

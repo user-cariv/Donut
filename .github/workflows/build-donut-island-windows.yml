@@ -1,0 +1,87 @@
+name: Build Donut Island for Windows
+
+on:
+  push:
+    tags:
+      - "island-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Read app version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^island-v(?<version>\d+\.\d+\.\d+)$') {
+            throw 'Tag must match island-vMAJOR.MINOR.PATCH.'
+          }
+          "DONUT_ISLAND_VERSION=$($Matches.version)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish self-contained Windows app
+        shell: pwsh
+        run: |
+          dotnet publish "Windows/Donut Island/WinIsland.csproj" -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=false -p:PublishTrimmed=false `
+            "-p:Version=$env:DONUT_ISLAND_VERSION" `
+            "-p:AssemblyVersion=$env:DONUT_ISLAND_VERSION.0" `
+            "-p:FileVersion=$env:DONUT_ISLAND_VERSION.0" `
+            "-p:InformationalVersion=$env:DONUT_ISLAND_VERSION" `
+            -o "Windows/Donut Island/publish/win-x64"
+          if ($LASTEXITCODE -ne 0) { throw 'Donut Island publish failed.' }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup compiler was not found.' }
+          Push-Location "Windows/Donut Island"
+          try {
+            & $compiler "/DMyAppVersion=$env:DONUT_ISLAND_VERSION" "/DPublishDir=publish\win-x64" installer.iss
+            if ($LASTEXITCODE -ne 0) { throw 'Donut Island installer build failed.' }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Publish installer and update manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $channelTag = 'v1.0.16'
+          $setupPath = "Windows/Donut Island/installer/Donut-Island-Setup-win-x64.exe"
+          $version = $env:DONUT_ISLAND_VERSION
+          $versionedName = "Donut-Island-Setup-win-x64-v$version.exe"
+          $versionedPath = Join-Path $env:RUNNER_TEMP $versionedName
+          Copy-Item -LiteralPath $setupPath -Destination $versionedPath
+          $sha256 = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = [ordered]@{
+            version = $version
+            downloadUrl = "https://github.com/user-cariv/Donut/releases/download/$channelTag/$versionedName"
+            sha256 = $sha256
+          }
+          $manifestPath = Join-Path $env:RUNNER_TEMP 'Donut-Island-Windows-Update.json'
+          $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding ascii
+
+          gh release upload $channelTag $versionedPath $setupPath --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the Windows installer.' }
+          gh release upload $channelTag $manifestPath --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the Windows update manifest.' }

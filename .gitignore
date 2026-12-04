@@ -1,6 +1,10 @@
 # Build output
 Windows/Donut/bin/
 Windows/Donut/obj/
+Windows/Donut Island/bin/
+Windows/Donut Island/obj/
+Windows/Donut Island/publish/
+Windows/Donut Island/installer/
 Mac OS/Donut/build/
 
 # Local tooling and editor files
