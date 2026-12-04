@@ -108,6 +108,8 @@ section{padding:84px 0}
 .platform-card{display:grid;grid-template-columns:64px minmax(0,1fr);gap:22px;min-height:260px;padding:30px;background:var(--card);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow)}
 .platform-icon{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;background:#152536;color:#fff}
 .platform-icon svg{width:30px;height:30px;fill:currentColor}
+.platform-icon.island-logo{background:transparent;overflow:hidden}
+.platform-icon.island-logo img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .platform-icon.mac{background:#292027;font-size:32px}
 .platform-copy{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
 .platform-copy .eyebrow{font-size:12px}
@@ -219,13 +221,13 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:11px}.product-footer{min
   <div class="head"><h2>Choose your platform.</h2><p>Donut Island is free on Windows and macOS. Pick the download for your computer.</p></div>
   <div class="platform-options">
     <article class="platform-card">
-      <div class="platform-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg>
+      <div class="platform-icon island-logo">
+        <img src="donut-island-logo.png" alt="Donut Island logo">
       </div>
       <div class="platform-copy">
         <span class="eyebrow">Windows · x64</span>
         <h3>Donut Island for Windows</h3>
-        <a class="btn" href="https://github.com/user-cariv/Donut/releases/download/v1.0.16/Donut-Island-Setup-win-x64.exe">Download Windows installer</a>
+        <a class="btn" href="https://github.com/user-cariv/Donut/releases/download/v1.0.16/Install%20Donut%20Island.exe" download="Install Donut Island.exe">Install Donut Island</a>
         <p class="platform-note">Windows 10 (build 19041+) and Windows 11. Developer Mode is required for notification access. No desktop shortcut; updates install automatically.</p>
       </div>
     </article>

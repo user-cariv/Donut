@@ -7,7 +7,7 @@ Requirements
 
 Install
 1. Turn on Developer Mode in Windows Settings > System > For developers.
-2. Run Donut-Island-Setup-win-x64.exe and follow the installer.
+2. Run Install Donut Island.exe and follow the installer.
 3. If prompted, allow notification access in Settings > Privacy & security > Notifications.
 
 Donut Island starts automatically when you sign in, runs from the system tray, and keeps
