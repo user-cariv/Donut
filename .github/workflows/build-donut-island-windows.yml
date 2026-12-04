@@ -69,7 +69,7 @@ jobs:
           $channelTag = 'v1.0.16'
           $setupPath = "Windows/Donut Island/installer/Install Donut Island.exe"
           $version = $env:DONUT_ISLAND_VERSION
-          $versionedName = "Install Donut Island-v$version.exe"
+          $versionedName = "Install.Donut.Island-v$version.exe"
           $versionedPath = Join-Path $env:RUNNER_TEMP $versionedName
           Copy-Item -LiteralPath $setupPath -Destination $versionedPath
           $sha256 = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()

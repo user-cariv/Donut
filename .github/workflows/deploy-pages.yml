@@ -126,6 +126,23 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path _site -Force | Out-Null
           Copy-Item -Path "Website\*" -Destination _site -Recurse -Force
+          $islandManifest = Invoke-RestMethod "https://github.com/user-cariv/Donut/releases/download/v1.0.16/Donut-Island-Windows-Update.json?run=$env:GITHUB_RUN_ID" -TimeoutSec 30
+          if ($islandManifest.version -notmatch '^\d+\.\d+\.\d+$' -or
+              $islandManifest.sha256 -notmatch '^[a-fA-F0-9]{64}$') {
+            throw 'Invalid Donut Island Windows update manifest.'
+          }
+          $expectedIslandUrl = '^https://github\.com/user-cariv/Donut/releases/download/[^/]+/Install\.Donut\.Island-v' +
+            [regex]::Escape($islandManifest.version) + '\.exe$'
+          if ($islandManifest.downloadUrl -notmatch $expectedIslandUrl) {
+            throw 'Donut Island Windows installer URL does not match its version.'
+          }
+          $islandInstaller = Join-Path $env:RUNNER_TEMP 'Install Donut Island.exe'
+          Invoke-WebRequest $islandManifest.downloadUrl -OutFile $islandInstaller -TimeoutSec 120
+          $islandHash = (Get-FileHash $islandInstaller -Algorithm SHA256).Hash
+          if ($islandHash -ne $islandManifest.sha256) {
+            throw 'Donut Island Windows installer checksum verification failed.'
+          }
+          Copy-Item $islandInstaller '_site/Install Donut Island.exe' -Force
           $extensionSource = (Resolve-Path "Windows/Donut Boost/browser-extension/chrome").Path
           $extension = Get-Content (Join-Path $extensionSource 'manifest.json') -Raw | ConvertFrom-Json
           if ($extension.manifest_version -ne 3 -or $extension.version -notmatch '^\d+\.\d+\.\d+$') {
