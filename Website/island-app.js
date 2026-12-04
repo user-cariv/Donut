@@ -11,9 +11,9 @@
   const scenes = {
     calendar: { height: 128, icon: '📅', iconClass: 'scene-calendar', title: 'Design review', detail: 'In 10 minutes · 3:30 PM' },
     message: { height: 128, icon: '💬', iconClass: 'scene-message', title: 'Maya', detail: 'Still on for dinner tonight?' },
-    call: { height: 152, icon: '📞', iconClass: 'scene-call', title: 'Dad', detail: 'iPhone call', actions: ['Decline', 'Accept'] },
+    notification: { height: 128, icon: '✉️', iconClass: 'scene-calendar', title: 'Mail', detail: 'Your meeting notes are ready' },
   };
-  const order = ['message', 'calendar', 'call'];
+  const order = ['message', 'calendar', 'notification'];
   let index = 0;
   let timer = null;
   let current = null;
