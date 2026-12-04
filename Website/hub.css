@@ -50,7 +50,7 @@ body.dark-mode .hub-button span { color: #bd542b; }
   inset: 15%;
   background: radial-gradient(circle, #ff6e46b0, #ff4f8b40 47%, transparent 70%);
   filter: blur(22px);
-  animation: hub-glow-pulse 3.4s ease-in-out infinite;
+  animation: hub-glow-pulse 6s ease-in-out infinite;
 }
 .hub-orbit {
   position: absolute;
@@ -59,7 +59,7 @@ body.dark-mode .hub-button span { color: #bd542b; }
   pointer-events: none;
 }
 .hub-orbit-one { inset: 23% 11%; transform: rotate(-20deg); }
-.hub-orbit-two { inset: 15%; border-style: dashed; animation: hub-orbit-spin 22s linear infinite reverse; }
+.hub-orbit-two { inset: 15%; border-style: dashed; animation: hub-orbit-spin 38s linear infinite reverse; }
 .hub-orbit-spinner { position: absolute; inset: -1px; }
 .hub-orbit-light {
   position: absolute;
@@ -79,7 +79,7 @@ body.dark-mode .hub-button span { color: #bd542b; }
   offset-path: ellipse(50% 50% at 50% 50%);
   offset-anchor: center;
   translate: none;
-  animation: hub-orbit-travel 16s linear infinite;
+  animation: hub-orbit-travel 24s linear infinite;
 }
 @keyframes hub-orbit-travel { to { offset-distance: 100%; } }
 .hub-orbit-pink { top: 50%; left: 100%; color: #ff6b9a; }
@@ -88,9 +88,9 @@ body.dark-mode .hub-button span { color: #bd542b; }
   position: absolute;
   inset: 25%;
   filter: drop-shadow(0 14px 24px #ff643c7f);
-  animation: hub-donut-bob 4s ease-in-out infinite;
+  animation: hub-donut-bob 6s ease-in-out infinite;
 }
-.hub-donut img { display: block; width: 100%; height: 100%; object-fit: contain; animation: hub-orbit-spin 14s linear infinite; }
+.hub-donut img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .hub-float { position: absolute; z-index: 1; }
 .hub-float > span {
   display: block;
@@ -106,10 +106,10 @@ body.dark-mode .hub-button span { color: #bd542b; }
   cursor: grab;
   user-select: none;
   touch-action: none;
-  animation: hub-pill-drift 8s ease-in-out infinite;
+  animation: hub-pill-drift 9s ease-in-out infinite;
 }
-.hub-float-one { top: 13%; right: 5%; }
-.hub-float-two { bottom: 12%; left: 5%; --pill-drift-x: 10px; --pill-drift-y: -10px; }
+.hub-float-one { top: 13%; right: 5%; --pill-drift-x: -4px; --pill-drift-y: 5px; }
+.hub-float-two { bottom: 12%; left: 5%; --pill-drift-x: 4px; --pill-drift-y: -5px; }
 .hub-float.is-dragged > span { animation: none; }
 .hub-float.is-dragging { z-index: 2; }
 .hub-float.is-dragging > span { cursor: grabbing; }
@@ -135,9 +135,9 @@ body:not(.dark-mode) .hub-orbit-blue { color: #27869f; }
 body:not(.dark-mode) .hub-donut { filter: drop-shadow(0 10px 14px #95482a38); }
 body:not(.dark-mode) .hub-float > span { border-color: #b1775938; }
 @keyframes hub-orbit-spin { to { transform: rotate(1turn); } }
-@keyframes hub-glow-pulse { 0%, 100% { opacity: .6; scale: 1; } 50% { opacity: 1; scale: 1.17; } }
-@keyframes hub-donut-bob { 50% { translate: 0 -12px; } }
-@keyframes hub-pill-drift { 50% { translate: var(--pill-drift-x, -10px) var(--pill-drift-y, 12px); } }
+@keyframes hub-glow-pulse { 0%, 100% { opacity: .65; scale: 1; } 50% { opacity: .9; scale: 1.08; } }
+@keyframes hub-donut-bob { 50% { translate: 0 -7px; } }
+@keyframes hub-pill-drift { 0%, 100% { translate: 0 0; } 50% { translate: var(--pill-drift-x, -4px) var(--pill-drift-y, 5px); } }
 @media (prefers-reduced-motion: reduce) { .hub-hero-art * { animation: none; } }
 .hub-apps { width: min(1120px, calc(100% - 48px)); margin: 40px auto 0; padding: 100px 0 70px; }
 .hub-section-heading { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 25px; }
