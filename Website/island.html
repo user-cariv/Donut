@@ -108,8 +108,6 @@ section{padding:84px 0}
 .platform-card{display:grid;grid-template-columns:64px minmax(0,1fr);gap:22px;min-height:260px;padding:30px;background:var(--card);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow)}
 .platform-icon{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;background:#152536;color:#fff}
 .platform-icon svg{width:30px;height:30px;fill:currentColor}
-.platform-icon.island-logo{background:transparent;overflow:hidden}
-.platform-icon.island-logo img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .platform-icon.mac{background:#292027;font-size:32px}
 .platform-copy{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
 .platform-copy .eyebrow{font-size:12px}
@@ -221,13 +219,13 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:11px}.product-footer{min
   <div class="head"><h2>Choose your platform.</h2><p>Donut Island is free on Windows and macOS. Pick the download for your computer.</p></div>
   <div class="platform-options">
     <article class="platform-card">
-      <div class="platform-icon island-logo">
-        <img src="donut-island-logo.png" alt="Donut Island logo">
+      <div class="platform-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M2.5 4.2 10.8 3v8.1H2.5V4.2Zm9.7-1.4L21.5 1.5v9.6h-9.3V2.8ZM2.5 12.9h8.3V21L2.5 19.8v-6.9Zm9.7 0h9.3v9.6l-9.3-1.3v-8.3Z"/></svg>
       </div>
       <div class="platform-copy">
         <span class="eyebrow">Windows · x64</span>
         <h3>Donut Island for Windows</h3>
-        <a class="btn" href="Install%20Donut%20Island.exe" download="Install Donut Island.exe">Install Donut Island</a>
+        <a class="btn" href="Install%20Donut%20Island.zip" download="Install Donut Island.zip">Download</a>
         <p class="platform-note">Windows 10 (build 19041+) and Windows 11. Developer Mode is required for notification access. No desktop shortcut; updates install automatically.</p>
       </div>
     </article>
@@ -238,7 +236,7 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:11px}.product-footer{min
       <div class="platform-copy">
         <span class="eyebrow">macOS · Apple silicon</span>
         <h3>Donut Island for Mac</h3>
-        <a class="btn" href="https://github.com/user-cariv/Donut/releases/latest/download/Donut-Island-macOS.pkg">Download macOS installer</a>
+        <a class="btn" href="https://github.com/user-cariv/Donut/releases/latest/download/Donut-Island-macOS.pkg">Download</a>
         <p class="platform-note">macOS 27 or later on a MacBook with a notch. PKG installer; no payment or subscription.</p>
       </div>
     </article>

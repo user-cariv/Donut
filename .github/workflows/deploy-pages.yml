@@ -143,6 +143,16 @@ jobs:
             throw 'Donut Island Windows installer checksum verification failed.'
           }
           Copy-Item $islandInstaller '_site/Install Donut Island.exe' -Force
+          $islandSetupGuide = 'Windows/Donut Island/SETUP.md'
+          if (-not (Test-Path -LiteralPath $islandSetupGuide -PathType Leaf)) {
+            throw 'Donut Island SETUP.md is missing.'
+          }
+          Copy-Item -LiteralPath $islandSetupGuide -Destination '_site/SETUP.md' -Force
+          $islandBundleDirectory = Join-Path $env:RUNNER_TEMP 'DonutIslandDownload'
+          New-Item -ItemType Directory -Path $islandBundleDirectory -Force | Out-Null
+          Copy-Item -LiteralPath $islandInstaller -Destination (Join-Path $islandBundleDirectory 'Install Donut Island.exe') -Force
+          Copy-Item -LiteralPath $islandSetupGuide -Destination (Join-Path $islandBundleDirectory 'SETUP.md') -Force
+          Compress-Archive -Path (Join-Path $islandBundleDirectory '*') -DestinationPath '_site/Install Donut Island.zip' -CompressionLevel Optimal -Force
           $extensionSource = (Resolve-Path "Windows/Donut Boost/browser-extension/chrome").Path
           $extension = Get-Content (Join-Path $extensionSource 'manifest.json') -Raw | ConvertFrom-Json
           if ($extension.manifest_version -ne 3 -or $extension.version -notmatch '^\d+\.\d+\.\d+$') {
