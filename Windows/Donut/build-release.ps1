@@ -16,13 +16,10 @@ Get-Process Donut -ErrorAction SilentlyContinue | ForEach-Object {
     Stop-Process -Id $_.Id -Force
 }
 
-Write-Host "2/4 Setting installer version to $Version..."
-(Get-Content installer.iss) `
-    -replace '(#define MyAppVersion ")[^"]*(")', "`${1}$Version`$2" |
-    Set-Content installer.iss -Encoding UTF8
+Write-Host "2/4 Building version $Version..."
 
 Write-Host "3/4 Publishing app and building installer..."
-dotnet publish Donut.csproj -c Release -r $Runtime --self-contained -o "publish\$Runtime"
+dotnet publish Donut.csproj -c Release -r $Runtime --self-contained -o "publish\$Runtime" "-p:Version=$Version"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
 
 $iscc = @(
@@ -32,7 +29,7 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "Inno Setup 6 not found. Install it from https://jrsoftware.org/isdl.php and run again." }
 
-& $iscc installer.iss "/DRuntime=$Runtime"
+& $iscc installer.iss "/DRuntime=$Runtime" "/DMyAppVersion=$Version"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
 
 $asset = Join-Path $PSScriptRoot "installer\Install Donut Convert.exe"

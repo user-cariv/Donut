@@ -1,4 +1,8 @@
 using System.IO;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
 using Forms = System.Windows.Forms;
@@ -10,6 +14,7 @@ public sealed class TrayApplicationContext : IDisposable
 {
     private readonly Forms.NotifyIcon notifyIcon;
     private readonly HwndSource hotKeySource;
+    private readonly Forms.ToolStripItem updateItem;
     private MainWindow? window;
     private const int HotKeyId = 7001;
     private const int WmHotKey = 0x0312;
@@ -29,6 +34,7 @@ public sealed class TrayApplicationContext : IDisposable
             "Change shortcut",
             null,
             (_, _) => ConfigureShortcut());
+        updateItem = menu.Items.Add("Check for Updates", null, async (_, _) => await CheckForUpdatesAsync());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(
             "Quit Donut Convert",
@@ -46,6 +52,64 @@ public sealed class TrayApplicationContext : IDisposable
         };
         hotKeySource = new HwndSource(parameters);
         hotKeySource.AddHook(HotKeyHook);
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        const string title = "Donut Convert Updates";
+        updateItem.Enabled = false;
+        updateItem.Text = "Checking for updates…";
+        try
+        {
+            var update = await WindowsUpdate.FindAsync();
+            if (update is null)
+            {
+                System.Windows.MessageBox.Show("You have the latest version of Donut Convert.", title);
+                return;
+            }
+
+            var choice = System.Windows.MessageBox.Show(
+                $"Donut Convert {update.Version} is available. Download it and open Windows Setup?",
+                title, MessageBoxButton.YesNo, MessageBoxImage.Information);
+            if (choice != MessageBoxResult.Yes)
+                return;
+
+            updateItem.Text = "Downloading update…";
+            string installer = await update.DownloadAsync();
+            try
+            {
+                if (window?.IsBusy == true)
+                {
+                    System.Windows.MessageBox.Show("A conversion is in progress. Try updating again when it finishes.", title);
+                    return;
+                }
+
+                using var setup = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true })
+                    ?? throw new InvalidOperationException("Windows Setup could not be started.");
+                updateItem.Text = "Update installer open";
+                await setup.WaitForExitAsync();
+            }
+            finally
+            {
+                WindowsUpdate.DeleteInstaller(installer);
+            }
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // The user declined Windows elevation.
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
+            or OperationCanceledException or InvalidOperationException or Win32Exception
+            or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            System.Windows.MessageBox.Show($"The update could not be completed.\n\n{ex.Message}",
+                title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            updateItem.Text = "Check for Updates";
+            updateItem.Enabled = true;
+        }
     }
 
     public void RegisterShortcut()
