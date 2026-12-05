@@ -76,9 +76,6 @@
             <Border.RenderTransform>
                 <TranslateTransform x:Name="PillOffset"/>
             </Border.RenderTransform>
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.45" Color="Black"/>
-            </Border.Effect>
             <Border.ContextMenu>
                 <ContextMenu Opened="Menu_Opened" Closed="Menu_Closed">
                     <MenuItem Header="Start with Windows" IsCheckable="True" Click="AutoStart_Click"/>

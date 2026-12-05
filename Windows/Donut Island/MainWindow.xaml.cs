@@ -57,6 +57,8 @@ public partial class MainWindow : Window
     private Mode _mode = Mode.Compact;
     private readonly Spring _w = new(160), _h = new(30), _r = new(15);
     private bool _springActive, _renderOn, _menuOpen, _callActive, _seeking, _isTucked, _tuckPending;
+    private bool _paused;
+    private (int Left, int Top, int Right, int Bottom, int Diameter)? _overlayRegion;
     private DateTime _last = DateTime.UtcNow;
 
     private UIElement[] _layers = Array.Empty<UIElement>();
@@ -110,6 +112,9 @@ public partial class MainWindow : Window
 
         // never steal focus, hide from Alt+Tab
         SourceInitialized += (_, _) => Native.MakeOverlay(this);
+        LayoutUpdated += (_, _) => UpdateOverlayRegion();
+        PillOffset.Changed += (_, _) => UpdateOverlayRegion();
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(UpdateOverlayRegion);
 
         // re-center when resolution / monitors / DPI change
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -274,7 +279,7 @@ public partial class MainWindow : Window
 
     private void StartIdleTimer()
     {
-        if (_callActive || _menuOpen || Pill.IsMouseOver
+        if (_paused || _callActive || _menuOpen || Pill.IsMouseOver
             || _mode == Mode.Notif || _mode == Mode.Hud)
             return;
 
@@ -285,7 +290,7 @@ public partial class MainWindow : Window
     private void TuckAway()
     {
         _idleTimer.Stop();
-        if (_callActive || _menuOpen || Pill.IsMouseOver
+        if (_paused || _callActive || _menuOpen || Pill.IsMouseOver
             || _mode == Mode.Notif || _mode == Mode.Hud)
             return;
 
@@ -315,7 +320,7 @@ public partial class MainWindow : Window
     /// <summary>Hide during fullscreen video/games; keep above other topmost windows otherwise.</summary>
     private void WatchScreenState()
     {
-        bool full = Native.FullscreenAppActive();
+        bool full = _paused || Native.FullscreenAppActive();
         if (full)
         {
             if (Visibility == Visibility.Visible) Visibility = Visibility.Hidden;
@@ -358,19 +363,15 @@ public partial class MainWindow : Window
             ?? throw new InvalidOperationException("Could not load the Donut Island application icon.");
         _trayMenu = new System.Windows.Forms.ContextMenuStrip();
 
-        var showItem = new System.Windows.Forms.ToolStripMenuItem("Show Donut Island");
-        showItem.Click += (_, _) => Dispatcher.BeginInvoke(() =>
-        {
-            if (!IsVisible) Show();
-            Reveal();
-            Native.KeepOnTop(this);
-            Activate();
-        });
+        var pauseItem = new System.Windows.Forms.ToolStripMenuItem("Pause Donut Island");
+        _trayMenu.Opening += (_, _) =>
+            pauseItem.Text = _paused ? "Resume Donut Island" : "Pause Donut Island";
+        pauseItem.Click += (_, _) => Dispatcher.BeginInvoke(TogglePause);
 
         var quitItem = new System.Windows.Forms.ToolStripMenuItem("Quit Donut Island");
         quitItem.Click += (_, _) => Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
 
-        _trayMenu.Items.Add(showItem);
+        _trayMenu.Items.Add(pauseItem);
         _trayMenu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         _trayMenu.Items.Add(quitItem);
 
@@ -381,13 +382,50 @@ public partial class MainWindow : Window
             ContextMenuStrip = _trayMenu,
             Visible = true
         };
-        _trayIcon.DoubleClick += (_, _) => Dispatcher.BeginInvoke(() =>
+        _trayIcon.DoubleClick += (_, _) => Dispatcher.BeginInvoke(TogglePause);
+    }
+
+    private void TogglePause()
+    {
+        _paused = !_paused;
+        if (_paused)
         {
-            if (!IsVisible) Show();
-            Reveal();
-            Native.KeepOnTop(this);
-            Activate();
-        });
+            WatchScreenState();
+            _expandDelay.Stop();
+            _collapseDelay.Stop();
+            _idleTimer.Stop();
+            _noteTimer.Stop();
+            _hudTimer.Stop();
+            _callActive = false;
+            _tuckPending = false;
+            SetMode(Mode.Compact);
+            return;
+        }
+
+        Reveal();
+        WatchScreenState();
+        StartIdleTimer();
+    }
+
+    private void UpdateOverlayRegion()
+    {
+        if (Pill.ActualWidth <= 0 || Pill.ActualHeight <= 0 ||
+            PresentationSource.FromVisual(this)?.CompositionTarget is not { } target)
+            return;
+
+        var origin = Pill.TranslatePoint(new System.Windows.Point(0, 0), this);
+        var toPixels = target.TransformToDevice;
+        var topLeft = toPixels.Transform(origin);
+        var bottomRight = toPixels.Transform(origin + new Vector(Pill.ActualWidth, Pill.ActualHeight));
+        var bounds = (
+            Left: (int)Math.Floor(topLeft.X),
+            Top: (int)Math.Floor(topLeft.Y),
+            Right: (int)Math.Ceiling(bottomRight.X),
+            Bottom: (int)Math.Ceiling(bottomRight.Y),
+            Diameter: (int)Math.Round(Pill.CornerRadius.TopLeft * 2 * toPixels.M11));
+        if (_overlayRegion != bounds && Native.SetOverlayRegion(this,
+                bounds.Left, bounds.Top, bounds.Right, bounds.Bottom, bounds.Diameter))
+            _overlayRegion = bounds;
     }
 
     private static bool GetAutostart()
@@ -552,6 +590,7 @@ public partial class MainWindow : Window
     // =====================  VOLUME HUD  =====================
     private void ShowHud(float vol, bool muted)
     {
+        if (_paused) return;
         if (_callActive) return; // never cover an incoming call
 
         Reveal();
@@ -575,6 +614,7 @@ public partial class MainWindow : Window
 
     private void ShowHudWarning(string title, string message)
     {
+        if (_paused) return;
         Reveal();
         HudIcon.Text = "⚠";
         HudTrack.Visibility = Visibility.Collapsed;
@@ -617,6 +657,7 @@ public partial class MainWindow : Window
     // =====================  NOTIFICATION BANNER  =====================
     private void ShowNote(IslandNote n)
     {
+        if (_paused) return;
         if (_callActive && !n.Ongoing) return; // don't replace a ringing call
 
         NotifApp.Text = n.App;

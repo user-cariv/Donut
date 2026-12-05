@@ -45,6 +45,26 @@ internal static class Native
         SetWindowLongPtr(h, GWL_EXSTYLE, (IntPtr)(ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE));
     }
 
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr handle);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(IntPtr window, IntPtr region, bool redraw);
+
+    public static bool SetOverlayRegion(Window window, int left, int top, int right, int bottom, int diameter)
+    {
+        var region = CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
+        if (region == IntPtr.Zero) return false;
+
+        // Windows takes ownership of the region on success.
+        if (SetWindowRgn(new WindowInteropHelper(window).Handle, region, true) != 0) return true;
+        DeleteObject(region);
+        return false;
+    }
+
     /// <summary>Re-assert "always on top" (other topmost windows can push us down).</summary>
     public static void KeepOnTop(Window w)
     {
