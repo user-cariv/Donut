@@ -1,7 +1,12 @@
 # WinIsland setup
 
+## Runtime prerequisite
+The Windows app requires the **.NET 8 Windows Desktop Runtime (x64)**. Install the
+Windows Desktop Runtime from [Microsoft's .NET 8 downloads](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+before launching the app. The SDK and standard .NET Runtime are not substitutes.
+
 ## Install and updates
-Build `installer.iss` after publishing the self-contained `win-x64` app. The installer
+Build `installer.iss` after publishing the framework-dependent `win-x64` app. The installer
 registers Donut Island for notification access, starts it at sign-in in the system tray,
 and creates no desktop or Start menu shortcut. Developer Mode must be enabled for
 Windows notification access.

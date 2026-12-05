@@ -30,10 +30,10 @@ jobs:
           }
           "DONUT_ISLAND_VERSION=$($Matches.version)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Publish self-contained Windows app
+      - name: Publish framework-dependent Windows app
         shell: pwsh
         run: |
-          dotnet publish "Windows/Donut Island/WinIsland.csproj" -c Release -r win-x64 --self-contained true `
+          dotnet publish "Windows/Donut Island/WinIsland.csproj" -c Release -r win-x64 --self-contained false `
             -p:PublishSingleFile=false -p:PublishTrimmed=false `
             "-p:Version=$env:DONUT_ISLAND_VERSION" `
             "-p:AssemblyVersion=$env:DONUT_ISLAND_VERSION.0" `
