@@ -817,9 +817,12 @@ public partial class MainWindow : Window
 
         if (_isPlaying)
         {
-            Reveal();
-            if (_mode != Mode.Notif) SetMode(Mode.Media);
-            StartIdleTimer();
+            if (!wasPlaying)
+            {
+                Reveal();
+                if (_mode != Mode.Notif) SetMode(Mode.Media);
+                StartIdleTimer();
+            }
         }
         else if (wasPlaying && _mode != Mode.Notif && _mode != Mode.Hud)
         {
