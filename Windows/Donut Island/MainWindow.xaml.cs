@@ -820,7 +820,7 @@ public partial class MainWindow : Window
             if (!wasPlaying)
             {
                 Reveal();
-                if (_mode != Mode.Notif) SetMode(Mode.Media);
+                if (_mode != Mode.Notif) SetMode(Pill.IsMouseOver ? Mode.Media : Mode.Compact);
                 StartIdleTimer();
             }
         }
