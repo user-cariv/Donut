@@ -974,10 +974,13 @@ public partial class MainWindow : Window
                     _availableUpdate = manifest;
                     if (newVersion || !silent) ShowRealUpdateBanner();
                     TitleBarUpdateBadge.Visibility = Visibility.Visible;
-                    UpdateVersionTag.Text = $"v{manifest.LatestVersion}";
-                    UpdateReleaseNotesText.Text = string.IsNullOrWhiteSpace(manifest.ReleaseNotes)
-                        ? "A new version of Donut Boost is available."
-                        : manifest.ReleaseNotes;
+                    ShowUpdateDetails(manifest);
+                    if (newVersion)
+                    {
+                        SetUpdateProgress(0);
+                        UpdateNowButtonText.Text = "Update Now";
+                        UpdateProgressPercentText.Visibility = Visibility.Collapsed;
+                    }
                     FooterUpdateCheckText.Text = $"Update available · v{manifest.LatestVersion}";
                     FooterUpdateCheckText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(168, 85, 247));
                     if (newVersion) OnLogReceived($"Donut Boost v{manifest.LatestVersion} is available. Select Update Now to install it.");
@@ -1008,14 +1011,33 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ShowUpdateDetails(UpdateManifest manifest)
+    {
+        UpdateVersionTag.Text = $"NEW VERSION · V{manifest.LatestVersion}";
+        UpdateReleaseNotesText.Text = string.IsNullOrWhiteSpace(manifest.ReleaseNotes)
+            ? "Restarts after install."
+            : $"{manifest.ReleaseNotes.Trim()}  Restarts after install.";
+    }
+
+    private void SetUpdateProgress(int percent)
+    {
+        percent = Math.Clamp(percent, 0, 100);
+        UpdateProgressValue.Text = $"{percent}%";
+        const double circumferenceInStrokeWidths = 2 * Math.PI * 22 / 4;
+        double visibleDash = Math.Max(2, circumferenceInStrokeWidths * percent / 100);
+        UpdateProgressArc.StrokeDashArray = percent == 100
+            ? new System.Windows.Media.DoubleCollection()
+            : new System.Windows.Media.DoubleCollection { visibleDash, circumferenceInStrokeWidths };
+    }
+
     private async void UpdateNowButton_Click(object sender, RoutedEventArgs e)
     {
         if (_availableUpdate == null || _updateCancellation != null) return;
 
-        UpdateProgressPanel.Visibility = Visibility.Visible;
         if (_runningTransfer)
         {
             UpdateProgressPercentText.Text = "Finish or cancel the active download before updating.";
+            UpdateProgressPercentText.Visibility = Visibility.Visible;
             return;
         }
 
@@ -1024,9 +1046,10 @@ public partial class MainWindow : Window
         _updateCancellation = cancellation;
         StartBoostButton.IsEnabled = false;
         UpdateNowButton.IsEnabled = false;
-        UpdateNowButtonText.Text = "Updating...";
-        UpdateProgressBar.Value = 0;
-        UpdateProgressPercentText.Text = "Checking for the latest installer...";
+        UpdateNowButtonText.Text = "Updating…";
+        SetUpdateProgress(0);
+        UpdateProgressPercentText.Text = "Checking for the latest installer…";
+        UpdateProgressPercentText.Visibility = Visibility.Collapsed;
 
         try
         {
@@ -1035,21 +1058,21 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("No newer installer could be verified. Select Try Again in a moment.");
 
             _availableUpdate = manifest;
-            UpdateVersionTag.Text = $"v{manifest.LatestVersion}";
+            ShowUpdateDetails(manifest);
             UpdateProgressPercentText.Text = "Downloading update...";
             OnLogReceived($"Downloading Donut Boost v{manifest.LatestVersion}...");
             bool success = await UpdateManager.DownloadAndInstallUpdateAsync(
                 manifest,
                 (percent, readBytes, totalBytes) => PostToUi(() =>
                 {
-                    UpdateProgressBar.Value = percent;
+                    SetUpdateProgress(percent);
                     UpdateProgressPercentText.Text = totalBytes > 0
                         ? $"Downloading update... {percent}% ({DownloadSession.FormatBytes(readBytes)} / {DownloadSession.FormatBytes(totalBytes)})"
                         : $"Downloading update... {DownloadSession.FormatBytes(readBytes)}";
                 }),
                 status => PostToUi(() =>
                 {
-                    UpdateProgressBar.Value = 100;
+                    SetUpdateProgress(100);
                     UpdateProgressPercentText.Text = status;
                 }),
                 cancellation.Token);
@@ -1070,6 +1093,7 @@ public partial class MainWindow : Window
             {
                 UpdateNowButtonText.Text = "Try Again";
                 UpdateProgressPercentText.Text = ex.Message;
+                UpdateProgressPercentText.Visibility = Visibility.Visible;
                 OnLogReceived($"Update error: {ex.Message}");
             });
         }

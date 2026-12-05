@@ -222,52 +222,80 @@
                 </Grid.RowDefinitions>
 
                 <!-- 0. In-App Auto-Update Notification Banner (Appears when new version is available) -->
-                <Border x:Name="AppUpdateBanner" Grid.Row="0" Visibility="Collapsed" Background="{StaticResource PreviewCardBrush}" BorderBrush="#8B5CF6" BorderThickness="1.5" CornerRadius="12" Margin="0,0,0,8" Padding="16,8">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Left Icon -->
-                        <Border Grid.Column="0" Background="#2E1065" CornerRadius="10" Width="38" Height="38" Margin="0,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="🚀" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-
-                        <!-- Center: Update Info & Progress -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                <TextBlock x:Name="UpdateBannerTitle" Text="New Donut Boost Update Available" FontSize="13" FontWeight="Bold" Foreground="#EDE9FE"/>
-                                <Border Background="#4C1D95" CornerRadius="6" Padding="6,1.5" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="UpdateVersionTag" Text="v1.0.8" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE"/>
-                                </Border>
-                            </StackPanel>
-                            <TextBlock x:Name="UpdateReleaseNotesText" Text="Keep Windows on home Wi-Fi, improve adapter monitoring, and show verified Steam download progress." FontSize="11" Foreground="#C4B5FD" TextWrapping="Wrap"/>
-                            <TextBlock Text="Donut Boost needs to restart after installing the update. If it doesn't reopen automatically, open it from the Windows Start menu."
-                                       Margin="0,6,0,0" FontSize="11" Foreground="#E9D5FF" TextWrapping="Wrap"/>
-
-                            <!-- Download Progress Strip -->
-                            <Grid x:Name="UpdateProgressPanel" Visibility="Collapsed" Margin="0,8,0,0">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <ProgressBar x:Name="UpdateProgressBar" Height="6" Value="0" Maximum="100" Background="#2E1065" Foreground="#A855F7" BorderThickness="0"/>
-                                <TextBlock x:Name="UpdateProgressPercentText" Grid.Row="1" Text="Downloading update... 0%" FontSize="10" Foreground="#DDD6FE" Margin="0,4,0,0"/>
-                            </Grid>
-                        </StackPanel>
-
-                        <!-- Right: Actions -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                            <Button x:Name="UpdateNowButton" Click="UpdateNowButton_Click" Style="{StaticResource BoostButtonStyle}" Padding="14,6" Margin="0,0,8,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="⬇" Margin="0,0,6,0" FontWeight="Bold"/>
-                                    <TextBlock x:Name="UpdateNowButtonText" Text="Update Now" FontWeight="Bold"/>
+                <Border x:Name="AppUpdateBanner" Grid.Row="0" Visibility="Collapsed"
+                        MaxWidth="1100" Margin="0,0,0,12" CornerRadius="20" Background="#17120D"
+                        AutomationProperties.Name="Donut Boost update available">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#C65B00" ShadowDepth="9" BlurRadius="32" Opacity="0.24" RenderingBias="Performance"/>
+                    </Border.Effect>
+                    <Border CornerRadius="20">
+                        <Border.Background>
+                            <RadialGradientBrush Center="0,1" GradientOrigin="0,1" RadiusX="0.44" RadiusY="1.4">
+                                <GradientStop Color="#4DFF453A"/>
+                                <GradientStop Color="#00FF453A" Offset="0.7"/>
+                            </RadialGradientBrush>
+                        </Border.Background>
+                        <Border CornerRadius="20" BorderThickness="1" BorderBrush="#14FFFFFF" Padding="19,13">
+                            <Border.Background>
+                                <RadialGradientBrush Center="0.92,0" GradientOrigin="0.92,0" RadiusX="0.54" RadiusY="1.5">
+                                    <GradientStop Color="#80FF9F0A"/>
+                                    <GradientStop Color="#00FF9F0A" Offset="0.7"/>
+                                </RadialGradientBrush>
+                            </Border.Background>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="UpdateVersionTag" Text="NEW VERSION" FontSize="10"
+                                               FontWeight="SemiBold" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="Faster. Smarter. Steadier." Margin="0,2,0,3" FontSize="18"
+                                               FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="UpdateReleaseNotesText" MaxWidth="520" HorizontalAlignment="Left"
+                                               Foreground="#A6FFFFFF" FontSize="12" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                    <TextBlock x:Name="UpdateProgressPercentText" Visibility="Collapsed" Margin="0,4,0,0"
+                                               Foreground="#FFFFD0A3" FontSize="12" TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite"/>
                                 </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
+
+                                <Grid Grid.Column="1" Width="52" Height="52" VerticalAlignment="Center" Margin="18,0,0,0" Background="Transparent"
+                                      ToolTip="{Binding Text, ElementName=UpdateProgressPercentText}">
+                                    <Canvas IsHitTestVisible="False">
+                                        <Ellipse Canvas.Left="2" Canvas.Top="2" Width="48" Height="48"
+                                                 Stroke="#2EFFFFFF" StrokeThickness="4"/>
+                                        <Path x:Name="UpdateProgressArc" Data="M 26,4 A 22,22 0 1 1 26,48 A 22,22 0 1 1 26,4"
+                                              Stroke="White" StrokeThickness="4" StrokeDashArray="2,35"
+                                              StrokeDashCap="Round"/>
+                                    </Canvas>
+                                    <TextBlock x:Name="UpdateProgressValue" Text="0%" Foreground="White" FontSize="11.5"
+                                               FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <Button x:Name="UpdateNowButton" Grid.Column="2" Click="UpdateNowButton_Click"
+                                        Height="32" MinWidth="99" Padding="16,0" Margin="18,0,0,0"
+                                        VerticalAlignment="Center" Background="White" Foreground="#111111"
+                                        FontSize="12.5" FontWeight="SemiBold" Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Pill" CornerRadius="16" Background="{TemplateBinding Background}"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Pill" Property="Background" Value="#FFE8CB"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock x:Name="UpdateNowButtonText" Text="Update Now"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </Border>
                 </Border>
 
                 <ScrollViewer x:Name="CompactDashboardViewport" Grid.Row="1" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
