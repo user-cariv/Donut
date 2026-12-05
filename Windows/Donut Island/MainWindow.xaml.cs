@@ -274,7 +274,7 @@ public partial class MainWindow : Window
 
     private void StartIdleTimer()
     {
-        if (_isPlaying || _callActive || _menuOpen || Pill.IsMouseOver
+        if (_callActive || _menuOpen || Pill.IsMouseOver
             || _mode == Mode.Notif || _mode == Mode.Hud)
             return;
 
@@ -285,7 +285,7 @@ public partial class MainWindow : Window
     private void TuckAway()
     {
         _idleTimer.Stop();
-        if (_isPlaying || _callActive || _menuOpen || Pill.IsMouseOver
+        if (_callActive || _menuOpen || Pill.IsMouseOver
             || _mode == Mode.Notif || _mode == Mode.Hud)
             return;
 
@@ -819,6 +819,7 @@ public partial class MainWindow : Window
         {
             Reveal();
             if (_mode != Mode.Notif) SetMode(Mode.Media);
+            StartIdleTimer();
         }
         else if (wasPlaying && _mode != Mode.Notif && _mode != Mode.Hud)
         {
