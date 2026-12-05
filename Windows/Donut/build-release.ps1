@@ -32,7 +32,7 @@ if (-not $iscc) { throw "Inno Setup 6 not found. Install it from https://jrsoftw
 & $iscc installer.iss "/DRuntime=$Runtime" "/DMyAppVersion=$Version"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
 
-$asset = Join-Path $PSScriptRoot "installer\Install Donut Convert.exe"
+$asset = Join-Path $PSScriptRoot "installer\Install-Donut-Convert.exe"
 if (-not (Test-Path $asset)) { throw "Installer not found at $asset" }
 
 if ($CertificateThumbprint) {

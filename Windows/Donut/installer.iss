@@ -1,6 +1,6 @@
 #define MyAppName "Donut Convert"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.2"
+  #define MyAppVersion "1.3.3"
 #endif
 #define MyAppPublisher "Donut"
 #define MyAppExeName "Donut.exe"
@@ -25,7 +25,7 @@ DefaultDirName={autopf}\Donut Convert
 DefaultGroupName=Donut Convert
 DisableProgramGroupPage=yes
 OutputDir=installer
-OutputBaseFilename=Install Donut Convert
+OutputBaseFilename=Install-Donut-Convert
 ; ZIP is intentionally used instead of solid LZMA: installation is much faster
 ; on Windows, while the self-contained runtime remains unchanged.
 Compression=zip

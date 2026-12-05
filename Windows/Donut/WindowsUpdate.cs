@@ -11,7 +11,7 @@ namespace Donut;
 internal sealed record WindowsUpdate(Version Version, Uri DownloadUrl, string Digest)
 {
     private const string Repository = "user-cariv/Donut";
-    private const string AssetName = "Install-Donut-Convert-win-x64.exe";
+    private static readonly string[] AssetNames = ["Install-Donut-Convert.exe", "Install-Donut-Convert-win-x64.exe"];
     private const int PageSize = 100;
     private static readonly HttpClient Client = new();
 
@@ -41,11 +41,17 @@ internal sealed record WindowsUpdate(Version Version, Uri DownloadUrl, string Di
                     version <= (latest?.Version ?? installedVersion))
                     continue;
 
-                string expectedUrl = $"https://github.com/{Repository}/releases/download/{release.Tag}/{AssetName}";
-                var asset = release.Assets.FirstOrDefault(asset =>
-                    asset.Name == AssetName && asset.DownloadUrl == expectedUrl && asset.State == "uploaded");
-                if (asset is not null)
+                foreach (string assetName in AssetNames)
+                {
+                    string expectedUrl = $"https://github.com/{Repository}/releases/download/{release.Tag}/{assetName}";
+                    var asset = release.Assets.FirstOrDefault(asset =>
+                        asset.Name == assetName && asset.DownloadUrl == expectedUrl && asset.State == "uploaded");
+                    if (asset is null)
+                        continue;
+
                     latest = new WindowsUpdate(version, new Uri(expectedUrl), asset.Digest ?? "");
+                    break;
+                }
             }
 
             if (releases.Length < PageSize)
