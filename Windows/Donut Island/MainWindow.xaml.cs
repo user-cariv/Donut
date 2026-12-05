@@ -88,6 +88,9 @@ public partial class MainWindow : Window
     private readonly GoogleCalendarService _cal = new();
     private readonly PrivacyMonitor _privacy = new();
     private readonly AppUpdateService _updates = new();
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(30) };
+    private AvailableUpdate? _availableUpdate;
+    private bool _updateBusy, _isUpdateNote, _closing;
     private readonly CancellationTokenSource _updateCancellation = new();
     private readonly VolumeService _volume = new();
     private System.Windows.Forms.NotifyIcon? _trayIcon;
@@ -122,6 +125,8 @@ public partial class MainWindow : Window
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             _volume.Dispose();
+            _closing = true;
+            _updateTimer.Stop();
             _updateCancellation.Cancel();
             _updateCancellation.Dispose();
             _updates.Dispose();
@@ -172,6 +177,8 @@ public partial class MainWindow : Window
         _calTimer.Tick += async (_, _) => await RefreshCalendarAsync();
         _calTick.Tick += (_, _) => UpdateCalendarText();
 
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
+
         Loaded += async (_, _) =>
         {
             Center();
@@ -189,72 +196,101 @@ public partial class MainWindow : Window
             _ = InitMediaAsync();         // Spotify + any player (Windows media session)
             _ = InitNotificationsAsync(); // Phone Link calls & messages, WhatsApp, etc.
             _ = InitCalendarAsync();      // Google Calendar
+            _updateTimer.Start();
             await CheckForUpdatesAsync();
         };
     }
 
-    private async Task CheckForUpdatesAsync()
+    private async Task CheckForUpdatesAsync(bool manual = false)
     {
+        if (_updateBusy) return;
+        _updateBusy = true;
         try
         {
-            var update = await _updates.DownloadLatestAsync(
+            var update = await _updates.CheckLatestAsync(
                 typeof(MainWindow).Assembly.GetName().Version
                     ?? throw new InvalidOperationException("Donut Island version information is missing."),
                 _updateCancellation.Token);
-            if (update == null) return;
+            if (_closing) return;
 
-            _trayIcon?.ShowBalloonTip(
-                3000,
-                "Donut Island is updating",
-                "An update is ready. Donut Island will restart automatically.",
-                System.Windows.Forms.ToolTipIcon.Info);
+            bool newlyAvailable = update != null && update.Version != _availableUpdate?.Version;
+            _availableUpdate = update;
+            if (update != null && (newlyAvailable || manual))
+            {
+                if (!_paused && !_callActive && IsVisible && !Native.FullscreenAppActive())
+                    ShowNote(new IslandNote("Donut Island", $"Update {update.Version} available",
+                        "Installs and restarts Donut Island", NoteKind.Update));
+                else
+                    ShowUpdateStatus($"Update {update.Version} available. Choose Install update from the tray.");
+            }
+            else if (manual && update == null)
+            {
+                ShowUpdateStatus("You're up to date.");
+            }
+        }
+        catch (OperationCanceledException) when (_closing)
+        {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
+                                   or InvalidDataException or OperationCanceledException)
+        {
+            if (!_closing)
+                ReportUpdateIssue("Couldn't check for updates. Try again from the tray.", ex);
+        }
+        finally
+        {
+            _updateBusy = false;
+        }
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        if (_updateBusy || _availableUpdate is not { } update) return;
+        _updateBusy = true;
+        string? installerPath = null;
+        try
+        {
+            ShowUpdateStatus("Downloading update. Donut Island will restart after installation.");
+            installerPath = await _updates.DownloadAsync(update, _updateCancellation.Token);
+            if (_closing) return;
 
             using var installer = Process.Start(new ProcessStartInfo
             {
-                FileName = update.InstallerPath,
+                FileName = installerPath,
                 Arguments = "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /ISLANDUPDATE=1",
                 UseShellExecute = true
-            });
-            if (installer == null)
-            {
-                ReportUpdateIssue("The update installer could not be started.", null);
-                return;
-            }
+            }) ?? throw new InvalidOperationException("The update installer could not be started.");
 
+            installerPath = null; // The installer is running and still needs the file.
             Application.Current.Shutdown();
         }
-        catch (OperationCanceledException) when (_updateCancellation.IsCancellationRequested)
+        catch (OperationCanceledException) when (_closing)
         {
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or CryptographicException
+                                   or InvalidDataException or OperationCanceledException
+                                   or UnauthorizedAccessException or InvalidOperationException
+                                   or System.ComponentModel.Win32Exception)
         {
-            ReportUpdateIssue("Couldn't check for updates. Donut Island will keep running.", ex);
+            if (!_closing)
+                ReportUpdateIssue("Couldn't install the update. Try again from the tray.", ex);
         }
-        catch (InvalidDataException ex)
+        finally
         {
-            ReportUpdateIssue("The update could not be verified. Donut Island will keep running.", ex);
-        }
-        catch (JsonException ex)
-        {
-            ReportUpdateIssue("The update information is invalid. Donut Island will keep running.", ex);
-        }
-        catch (IOException ex)
-        {
-            ReportUpdateIssue("The update couldn't be saved. Donut Island will keep running.", ex);
-        }
-        catch (CryptographicException ex)
-        {
-            ReportUpdateIssue("The update couldn't be verified. Donut Island will keep running.", ex);
-        }
-        catch (OperationCanceledException ex)
-        {
-            ReportUpdateIssue("The update check timed out. Donut Island will keep running.", ex);
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            ReportUpdateIssue("The update installer couldn't be launched. Donut Island will keep running.", ex);
+            _updateBusy = false;
+            if (installerPath != null)
+            {
+                try { File.Delete(installerPath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning("Couldn't remove the Donut Island installer: {0}", ex.Message);
+                }
+            }
         }
     }
+
+    private void ShowUpdateStatus(string message) =>
+        _trayIcon?.ShowBalloonTip(4000, "Donut Island update", message, System.Windows.Forms.ToolTipIcon.Info);
 
     private void ReportUpdateIssue(string message, Exception? exception)
     {
@@ -371,7 +407,24 @@ public partial class MainWindow : Window
         var quitItem = new System.Windows.Forms.ToolStripMenuItem("Quit Donut Island");
         quitItem.Click += (_, _) => Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
 
+        var updateItem = new System.Windows.Forms.ToolStripMenuItem();
+        _trayMenu.Opening += (_, _) =>
+        {
+            updateItem.Text = _availableUpdate is { } update
+                ? $"Install update {update.Version}"
+                : "Check for updates";
+            updateItem.Enabled = !_updateBusy;
+        };
+        updateItem.Click += (_, _) => Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            if (_availableUpdate != null)
+                await InstallUpdateAsync();
+            else
+                await CheckForUpdatesAsync(manual: true);
+        }));
+
         _trayMenu.Items.Add(pauseItem);
+        _trayMenu.Items.Add(updateItem);
         _trayMenu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         _trayMenu.Items.Add(quitItem);
 
@@ -450,7 +503,13 @@ public partial class MainWindow : Window
     }
 
     private void JoinNext_Click(object sender, RoutedEventArgs e) => OpenUrl(_next?.JoinUrl);
-    private void JoinNote_Click(object sender, RoutedEventArgs e) => OpenUrl(_noteUrl);
+    private async void JoinNote_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdateNote)
+            await InstallUpdateAsync();
+        else
+            OpenUrl(_noteUrl);
+    }
 
     // =====================  MODES + SPRING  =====================
     private void SetMode(Mode m)
@@ -680,12 +739,18 @@ public partial class MainWindow : Window
                 else if (n.Title == "Unplugged") { NotifIcon.Text = "🔌"; NotifIconBg.Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x2C, 0x2E)); }
                 else { NotifIcon.Text = "🔋"; NotifIconBg.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)); }
                 break;
+            case NoteKind.Update:
+                NotifIcon.Text = "↓"; NotifIconBg.Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x60, 0xC8)); break;
             default:
                 NotifIcon.Text = "💬"; NotifIconBg.Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x2C, 0x2E)); break;
         }
 
         _noteUrl = n.Url;
-        JoinNoteBtn.Visibility = string.IsNullOrEmpty(n.Url) ? Visibility.Collapsed : Visibility.Visible;
+        _isUpdateNote = n.Kind == NoteKind.Update;
+        JoinNoteBtn.Content = _isUpdateNote ? "Update" : "Join";
+        JoinNoteBtn.Visibility = _isUpdateNote || !string.IsNullOrEmpty(n.Url)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         _callActive = n.Ongoing;
         _collapseDelay.Stop();
@@ -695,7 +760,7 @@ public partial class MainWindow : Window
 
         _noteTimer.Stop();
         // ringing call: stay up until the call notification disappears (60s safety cap)
-        _noteTimer.Interval = TimeSpan.FromSeconds(n.Ongoing ? 60 : !string.IsNullOrEmpty(n.Url) ? 12 : 5);
+        _noteTimer.Interval = TimeSpan.FromSeconds(n.Ongoing ? 60 : _isUpdateNote ? 20 : !string.IsNullOrEmpty(n.Url) ? 12 : 5);
         _noteTimer.Start();
     }
 

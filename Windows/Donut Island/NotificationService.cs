@@ -7,7 +7,7 @@ using Windows.UI.Notifications.Management;
 
 namespace WinIsland;
 
-public enum NoteKind { Message, Call, Calendar, Battery }
+public enum NoteKind { Message, Call, Calendar, Battery, Update }
 
 /// <param name="Ongoing">True for a ringing call: the banner stays until the call notification disappears.</param>
 /// <param name="Icon">The sending app's logo (messages).</param>

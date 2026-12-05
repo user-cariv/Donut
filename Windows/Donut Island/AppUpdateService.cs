@@ -22,7 +22,7 @@ internal sealed class AppUpdateService : IDisposable
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Donut-Island-Updater/1.0");
     }
 
-    public async Task<DownloadedUpdate?> DownloadLatestAsync(Version currentVersion, CancellationToken cancellationToken)
+    public async Task<AvailableUpdate?> CheckLatestAsync(Version currentVersion, CancellationToken cancellationToken)
     {
         using var manifestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         manifestTimeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -59,10 +59,15 @@ internal sealed class AppUpdateService : IDisposable
         if (manifest.Sha256.Length != 64 || !manifest.Sha256.All(Uri.IsHexDigit))
             throw new InvalidDataException("The update checksum is invalid.");
 
+        return new AvailableUpdate(latestVersion, downloadUri, manifest.Sha256);
+    }
+
+    public async Task<string> DownloadAsync(AvailableUpdate update, CancellationToken cancellationToken)
+    {
         using var downloadTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         downloadTimeout.CancelAfter(TimeSpan.FromMinutes(10));
 
-        using var downloadRequest = new HttpRequestMessage(HttpMethod.Get, downloadUri);
+        using var downloadRequest = new HttpRequestMessage(HttpMethod.Get, update.DownloadUri);
         downloadRequest.Headers.CacheControl = new() { NoCache = true };
         using var downloadResponse = await _httpClient.SendAsync(
             downloadRequest, HttpCompletionOption.ResponseHeadersRead, downloadTimeout.Token);
@@ -72,7 +77,7 @@ internal sealed class AppUpdateService : IDisposable
 
         var installerPath = Path.Combine(
             Path.GetTempPath(),
-            $"Donut-Island-Setup-{latestVersion}-{Guid.NewGuid():N}.exe");
+            $"Donut-Island-Setup-{update.Version}-{Guid.NewGuid():N}.exe");
         var downloadComplete = false;
         try
         {
@@ -86,12 +91,12 @@ internal sealed class AppUpdateService : IDisposable
                 destination.Position = 0;
                 var actualHash = Convert.ToHexString(
                     await SHA256.HashDataAsync(destination, downloadTimeout.Token));
-                if (!actualHash.Equals(manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!actualHash.Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("The update installer checksum does not match.");
             }
 
             downloadComplete = true;
-            return new DownloadedUpdate(latestVersion, installerPath);
+            return installerPath;
         }
         finally
         {
@@ -110,4 +115,4 @@ internal sealed class AppUpdateService : IDisposable
     }
 }
 
-internal sealed record DownloadedUpdate(Version Version, string InstallerPath);
+internal sealed record AvailableUpdate(Version Version, Uri DownloadUri, string Sha256);
