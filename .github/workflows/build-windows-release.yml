@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
   id-token: write
 
@@ -41,7 +42,6 @@ jobs:
         run: Compress-Archive -Path "Windows/Donut/publish/win-x64/*" -DestinationPath "Donut-Convert-Windows-unsigned.zip"
 
       - name: Upload unsigned app
-        id: sign-app-upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Donut-Convert-Windows-unsigned
@@ -55,7 +55,7 @@ jobs:
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: donut-convert-windows
           signing-policy-slug: release-signing
-          github-artifact-id: ${{ steps.sign-app-upload.outputs.artifact-id }}
+          github-artifact-name: Donut-Convert-Windows-unsigned
           wait-for-completion: true
           output-artifact-directory: signed-app
 
@@ -75,7 +75,6 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss "/DRuntime=win-x64" "/DMyAppVersion=$env:DONUT_RELEASE_VERSION"
 
       - name: Upload unsigned installer to SignPath
-        id: unsigned-installer
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Donut-Convert-Installer-unsigned
@@ -88,7 +87,7 @@ jobs:
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: donut-convert-windows
           signing-policy-slug: release-signing
-          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          github-artifact-name: Donut-Convert-Installer-unsigned
           wait-for-completion: true
           output-artifact-directory: signed-installer
 
