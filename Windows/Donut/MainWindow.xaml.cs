@@ -181,6 +181,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var options = new PdfOptionsWindow { Owner = this };
             if (options.ShowDialog() != true)
             {
+                IsBusy = false;
                 Status = "PDF export cancelled";
                 return;
             }
@@ -193,7 +194,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         string? firstError = null;
         string? lastFolder = null;
 
-        await Task.Run(() =>
+        await Task.Run(async () =>
         {
             if (format == OutputFormat.Pdf && pdfMode == PdfMode.Merge)
             {
@@ -216,9 +217,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 try
                 {
-                    string saved = converter.Convert(file, format, pdfMode);
-                    lastFolder = Path.GetDirectoryName(saved);
-                    converted++;
+                    var saved = await converter.ConvertAsync(file, format);
+                    if (saved.Count > 0)
+                        lastFolder = Path.GetDirectoryName(saved[0]);
+                    converted += saved.Count;
                 }
                 catch (Exception error)
                 {

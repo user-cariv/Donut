@@ -2,6 +2,10 @@ using System.IO;
 using System.Runtime.InteropServices;
 using ImageMagick;
 using LibHeifSharp;
+using Windows.Data.Pdf;
+using Windows.Graphics.Imaging;
+using Windows.Storage;
+using Windows.Storage.Streams;
 
 namespace Donut;
 
@@ -13,7 +17,65 @@ public enum PdfMode
 
 public sealed class FileConverter
 {
-    public string Convert(string sourcePath, OutputFormat format, PdfMode pdfMode = PdfMode.Separate)
+    public async Task<IReadOnlyList<string>> ConvertAsync(string sourcePath, OutputFormat format)
+    {
+        if (Path.GetExtension(sourcePath).Equals(".pdf", StringComparison.OrdinalIgnoreCase) &&
+            format is OutputFormat.Jpeg or OutputFormat.Png)
+            return await RenderPdfAsync(sourcePath, format);
+
+        return [ConvertImage(sourcePath, format)];
+    }
+
+    private static async Task<IReadOnlyList<string>> RenderPdfAsync(string sourcePath, OutputFormat format)
+    {
+        var file = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(sourcePath));
+        var document = await PdfDocument.LoadFromFileAsync(file);
+        if (document.PageCount == 0)
+            throw new InvalidDataException("The PDF has no pages.");
+
+        var outputs = new List<string>();
+        try
+        {
+            for (uint index = 0; index < document.PageCount; index++)
+            {
+                using var page = document.GetPage(index);
+                using var rendered = new InMemoryRandomAccessStream();
+                var size = page.Size;
+                double scale = Math.Min(150.0 / 96, 4096 / Math.Max(size.Width, size.Height));
+                await page.RenderToStreamAsync(rendered, new PdfPageRenderOptions
+                {
+                    BitmapEncoderId = format == OutputFormat.Jpeg ? BitmapEncoder.JpegEncoderId : BitmapEncoder.PngEncoderId,
+                    BackgroundColor = new Windows.UI.Color { A = 255, R = 255, G = 255, B = 255 },
+                    IsIgnoringHighContrast = true,
+                    DestinationWidth = (uint)Math.Max(1, Math.Round(size.Width * scale)),
+                    DestinationHeight = (uint)Math.Max(1, Math.Round(size.Height * scale))
+                });
+
+                string suffix = document.PageCount > 1 ? $"_page_{index + 1}" : "";
+                string destination = CreateDestinationPath(sourcePath, format, suffix);
+                await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 81920, FileOptions.Asynchronous);
+                outputs.Add(destination);
+                rendered.Seek(0);
+                using var image = rendered.AsStreamForRead();
+                await image.CopyToAsync(output);
+            }
+        }
+        catch
+        {
+            foreach (string path in outputs)
+            {
+                try { File.Delete(path); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            throw;
+        }
+
+        return outputs;
+    }
+
+    private static string ConvertImage(string sourcePath, OutputFormat format)
     {
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException("The source file could not be read.", sourcePath);
@@ -156,7 +218,7 @@ public sealed class FileConverter
 
         string candidate = Path.Combine(directory, $"{baseName}.{format.Extension()}");
         int suffix = 2;
-        while (File.Exists(candidate))
+        while (Path.Exists(candidate))
         {
             candidate = Path.Combine(
                 directory,

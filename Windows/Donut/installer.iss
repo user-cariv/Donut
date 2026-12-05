@@ -1,9 +1,14 @@
 #define MyAppName "Donut Convert"
-#define MyAppVersion "1.3.0"
-#define MyAppPublisher "Donut Convert"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.3.1"
+#endif
+#define MyAppPublisher "Donut"
 #define MyAppExeName "Donut.exe"
 #ifndef Runtime
   #define Runtime "win-x64"
+#endif
+#ifndef PublishDir
+  #define PublishDir "publish\" + Runtime
 #endif
 
 [Setup]
@@ -15,7 +20,7 @@ VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Donut file conversion utility
 VersionInfoProductName={#MyAppName}
 VersionInfoTextVersion={#MyAppVersion}
-SetupIconFile=publish\{#Runtime}\Donut.ico
+SetupIconFile={#PublishDir}\Donut.ico
 DefaultDirName={autopf}\Donut Convert
 DefaultGroupName=Donut Convert
 DisableProgramGroupPage=yes
@@ -31,6 +36,7 @@ DisableDirPage=no
 DisableReadyPage=no
 DisableFinishedPage=no
 Uninstallable=yes
+UninstallDisplayName={#MyAppName}
 CloseApplications=yes
 RestartApplications=no
 PrivilegesRequired=admin
@@ -40,7 +46,7 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Files]
-Source: "publish\{#Runtime}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs uninsrestartdelete
 
 [Icons]
 Name: "{autoprograms}\Donut Convert"; Filename: "{app}\{#MyAppExeName}"
@@ -50,14 +56,14 @@ Name: "{autodesktop}\Donut Convert"; Filename: "{app}\{#MyAppExeName}"; Tasks: d
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch Donut Convert"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall"; RunOnceId: "StopDonutConvert"; Flags: runhidden waituntilterminated skipifdoesntexist
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DonutConvert"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue
 
 [UninstallDelete]
-; Remove the complete installed application folder, including files created by an update.
-Type: filesandordirs; Name: "{app}"
-; Donut currently stores no user data, but clean these locations if a future version does.
-Type: filesandordirs; Name: "{userappdata}\Donut"
-Type: filesandordirs; Name: "{localappdata}\Donut"
+Type: files; Name: "{localappdata}\Donut\shortcut.txt"
+Type: dirifempty; Name: "{localappdata}\Donut"
+Type: files; Name: "{localappdata}\Donut Convert\Updates\Donut-Convert-Setup-*.exe"
+Type: dirifempty; Name: "{localappdata}\Donut Convert\Updates"
+Type: dirifempty; Name: "{localappdata}\Donut Convert"
