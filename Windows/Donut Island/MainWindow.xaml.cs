@@ -235,7 +235,12 @@ public partial class MainWindow : Window
                                    or InvalidDataException or OperationCanceledException)
         {
             if (!_closing)
-                ReportUpdateIssue("Couldn't check for updates. Try again from the tray.", ex);
+            {
+                if (manual)
+                    ReportUpdateIssue("Couldn't check for updates. Try again from the tray.", ex);
+                else
+                    Trace.TraceWarning("Automatic Donut Island update check failed: {0}", ex);
+            }
         }
         finally
         {
