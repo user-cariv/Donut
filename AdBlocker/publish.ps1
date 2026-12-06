@@ -12,22 +12,27 @@ function Publish-Package([string]$Platform, [string]$Version, [string]$Source, [
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid $Platform release version: $Version" }
     if (!(Test-Path -LiteralPath $Source -PathType Leaf)) { throw "Missing $Platform package: $Source" }
     $directory = Join-Path $appRoot $Platform
-    New-Item -ItemType Directory -Path $directory -Force | Out-Null
-    $fileName = "donut-adblocker-$Version.$Extension"
-    $destination = Join-Path $directory $fileName
+    $relativePath = if ($Platform -eq 'windows') {
+        "$Version/$(Split-Path -Path $Source -Leaf)"
+    } else {
+        "donut-adblocker-$Version.$Extension"
+    }
+    $destination = Join-Path $directory $relativePath
+    New-Item -ItemType Directory -Path (Split-Path -Path $destination -Parent) -Force | Out-Null
     Copy-Item -LiteralPath $Source -Destination $destination -Force
     $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    $urlPath = ($relativePath.Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
     @{
         version = $Version
-        download = "$releaseBase/$Platform/$fileName"
+        download = "$releaseBase/$Platform/$urlPath"
         sha256 = $hash
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $directory 'update.json') -Encoding utf8
-    return "ad-blocker/$Platform/$fileName"
+    return "ad-blocker/$Platform/$urlPath"
 }
 
 [xml]$windowsProject = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Windows/DonutBlocker/DonutBlocker.csproj') -Raw
 $windowsVersion = [string]$windowsProject.Project.PropertyGroup.Version
-$windowsInstaller = Join-Path $PSScriptRoot 'Windows/installer-output/Donut Blocker Setup.exe'
+$windowsInstaller = Join-Path $PSScriptRoot 'Windows/installer-output/Install Donut Blocker.exe'
 $windowsLink = Publish-Package 'windows' $windowsVersion $windowsInstaller 'exe'
 
 $macVersion = (Get-Content -LiteralPath (Join-Path $MacPackageDirectory 'version.txt') -Raw).Trim()

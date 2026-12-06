@@ -1,7 +1,7 @@
 ; Inno Setup script for Donut Blocker.  Build with build.ps1 (or open in the Inno Setup compiler).
 #define AppName "Donut Blocker"
 #ifndef AppVersion
-  #define AppVersion "1.0.2"
+  #define AppVersion "1.0.3"
 #endif
 #define AppExe "DonutBlocker.exe"
 
@@ -9,12 +9,14 @@
 AppId={{6F2A7C1E-3B7D-4E55-9C0A-D07B10CCB001}
 AppName={#AppName}
 AppVersion={#AppVersion}
+AppVerName={#AppName}
+UninstallDisplayName={#AppName}
 AppPublisher=Donut
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=installer-output
-OutputBaseFilename=Donut Blocker Setup
+OutputBaseFilename=Install Donut Blocker
 SetupIconFile=DonutBlocker\Assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 PrivilegesRequired=admin

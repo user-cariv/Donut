@@ -30,7 +30,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 This publishes a self-contained app in `publish\` and, if Inno Setup is installed,
-`installer-output\Donut Blocker Setup.exe`.
+`installer-output\Install Donut Blocker.exe`.
 
 For a quick test run: `dotnet run --project DonutBlocker` from an **administrator** terminal.
 

@@ -23,10 +23,11 @@ try {
         $version = [string]$project.Project.PropertyGroup.Version
         & $iscc "/DAppVersion=$version" .\installer.iss
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed" }
-        Write-Host "Done: .\installer-output\Donut Blocker Setup.exe" -ForegroundColor Green
+        $installer = ".\installer-output\Install Donut Blocker.exe"
+        Write-Host "Done: $installer" -ForegroundColor Green
 
         # The app only installs an update whose SHA-256 matches the one in windows-update.json.
-        $hash = (Get-FileHash ".\installer-output\Donut Blocker Setup.exe" -Algorithm SHA256).Hash.ToLower()
+        $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
         Write-Host "SHA-256 for windows-update.json: $hash" -ForegroundColor Cyan
     } else {
         Write-Host "Inno Setup not found. The app itself is in .\publish\DonutBlocker.exe" -ForegroundColor Yellow
