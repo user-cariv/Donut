@@ -21,6 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="footer-brand.css?v=2">
+  <link rel="stylesheet" href="product-download.css?v=1">
 </head>
 <body>
   <script src="theme-sync.js?v=2"></script>
@@ -32,7 +33,8 @@
     <button class="hub-theme-toggle" type="button" aria-label="Toggle appearance">◐</button>
   </header>
 
-  <main class="boost-page">
+  <main>
+    <div class="boost-page">
     <section class="boost-hero">
       <div class="boost-hero-copy">
         <p class="hub-eyebrow"><span class="hub-status-dot"></span> Windows · Android &amp; iPhone tethering</p>
@@ -262,36 +264,32 @@
       </div>
     </section>
 
-    <section class="boost-download" id="download" aria-labelledby="boost-download-title">
-      <h2 id="boost-download-title">Choose your platform.</h2>
-      <div class="boost-download-options">
-        <article class="boost-download-card">
-          <div class="boost-download-icon boost-windows-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-              <path d="M2 2h9v9H2zM13 2h9v9h-9zM2 13h9v9H2zM13 13h9v9h-9z"/>
-            </svg>
-          </div>
-          <div class="boost-download-copy">
-            <p class="hub-eyebrow">Windows · x64</p>
-            <h3>Donut Boost for Windows</h3>
-          </div>
-          <div class="boost-download-actions">
-            <a class="hub-button" href="Install%20Donut%20Boost.exe" download>Download Windows installer</a>
-            <a class="boost-extension-help" href="#chrome-extension">Chrome extension setup guide <span aria-hidden="true">↓</span></a>
-          </div>
-        </article>
-        <article class="boost-download-card">
-          <div class="boost-download-icon boost-macos-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-              <path d="M16.9 12.7c0-2.2 1.8-3.3 1.9-3.4-1-.1-2.2-1.1-3.7-1.1-1.5 0-2.7.9-3.4.9-.7 0-1.7-.9-2.9-.9-1.5 0-2.9.9-3.7 2.2-1.6 2.7-.4 6.8 1.1 9 .8 1.1 1.6 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-.1 2.8-1.3.9-1.3 1.3-2.5 1.3-2.6 0 0-2.2-.8-2.2-3.1Zm-2.4-6c.7-.9 1.1-2.1 1-3.3-1 .1-2.2.7-2.9 1.6-.6.7-1.1 1.9-1 3.1 1.1.1 2.2-.5 2.9-1.4Z"/>
-            </svg>
-          </div>
-          <div class="boost-download-copy">
-            <p class="hub-eyebrow">macOS 26+ · Apple silicon</p>
-            <h3>Donut Boost for Mac</h3>
-          </div>
-          <p class="boost-download-status"><span class="boost-coming-soon">Coming soon</span></p>
-        </article>
+    </div>
+
+    <section class="product-download" id="download" aria-labelledby="download-title">
+      <div class="product-download-copy">
+        <p class="product-download-eyebrow">Download</p>
+        <h2 id="download-title">Donut <em>Boost</em></h2>
+      </div>
+      <div>
+        <ul class="product-download-list">
+          <li class="product-download-row">
+            <span class="product-download-icon product-download-icon-windows" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 4.2 10.8 3v8.1H2.5V4.2Zm9.7-1.4L21.5 1.5v9.6h-9.3V2.8ZM2.5 12.9h8.3V21L2.5 19.8v-6.9Zm9.7 0h9.3v9.6l-9.3-1.3v-8.3Z"/></svg></span>
+            <span class="product-download-platform"><strong>Windows</strong><small>x64 installer</small></span>
+            <a class="product-download-action" href="Install%20Donut%20Boost.exe" download aria-label="Download for Windows">Download</a>
+          </li>
+          <li class="product-download-row">
+            <span class="product-download-icon product-download-icon-mac" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16.9 12.7c0-2.2 1.8-3.3 1.9-3.4-1-.1-2.2-1.1-3.7-1.1-1.5 0-2.7.9-3.4.9-.7 0-1.7-.9-2.9-.9-1.5 0-2.9.9-3.7 2.2-1.6 2.7-.4 6.8 1.1 9 .8 1.1 1.6 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-.1 2.8-1.3.9-1.3 1.3-2.5 1.3-2.6 0 0-2.2-.8-2.2-3.1Zm-2.4-6c.7-.9 1.1-2.1 1-3.3-1 .1-2.2.7-2.9 1.6-.6.7-1.1 1.9-1 3.1 1.1.1 2.2-.5 2.9-1.4Z"/></svg></span>
+            <span class="product-download-platform"><strong>macOS</strong><small>macOS 26+ ? Apple silicon</small></span>
+            <p class="boost-download-status"><span class="boost-coming-soon">Coming soon</span></p>
+          </li>
+          <li class="product-download-row">
+            <span class="product-download-icon product-download-icon-browser" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9h18" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+            <span class="product-download-platform"><strong>Chrome extension</strong></span>
+            <a class="product-download-action" href="Donut%20Boost%20Chrome%20Extension.zip?v=1.0.10" download aria-label="Download Chrome extension">Download</a>
+            <p class="product-download-detail"><a href="#chrome-extension">Chrome extension setup guide</a></p>
+          </li>
+        </ul>
       </div>
     </section>
   </main>

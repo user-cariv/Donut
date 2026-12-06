@@ -1,0 +1,158 @@
+.product-download {
+  box-sizing: border-box;
+  width: min(1180px, calc(100% - 32px));
+  margin: 0 auto clamp(75px, 9vw, 120px);
+  padding: clamp(24px, 5.4vw, 72px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 60px);
+  border-radius: 32px;
+  background: radial-gradient(circle at bottom right, #39231a, transparent 36%), #171312;
+  color: #fff;
+  font-family: "DM Sans", sans-serif;
+}
+
+.product-download h2 {
+  margin: 0;
+  color: #fff;
+  font: 800 clamp(38px, 5vw, 64px)/1.04 Manrope, sans-serif;
+  letter-spacing: -.055em;
+}
+
+.product-download h2 em {
+  color: #f47b32;
+  font-style: normal;
+}
+
+.product-download-eyebrow {
+  margin: 0 0 20px;
+  color: #ff9a62;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.product-download-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product-download .product-download-row {
+  display: grid;
+  grid-template-columns: 39px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px clamp(8px, 2vw, 14px);
+  padding: 17px 0;
+  border-bottom: 1px solid #fff2;
+  color: inherit;
+  font-size: .875rem;
+}
+
+.product-download-icon {
+  display: grid;
+  width: 39px;
+  height: 39px;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff;
+  color: #171312;
+}
+
+.product-download-icon svg {
+  width: 23px;
+  height: 23px;
+  fill: currentColor;
+}
+
+.product-download-icon-windows { color: #4e86d8; }
+.product-download-icon-android { color: #438946; }
+
+.product-download-platform strong,
+.product-download-platform small {
+  display: block;
+}
+
+.product-download .product-download-platform small,
+.product-download .product-download-detail,
+.product-download .boost-download-note {
+  color: #cbbfba;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+.product-download-detail {
+  margin: 12px 0 0;
+}
+
+.product-download-row .product-download-detail,
+.product-download .boost-download-note {
+  grid-column: 2 / -1;
+  margin: 0;
+}
+
+.product-download-detail a {
+  color: #ffad78;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.product-download .product-download-action,
+.product-download .product-download-status,
+.product-download .boost-download-status,
+.product-download .boost-download-actions > a.hub-button {
+  justify-self: end;
+  margin: 0;
+  color: #ff9a62;
+  text-align: right;
+  font: 700 .75rem/1.25 "DM Sans", sans-serif;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.product-download .boost-download-actions {
+  display: contents;
+}
+
+.product-download .boost-download-status {
+  grid-column: 3;
+}
+
+body .product-download .boost-download-actions > a.hub-button {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-download .boost-coming-soon {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.product-download a:hover > .product-download-action,
+.product-download a.product-download-action:hover,
+.product-download .boost-download-actions > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.product-download :is(a, button):focus-visible {
+  outline: 2px solid #ffad78;
+  outline-offset: 3px;
+}
+
+@media (max-width: 800px) {
+  .product-download {
+    max-width: 600px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
