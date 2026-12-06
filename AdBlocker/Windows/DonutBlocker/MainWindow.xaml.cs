@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using DonutBlocker.Services;
 
 namespace DonutBlocker;
@@ -157,12 +158,22 @@ public partial class MainWindow : Window
     {
         try
         {
-            Process.Start(new ProcessStartInfo
+            var chromePath = FindChromeExecutable();
+            if (chromePath == null)
             {
-                FileName = "chrome.exe",
-                Arguments = "chrome://extensions/",
-                UseShellExecute = true
-            });
+                MessageBox.Show(this, "Couldn't find Google Chrome. Open chrome://extensions/ manually.",
+                    "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = chromePath,
+                UseShellExecute = false
+            };
+            startInfo.ArgumentList.Add("--new-window");
+            startInfo.ArgumentList.Add("chrome://extensions/");
+            Process.Start(startInfo);
         }
         catch (Win32Exception ex)
         {
@@ -174,6 +185,37 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Couldn't open Google Chrome. Open chrome://extensions/ manually.\n\n" + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            MessageBox.Show(this, "Couldn't open Google Chrome. Open chrome://extensions/ manually.\n\n" + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static string? FindChromeExecutable()
+    {
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view);
+                using var appPath = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe");
+                var registeredPath = appPath?.GetValue(null) as string;
+                if (!string.IsNullOrWhiteSpace(registeredPath))
+                {
+                    var path = Environment.ExpandEnvironmentVariables(registeredPath.Trim().Trim('"'));
+                    if (File.Exists(path)) return path;
+                }
+            }
+        }
+
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Google", "Chrome", "Application", "chrome.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe")
+        };
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     // ---------- Live state ----------

@@ -150,7 +150,7 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="Browser extension" Style="{StaticResource RowTitle}"/>
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="Open Chrome extensions, turn on Developer mode, and choose Load unpacked. Select the browser-extension folder; after app updates, click Reload in the extension popup."/>
+                                               Text="Open Chrome extensions, turn on Developer mode, and choose Load unpacked. Select the browser-extension folder (for example, C:\Program Files\Donut Blocker\browser-extension), not the app folder. After app updates, click Reload in the extension popup."/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button x:Name="BtnOpenChromeExtensions" Style="{StaticResource PillButton}"
