@@ -15,7 +15,7 @@ original DNS settings back.
 - **Allow / block lists of your own** on the Block lists page.
 - **Stats:** blocked today and all time, lookups handled, a live "just blocked" feed.
 - **Tray icon:** closing the window keeps protection running; right-click the tray icon for on/off and exit.
-- **Browser extension:** the installer bundles the Chrome/Edge extension in `browser-extension\` beside the app. In Settings, choose **Open extension folder**, then use your browser's extensions page and **Load unpacked**. App updates refresh these files and notify when the extension version changes; open the extension popup and choose **Reload**.
+- **Browser extension:** the installer bundles the Chrome/Edge extension in `browser-extension\` beside the app. On Home, choose **Open extension folder**, then use your browser's extensions page and **Load unpacked**. App updates refresh these files and notify when the extension version changes; open the extension popup and choose **Reload**.
 - **Start with Windows** without a UAC prompt each time (uses an elevated scheduled task; only for the
   installed copy in Program Files, so a program can't swap the file for its own).
 - **In-app updates:** see below.

@@ -141,6 +141,23 @@
                             </Border>
                         </Grid>
 
+                        <Border Style="{StaticResource Panel}" Padding="16,14" Margin="0,0,0,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Browser extension" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="Open the folder and choose Load unpacked on Chrome or Edge's extensions page. After app updates, click Reload in the extension popup."/>
+                                </StackPanel>
+                                <Button x:Name="BtnOpenExtensionFolder" Grid.Column="1" Style="{StaticResource PillButton}"
+                                        Content="Open extension folder" Margin="16,0,0,0" VerticalAlignment="Center"
+                                        Click="BtnOpenExtensionFolder_Click"/>
+                            </Grid>
+                        </Border>
+
                         <!-- Live feed -->
                         <Border Style="{StaticResource Panel}" Padding="16,14">
                             <StackPanel>
@@ -295,18 +312,6 @@
                             <RadioButton x:Name="UpGoogle" Style="{StaticResource PillRadio}" GroupName="up" Content="Google"/>
                             <RadioButton x:Name="UpQuad9" Style="{StaticResource PillRadio}" GroupName="up" Content="Quad9"/>
                         </WrapPanel>
-
-                        <TextBlock Text="Browser extension" Style="{StaticResource SectionLabel}"/>
-                        <Border Style="{StaticResource Panel}" Padding="18,14">
-                            <StackPanel>
-                                <TextBlock Text="Block video ads in Chrome and Edge" Style="{StaticResource RowTitle}"/>
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0"
-                                           Text="The extension is installed beside Donut Blocker and refreshed with app updates. When its version changes, open the extension popup and click Reload; Chrome auto-updates require a Web Store listing."/>
-                                <Button x:Name="BtnOpenExtensionFolder" Style="{StaticResource PillButton}"
-                                        Content="Open extension folder" HorizontalAlignment="Left" Margin="0,12,0,0"
-                                        Click="BtnOpenExtensionFolder_Click"/>
-                            </StackPanel>
-                        </Border>
 
                         <TextBlock Text="Updates" Style="{StaticResource SectionLabel}"/>
                         <Border Style="{StaticResource Panel}" Padding="18,14">
