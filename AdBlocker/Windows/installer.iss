@@ -39,6 +39,10 @@ Name: "autostart"; Description: "Start Donut Blocker when I sign in to Windows";
 Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Fix Internet.bat"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+Type: files; Name: "{app}\Extension\Open Chrome Extensions.url"
+Type: filesandordirs; Name: "{app}\browser-extension-links"
+
 [Dirs]
 Name: "{app}\browser-extension"; Attribs: hidden
 

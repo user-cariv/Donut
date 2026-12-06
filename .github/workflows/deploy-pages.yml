@@ -292,9 +292,17 @@ jobs:
           $version = [string]$project.Project.PropertyGroup.Version
           $installed = Join-Path $env:ProgramFiles 'Donut Blocker'
           $data = Join-Path $env:APPDATA 'DonutBlocker'
+          $obsoleteLinks = Join-Path $installed 'browser-extension-links'
+          $oldExtensionShortcut = Join-Path $installed 'Extension\Open Chrome Extensions.url'
+          New-Item -ItemType Directory -Path $obsoleteLinks, (Split-Path -Parent $oldExtensionShortcut) -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $obsoleteLinks 'Chrome Extensions.url') -Value 'obsolete'
+          Set-Content -LiteralPath $oldExtensionShortcut -Value 'obsolete'
           $setup = Start-Process -FilePath $installer.Path -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
           if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $installed 'DonutBlocker.exe'))) {
             throw 'Donut AdBlocker setup did not install the application'
+          }
+          if ((Test-Path -LiteralPath $obsoleteLinks) -or (Test-Path -LiteralPath $oldExtensionShortcut)) {
+            throw 'The obsolete browser shortcut files were not removed'
           }
           $installedExtensionManifest = Join-Path $installed 'Extension\browser-extension\manifest.json'
           $sourceExtensionManifest = Get-Content -LiteralPath 'AdBlocker/Extension/manifest.json' -Raw | ConvertFrom-Json
@@ -317,7 +325,7 @@ jobs:
           $extensionContents = @(Get-ChildItem -LiteralPath $extensionContainer)
           if ($extensionContents.Count -ne 2 -or
               !(Test-Path -LiteralPath (Join-Path $extensionContainer 'browser-extension') -PathType Container) -or
-              !(Test-Path -LiteralPath (Join-Path $extensionContainer 'Open Chrome Extensions.url') -PathType Leaf)) {
+              !(Test-Path -LiteralPath (Join-Path $extensionContainer 'Open Chrome Extensions.lnk') -PathType Leaf)) {
             throw 'The Extension folder must contain the browser-extension folder and Chrome shortcut'
           }
           $legacyExtension = Join-Path $installed 'browser-extension'
@@ -334,9 +342,11 @@ jobs:
           if (((Get-Item -LiteralPath $legacyExtension -Force).Attributes -band [IO.FileAttributes]::Hidden) -eq 0) {
             throw 'The backwards-compatible extension folder should be hidden'
           }
-          $chromeLink = Join-Path $extensionContainer 'Open Chrome Extensions.url'
-          if (!(Test-Path -LiteralPath $chromeLink -PathType Leaf) -or
-              !(Get-Content -LiteralPath $chromeLink -Raw).Contains('URL=chrome://extensions/')) {
+          $chromeLink = Join-Path $extensionContainer 'Open Chrome Extensions.lnk'
+          $shortcutShell = New-Object -ComObject WScript.Shell
+          $chromeShortcut = $shortcutShell.CreateShortcut($chromeLink)
+          if ([IO.Path]::GetFileName($chromeShortcut.TargetPath) -ine 'chrome.exe' -or
+              $chromeShortcut.Arguments -notmatch 'chrome://extensions/') {
             throw 'The Chrome extensions shortcut was not installed correctly'
           }
           $entry = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6F2A7C1E-3B7D-4E55-9C0A-D07B10CCB001}_is1'

@@ -174,7 +174,7 @@ public partial class MainWindow : Window
     private void OpenBrowserExtensionFolder()
     {
         var extensionFolder = Path.Combine(AppContext.BaseDirectory, "Extension");
-        var chromeLink = Path.Combine(extensionFolder, "Open Chrome Extensions.url");
+        var chromeLink = Path.Combine(extensionFolder, "Open Chrome Extensions.lnk");
         var extensionManifest = Path.Combine(extensionFolder, "browser-extension", "manifest.json");
         if (!Directory.Exists(extensionFolder) || !File.Exists(chromeLink) || !File.Exists(extensionManifest))
         {

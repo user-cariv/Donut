@@ -39,6 +39,11 @@ try {
     Set-Content -LiteralPath (Join-Path $extensionOutput 'bundle-version.txt') -Value $extensionManifest.version -Encoding ascii
     Write-Host "Bundled browser extension v$($extensionManifest.version) in .\publish\Extension\browser-extension" -ForegroundColor Green
 
+    $obsoleteLinksOutput = Join-Path $PSScriptRoot 'publish\browser-extension-links'
+    if (Test-Path -LiteralPath $obsoleteLinksOutput) {
+        Remove-Item -LiteralPath $obsoleteLinksOutput -Recurse -Force
+    }
+
     $extensionContainer = Join-Path $PSScriptRoot 'publish\Extension'
     if (Test-Path -LiteralPath $extensionContainer) {
         Remove-Item -LiteralPath $extensionContainer -Recurse -Force
@@ -47,11 +52,14 @@ try {
     $nestedExtensionOutput = Join-Path $extensionContainer 'browser-extension'
     Copy-Item -LiteralPath $extensionOutput -Destination $nestedExtensionOutput -Recurse -Force
 
-    $chromeLink = Join-Path $PSScriptRoot 'Extension\Open Chrome Extensions.url'
+    $chromeLink = Join-Path $PSScriptRoot 'Extension\Open Chrome Extensions.lnk'
     if (!(Test-Path -LiteralPath $chromeLink -PathType Leaf)) {
         throw "Chrome extension shortcut not found: $chromeLink"
     }
-    if (!(Get-Content -LiteralPath $chromeLink -Raw).Contains('URL=chrome://extensions/')) {
+    $shortcutShell = New-Object -ComObject WScript.Shell
+    $chromeShortcut = $shortcutShell.CreateShortcut($chromeLink)
+    if ([IO.Path]::GetFileName($chromeShortcut.TargetPath) -ine 'chrome.exe' -or
+        $chromeShortcut.Arguments -notmatch 'chrome://extensions/') {
         throw 'Chrome extension shortcut does not target chrome://extensions/.'
     }
     Copy-Item -LiteralPath $chromeLink -Destination $extensionContainer -Force
