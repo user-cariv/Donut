@@ -37,16 +37,24 @@ try {
         Where-Object { $_.Name -notin @('README.md', 'update.json') } |
         ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $extensionOutput -Recurse -Force }
     Set-Content -LiteralPath (Join-Path $extensionOutput 'bundle-version.txt') -Value $extensionManifest.version -Encoding ascii
-    Write-Host "Bundled browser extension v$($extensionManifest.version) in .\publish\browser-extension" -ForegroundColor Green
+    Write-Host "Bundled browser extension v$($extensionManifest.version) in .\publish\Extension\browser-extension" -ForegroundColor Green
 
-    $browserLinksSource = Join-Path $PSScriptRoot 'browser-extension-links'
-    if (!(Test-Path -LiteralPath $browserLinksSource -PathType Container)) {
-        throw "Browser extension shortcuts not found: $browserLinksSource"
+    $extensionContainer = Join-Path $PSScriptRoot 'publish\Extension'
+    if (Test-Path -LiteralPath $extensionContainer) {
+        Remove-Item -LiteralPath $extensionContainer -Recurse -Force
     }
-    $browserLinksOutput = Join-Path $PSScriptRoot 'publish\browser-extension-links'
-    New-Item -ItemType Directory -Path $browserLinksOutput -Force | Out-Null
-    Get-ChildItem -LiteralPath $browserLinksSource -File |
-        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $browserLinksOutput -Force }
+    New-Item -ItemType Directory -Path $extensionContainer -Force | Out-Null
+    $nestedExtensionOutput = Join-Path $extensionContainer 'browser-extension'
+    Copy-Item -LiteralPath $extensionOutput -Destination $nestedExtensionOutput -Recurse -Force
+
+    $chromeLink = Join-Path $PSScriptRoot 'Extension\Open Chrome Extensions.url'
+    if (!(Test-Path -LiteralPath $chromeLink -PathType Leaf)) {
+        throw "Chrome extension shortcut not found: $chromeLink"
+    }
+    if (!(Get-Content -LiteralPath $chromeLink -Raw).Contains('URL=chrome://extensions/')) {
+        throw 'Chrome extension shortcut does not target chrome://extensions/.'
+    }
+    Copy-Item -LiteralPath $chromeLink -Destination $extensionContainer -Force
 
     $iscc = @(
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

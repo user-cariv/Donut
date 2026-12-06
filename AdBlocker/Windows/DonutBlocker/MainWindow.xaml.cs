@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Navigation;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using DonutBlocker.Services;
 
 namespace DonutBlocker;
@@ -127,7 +128,7 @@ public partial class MainWindow : Window
     private void BtnOpenExtensionFolder_Click(object sender, RoutedEventArgs e)
     {
         var appDirectory = Path.GetFullPath(AppContext.BaseDirectory);
-        var extensionManifest = Path.Combine(appDirectory, "browser-extension", "manifest.json");
+        var extensionManifest = Path.Combine(appDirectory, "Extension", "browser-extension", "manifest.json");
         if (!File.Exists(extensionManifest))
         {
             MessageBox.Show(this,
@@ -158,46 +159,134 @@ public partial class MainWindow : Window
 
     private void BtnOpenChromeExtensions_Click(object sender, RoutedEventArgs e)
     {
-        OpenBrowserExtensionLinks();
+        OpenBrowserExtensionFolder();
     }
 
     private void BrowserExtensionsLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
         e.Handled = true;
-        OpenBrowserExtensionLinks();
+        if (e.Uri.Scheme.Equals("chrome", StringComparison.OrdinalIgnoreCase))
+            OpenBrowserExtensionFolder();
+        else
+            OpenBrowserExtensions(e.Uri.Scheme);
     }
 
-    private void OpenBrowserExtensionLinks()
+    private void OpenBrowserExtensionFolder()
     {
-        var linkFolder = Path.Combine(AppContext.BaseDirectory, "browser-extension-links");
-        var chromeLink = Path.Combine(linkFolder, "Chrome Extensions.url");
-        if (!Directory.Exists(linkFolder) || !File.Exists(chromeLink))
+        var extensionFolder = Path.Combine(AppContext.BaseDirectory, "Extension");
+        var chromeLink = Path.Combine(extensionFolder, "Open Chrome Extensions.url");
+        var extensionManifest = Path.Combine(extensionFolder, "browser-extension", "manifest.json");
+        if (!Directory.Exists(extensionFolder) || !File.Exists(chromeLink) || !File.Exists(extensionManifest))
         {
-            MessageBox.Show(this,
-                "The browser shortcuts are missing. Repair or reinstall Donut Blocker to restore them.",
+            MessageBox.Show(this, "The browser extension files are missing. Repair or reinstall Donut Blocker to restore them.",
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = linkFolder, UseShellExecute = true });
+            Process.Start(new ProcessStartInfo { FileName = extensionFolder, UseShellExecute = true });
         }
         catch (Win32Exception ex)
         {
-            MessageBox.Show(this, "Couldn't open the browser shortcut folder: " + ex.Message,
+            MessageBox.Show(this, "Couldn't open the Extension folder: " + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (InvalidOperationException ex)
         {
-            MessageBox.Show(this, "Couldn't open the browser shortcut folder: " + ex.Message,
+            MessageBox.Show(this, "Couldn't open the Extension folder: " + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
         {
-            MessageBox.Show(this, "Couldn't open the browser shortcut folder: " + ex.Message,
+            MessageBox.Show(this, "Couldn't open the Extension folder: " + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void OpenBrowserExtensions(string browser)
+    {
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var (browserName, executableName, extensionsUrl, candidates) = browser.ToLowerInvariant() switch
+        {
+            "edge" => ("Microsoft Edge", "msedge.exe", "edge://extensions/", new[]
+            {
+                Path.Combine(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(localAppData, "Microsoft", "Edge", "Application", "msedge.exe")
+            }),
+            "brave" => ("Brave", "brave.exe", "brave://extensions/", new[]
+            {
+                Path.Combine(programFiles, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+                Path.Combine(programFilesX86, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+                Path.Combine(localAppData, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
+            }),
+            _ => throw new ArgumentOutOfRangeException(nameof(browser), browser, "Unsupported browser.")
+        };
+
+        try
+        {
+            var browserPath = FindBrowserExecutable(executableName, candidates);
+            if (browserPath == null)
+            {
+                MessageBox.Show(this, $"Couldn't find {browserName}. Open {extensionsUrl} manually.",
+                    "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var browserDirectory = Path.GetDirectoryName(browserPath);
+            if (browserDirectory == null)
+                throw new InvalidOperationException($"{browserName}'s installation folder could not be determined.");
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = browserPath,
+                WorkingDirectory = browserDirectory,
+                UseShellExecute = false
+            };
+            startInfo.ArgumentList.Add("--no-first-run");
+            startInfo.ArgumentList.Add("--no-default-browser-check");
+            startInfo.ArgumentList.Add("--new-window");
+            startInfo.ArgumentList.Add(extensionsUrl);
+            Process.Start(startInfo);
+        }
+        catch (Win32Exception ex)
+        {
+            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static string? FindBrowserExecutable(string executableName, string[] candidates)
+    {
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view);
+                using var appPath = root.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{executableName}");
+                var registeredPath = appPath?.GetValue(null) as string;
+                if (!string.IsNullOrWhiteSpace(registeredPath))
+                {
+                    var path = Environment.ExpandEnvironmentVariables(registeredPath.Trim().Trim('"'));
+                    if (File.Exists(path)) return path;
+                }
+            }
+        }
+
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     // ---------- Live state ----------

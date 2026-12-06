@@ -39,6 +39,9 @@ Name: "autostart"; Description: "Start Donut Blocker when I sign in to Windows";
 Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Fix Internet.bat"; DestDir: "{app}"; Flags: ignoreversion
 
+[Dirs]
+Name: "{app}\browser-extension"; Attribs: hidden
+
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
@@ -89,7 +92,7 @@ begin
   Result := '';
   ExtensionUpdated := FileExists(ExpandConstant('{app}\{#AppExe}'));
   if ExtensionUpdated then
-    if LoadStringFromFile(ExpandConstant('{app}\browser-extension\bundle-version.txt'), InstalledExtensionVersion) then
+    if LoadStringFromFile(ExpandConstant('{app}\Extension\browser-extension\bundle-version.txt'), InstalledExtensionVersion) then
       ExtensionUpdated := Trim(InstalledExtensionVersion) <> '{#ExtensionVersion}';
   if not StopAndRestore() then
     Result := 'Donut Blocker could not restore DNS. Open the app, turn protection off, and try again.';

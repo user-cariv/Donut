@@ -163,7 +163,7 @@
                                                    Foreground="{StaticResource Accent2Brush}">brave://extensions/</Hyperlink>
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="Open Chrome extensions or click a browser link to view its shortcut in File Explorer, then double-click it. Turn on Developer mode, choose Load unpacked, and select the browser-extension folder (default: C:\Program Files\Donut Blocker\browser-extension). After app updates, click Reload in the extension popup."/>
+                                               Text="Open Chrome extensions to view the Extension folder, then double-click Open Chrome Extensions. In Chrome, choose Load unpacked and select browser-extension (default: C:\Program Files\Donut Blocker\Extension\browser-extension). Edge and Brave links open their extensions pages directly. After app updates, click Reload in the extension popup."/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button x:Name="BtnOpenChromeExtensions" Style="{StaticResource PrimaryButton}"
