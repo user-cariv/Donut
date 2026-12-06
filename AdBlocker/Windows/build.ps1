@@ -39,6 +39,15 @@ try {
     Set-Content -LiteralPath (Join-Path $extensionOutput 'bundle-version.txt') -Value $extensionManifest.version -Encoding ascii
     Write-Host "Bundled browser extension v$($extensionManifest.version) in .\publish\browser-extension" -ForegroundColor Green
 
+    $browserLinksSource = Join-Path $PSScriptRoot 'browser-extension-links'
+    if (!(Test-Path -LiteralPath $browserLinksSource -PathType Container)) {
+        throw "Browser extension shortcuts not found: $browserLinksSource"
+    }
+    $browserLinksOutput = Join-Path $PSScriptRoot 'publish\browser-extension-links'
+    New-Item -ItemType Directory -Path $browserLinksOutput -Force | Out-Null
+    Get-ChildItem -LiteralPath $browserLinksSource -File |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $browserLinksOutput -Force }
+
     $iscc = @(
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
         "$env:ProgramFiles\Inno Setup 6\ISCC.exe",

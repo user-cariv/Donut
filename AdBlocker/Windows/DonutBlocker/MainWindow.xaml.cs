@@ -11,7 +11,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Navigation;
 using System.Windows.Threading;
-using Microsoft.Win32;
 using DonutBlocker.Services;
 
 namespace DonutBlocker;
@@ -21,8 +20,9 @@ public partial class MainWindow : Window
     private readonly ProtectionController _pc;
     private readonly ObservableCollection<string> _recent = new();
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(15) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private UpdateInfo? _update;
+    private bool _checkingForUpdates;
 
     public bool AllowClose { get; set; }
 
@@ -45,10 +45,10 @@ public partial class MainWindow : Window
         _uiTimer.Start();
         RefreshLive();
 
-        // Check shortly after startup and periodically while the app remains open.
+        // Check shortly after startup and frequently while the app remains open.
         _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
         _updateTimer.Start();
-        _ = Task.Delay(TimeSpan.FromSeconds(12)).ContinueWith(
+        _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(
             _ => Dispatcher.BeginInvoke(new Action(async () => await CheckForUpdatesAsync(false))));
     }
 
@@ -158,109 +158,46 @@ public partial class MainWindow : Window
 
     private void BtnOpenChromeExtensions_Click(object sender, RoutedEventArgs e)
     {
-        OpenChromeExtensions();
+        OpenBrowserExtensionLinks();
     }
 
-    private void ChromeExtensionsLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    private void BrowserExtensionsLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
         e.Handled = true;
-        OpenBrowserExtensions(e.Uri.Scheme);
+        OpenBrowserExtensionLinks();
     }
 
-    private void OpenChromeExtensions()
+    private void OpenBrowserExtensionLinks()
     {
-        OpenBrowserExtensions("chrome");
-    }
-
-    private void OpenBrowserExtensions(string browser)
-    {
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var (browserName, executableName, extensionsUrl, candidates) = browser.ToLowerInvariant() switch
+        var linkFolder = Path.Combine(AppContext.BaseDirectory, "browser-extension-links");
+        var chromeLink = Path.Combine(linkFolder, "Chrome Extensions.url");
+        if (!Directory.Exists(linkFolder) || !File.Exists(chromeLink))
         {
-            "chrome" => ("Google Chrome", "chrome.exe", "chrome://extensions/", new[]
-            {
-                Path.Combine(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
-                Path.Combine(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
-                Path.Combine(localAppData, "Google", "Chrome", "Application", "chrome.exe")
-            }),
-            "edge" => ("Microsoft Edge", "msedge.exe", "edge://extensions/", new[]
-            {
-                Path.Combine(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(localAppData, "Microsoft", "Edge", "Application", "msedge.exe")
-            }),
-            "brave" => ("Brave", "brave.exe", "brave://extensions/", new[]
-            {
-                Path.Combine(programFiles, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
-                Path.Combine(programFilesX86, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
-                Path.Combine(localAppData, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
-            }),
-            _ => throw new ArgumentOutOfRangeException(nameof(browser), browser, "Unsupported browser.")
-        };
+            MessageBox.Show(this,
+                "The browser shortcuts are missing. Repair or reinstall Donut Blocker to restore them.",
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
 
         try
         {
-            var browserPath = FindBrowserExecutable(executableName, candidates);
-            if (browserPath == null)
-            {
-                MessageBox.Show(this, $"Couldn't find {browserName}. Open {extensionsUrl} manually.",
-                    "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var browserDirectory = Path.GetDirectoryName(browserPath);
-            if (browserDirectory == null)
-                throw new InvalidOperationException($"{browserName}'s installation folder could not be determined.");
-
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = browserPath,
-                WorkingDirectory = browserDirectory,
-                UseShellExecute = false
-            };
-            startInfo.ArgumentList.Add("--no-first-run");
-            startInfo.ArgumentList.Add("--no-default-browser-check");
-            startInfo.ArgumentList.Add("--new-window");
-            startInfo.ArgumentList.Add(extensionsUrl);
-            Process.Start(startInfo);
+            Process.Start(new ProcessStartInfo { FileName = linkFolder, UseShellExecute = true });
         }
         catch (Win32Exception ex)
         {
-            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
+            MessageBox.Show(this, "Couldn't open the browser shortcut folder: " + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (InvalidOperationException ex)
         {
-            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
+            MessageBox.Show(this, "Couldn't open the browser shortcut folder: " + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
         {
-            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
+            MessageBox.Show(this, "Couldn't open the browser shortcut folder: " + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
-    }
-
-    private static string? FindBrowserExecutable(string executableName, string[] candidates)
-    {
-        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-        {
-            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-            {
-                using var root = RegistryKey.OpenBaseKey(hive, view);
-                using var appPath = root.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{executableName}");
-                var registeredPath = appPath?.GetValue(null) as string;
-                if (!string.IsNullOrWhiteSpace(registeredPath))
-                {
-                    var path = Environment.ExpandEnvironmentVariables(registeredPath.Trim().Trim('"'));
-                    if (File.Exists(path)) return path;
-                }
-            }
-        }
-
-        return candidates.FirstOrDefault(File.Exists);
     }
 
     // ---------- Live state ----------
@@ -383,39 +320,54 @@ public partial class MainWindow : Window
 
     private async Task CheckForUpdatesAsync(bool manual)
     {
-        if (!UpdateService.IsConfigured)
+        if (_checkingForUpdates)
         {
-            if (manual) UpdateMsg.Text = "Install Donut AdBlocker to receive automatic update checks.";
+            if (manual) UpdateMsg.Text = "An update check is already in progress.";
             return;
         }
 
-        var info = await UpdateService.CheckAsync();
-        if (info == null)
+        _checkingForUpdates = true;
+        try
         {
-            if (manual) UpdateMsg.Text = "You're up to date.";
-            return;
-        }
-
-        _update = info;
-        UpdateTitle.Text = "Update available · v" + info.Version.ToString();
-        UpdateNotes.Text = string.IsNullOrWhiteSpace(info.Notes) ? "A new version of Donut Blocker is ready." : info.Notes;
-        UpdateBanner.Visibility = Visibility.Visible;
-        if (!manual && !string.Equals(_pc.S.LastNotifiedUpdateVersion, info.Version.ToString(), StringComparison.OrdinalIgnoreCase))
-        {
-            _pc.S.LastNotifiedUpdateVersion = info.Version.ToString();
-            try
+            if (!UpdateService.IsConfigured)
             {
-                _pc.S.Save(required: true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or System.Text.Json.JsonException)
-            {
-                UpdateMsg.Text = $"Update notification history could not be saved: {ex.Message}";
+                if (manual) UpdateMsg.Text = "Install Donut AdBlocker to receive automatic update checks.";
+                return;
             }
 
-            if (Application.Current is App app)
-                app.NotifyUpdateAvailable(info.Version);
+            var info = await UpdateService.CheckAsync();
+            if (info == null)
+            {
+                if (manual) UpdateMsg.Text = "You're up to date.";
+                return;
+            }
+
+            _update = info;
+            UpdateTitle.Text = "Update available · v" + info.Version.ToString();
+            UpdateNotes.Text = string.IsNullOrWhiteSpace(info.Notes) ? "A new version of Donut Blocker is ready." : info.Notes;
+            UpdateBanner.Visibility = Visibility.Visible;
+            if (!manual && !string.Equals(_pc.S.LastNotifiedUpdateVersion, info.Version.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                _pc.S.LastNotifiedUpdateVersion = info.Version.ToString();
+                try
+                {
+                    _pc.S.Save(required: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or System.Text.Json.JsonException)
+                {
+                    UpdateMsg.Text = $"Update notification history could not be saved: {ex.Message}";
+                }
+
+                if (Application.Current is App app)
+                    app.NotifyUpdateAvailable(info.Version);
+            }
+
+            if (manual) UpdateMsg.Text = "Version " + info.Version.ToString() + " is available.";
         }
-        if (manual) UpdateMsg.Text = "Version " + info.Version.ToString() + " is available.";
+        finally
+        {
+            _checkingForUpdates = false;
+        }
     }
 
     private async void BtnUpdateNow_Click(object sender, RoutedEventArgs e)
