@@ -29,26 +29,20 @@ cd Windows
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-This publishes a single self-contained `publish\DonutBlocker.exe` and, if Inno Setup is installed,
+This publishes a self-contained app in `publish\` and, if Inno Setup is installed,
 `installer-output\Donut Blocker Setup.exe`.
 
 For a quick test run: `dotnet run --project DonutBlocker` from an **administrator** terminal.
 
-> **Status:** this code was written without a .NET compiler available, so it has not been compiled or run
-> yet. If the first build reports an error, send me the message and I'll fix it.
-
 ## In-app updates
 
-1. Host `windows-update.json` somewhere public (a GitHub "raw" link works) and put its address in
-   `DonutBlocker\Services\UpdateService.cs` (`UpdateUrl`).
-2. To ship a new version: raise `<Version>` in `DonutBlocker.csproj` and `AppVersion` in `installer.iss`, run
-   `build.ps1`, upload the new `Donut Blocker Setup.exe`, then raise `version` and set `download` in your
-   hosted `windows-update.json`.
-3. `build.ps1` prints the installer's **SHA-256**; put it in `windows-update.json` as `sha256`. The installer
-   runs with administrator rights, so the app **refuses** any update that isn't served over HTTPS or whose
-   hash doesn't match. Ideally also code-sign the installer.
-4. Every installed copy checks at start and every 6 hours, shows an "Update available" banner, downloads the
-   installer, verifies it and installs it in place. Nobody has to download it again by hand.
+Set `<Version>` in `DonutBlocker.csproj` for each release. GitHub Pages builds the installer from this version
+and publishes the package and its SHA-256 in the official Windows update feed. An installed copy checks at
+start and every six hours. When you choose **Update now**, the app verifies the installer, restores DNS,
+and restarts after the in-place upgrade.
+
+Uninstall from Windows Settings. The uninstaller stops the app, restores the recorded DNS settings before
+removing files, unregisters the startup task, and removes its local settings and update cache.
 
 ## If the internet stops working
 

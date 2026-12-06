@@ -31,10 +31,13 @@ Ad, tracker and YouTube ad blocker for Chrome and Edge (Manifest V3).
 
 - **Web Store install**: Chrome/Edge update the extension automatically. Donut Blocker also
   checks every 6 hours and shows a "Restart" banner in the popup.
-- **Direct install**: host `update.json` (a GitHub raw URL works) and set `UPDATE_URL` in
-  `updater.js`. To ship an update: bump `version` in `manifest.json`, upload the new zip, then
-  bump `version` and `download` in your hosted `update.json`. Users see an "Update available"
-  banner in the popup within 6 hours.
+- **Direct install**: the popup checks the official download feed at install and periodically afterward.
+  When it offers an update, unzip the new download into the same extension folder and click **Reload**
+  in Chrome or Edge. Keeping the folder in place preserves extension settings. The Pages build
+  publishes the archive and feed using the version in `manifest.json`.
+
+To uninstall a direct installation, choose **Remove** in the browser’s extension settings, delete the
+extracted folder, and refresh any open pages.
 
 ## v1.1 features
 
