@@ -25,7 +25,8 @@ Ad, tracker and YouTube ad blocker for Chrome and Edge (Manifest V3).
   the toolbar badge work in all cases.
 - YouTube changes its player often, so `youtube.js` may need small updates over time.
 - To add more domains, append entries to the JSON files in `rules/` with a unique `id`.
-- Blocking the page itself (main frame) is never done, only third-party requests.
+- The ad rules block known pop-up destinations when they open in a tab. Ordinary page navigation continues to work.
+- To use Donut AdBlocker in Chrome Incognito or Edge InPrivate, enable the browser’s private-window permission for the extension.
 
 ## Updates
 

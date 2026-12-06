@@ -1069,5 +1069,28 @@
     "other"
    ]
   }
+ },
+ {
+  "id": 52,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "requestDomains": ["brightfuturedev.surf"],
+   "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "image"]
+  }
+ },
+ {
+  "id": 53,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "requestDomains": ["onclickads.net", "popads.net", "popcash.net"],
+   "domainType": "thirdParty",
+   "resourceTypes": ["main_frame"]
+  }
  }
 ]
