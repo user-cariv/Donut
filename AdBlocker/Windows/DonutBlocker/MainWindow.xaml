@@ -296,6 +296,18 @@
                             <RadioButton x:Name="UpQuad9" Style="{StaticResource PillRadio}" GroupName="up" Content="Quad9"/>
                         </WrapPanel>
 
+                        <TextBlock Text="Browser extension" Style="{StaticResource SectionLabel}"/>
+                        <Border Style="{StaticResource Panel}" Padding="18,14">
+                            <StackPanel>
+                                <TextBlock Text="Block video ads in Chrome and Edge" Style="{StaticResource RowTitle}"/>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0"
+                                           Text="The extension is installed beside Donut Blocker and refreshed with app updates. Reload the unpacked extension after updates; Chrome auto-updates require a Chrome Web Store listing."/>
+                                <Button x:Name="BtnOpenExtensionFolder" Style="{StaticResource PillButton}"
+                                        Content="Open extension folder" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                        Click="BtnOpenExtensionFolder_Click"/>
+                            </StackPanel>
+                        </Border>
+
                         <TextBlock Text="Updates" Style="{StaticResource SectionLabel}"/>
                         <Border Style="{StaticResource Panel}" Padding="18,14">
                             <StackPanel>

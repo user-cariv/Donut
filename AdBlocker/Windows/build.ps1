@@ -11,6 +11,33 @@ try {
         -p:DebugType=None -o .\publish
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
+    $extensionSource = Join-Path $PSScriptRoot '..\Extension'
+    $extensionManifestPath = Join-Path $extensionSource 'manifest.json'
+    if (!(Test-Path -LiteralPath $extensionManifestPath -PathType Leaf)) {
+        throw "Browser extension manifest not found: $extensionManifestPath"
+    }
+
+    $extensionManifest = Get-Content -LiteralPath $extensionManifestPath -Raw | ConvertFrom-Json
+    if ($extensionManifest.manifest_version -ne 3 -or $extensionManifest.version -notmatch '^\d+\.\d+\.\d+$') {
+        throw 'Invalid browser extension manifest'
+    }
+
+    foreach ($requiredFile in @('background.js', 'popup.html', 'rules\ads.json')) {
+        if (!(Test-Path -LiteralPath (Join-Path $extensionSource $requiredFile) -PathType Leaf)) {
+            throw "Required browser extension file not found: $requiredFile"
+        }
+    }
+
+    $extensionOutput = Join-Path $PSScriptRoot 'publish\browser-extension'
+    if (Test-Path -LiteralPath $extensionOutput) {
+        Remove-Item -LiteralPath $extensionOutput -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $extensionOutput -Force | Out-Null
+    Get-ChildItem -LiteralPath $extensionSource -Force |
+        Where-Object { $_.Name -notin @('README.md', 'update.json') } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $extensionOutput -Recurse -Force }
+    Write-Host "Bundled browser extension v$($extensionManifest.version) in .\publish\browser-extension" -ForegroundColor Green
+
     $iscc = @(
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
         "$env:ProgramFiles\Inno Setup 6\ISCC.exe",

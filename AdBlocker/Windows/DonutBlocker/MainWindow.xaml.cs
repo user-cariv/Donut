@@ -1,6 +1,8 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -117,6 +119,37 @@ public partial class MainWindow : Window
         _pc.S.Upstream = name;
         _pc.S.Save();
         _pc.RefreshUpstream();
+    }
+
+    private void BtnOpenExtensionFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var extensionDirectory = Path.Combine(AppContext.BaseDirectory, "browser-extension");
+        if (!Directory.Exists(extensionDirectory))
+        {
+            MessageBox.Show(this,
+                "The browser extension files are missing. Repair or reinstall Donut Blocker to restore them.",
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = extensionDirectory,
+                UseShellExecute = true
+            });
+        }
+        catch (Win32Exception ex)
+        {
+            MessageBox.Show(this, "Couldn't open the browser extension folder: " + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(this, "Couldn't open the browser extension folder: " + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     // ---------- Live state ----------

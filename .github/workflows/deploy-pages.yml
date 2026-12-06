@@ -263,6 +263,15 @@ jobs:
           if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $installed 'DonutBlocker.exe'))) {
             throw 'Donut AdBlocker setup did not install the application'
           }
+          $installedExtensionManifest = Join-Path $installed 'browser-extension\manifest.json'
+          $sourceExtensionManifest = Get-Content -LiteralPath 'AdBlocker/Extension/manifest.json' -Raw | ConvertFrom-Json
+          if (!(Test-Path -LiteralPath $installedExtensionManifest -PathType Leaf)) {
+            throw 'Donut AdBlocker setup did not install the browser extension'
+          }
+          $installedExtension = Get-Content -LiteralPath $installedExtensionManifest -Raw | ConvertFrom-Json
+          if ($installedExtension.version -ne $sourceExtensionManifest.version) {
+            throw 'Installed browser extension version does not match the source'
+          }
           $entry = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6F2A7C1E-3B7D-4E55-9C0A-D07B10CCB001}_is1'
           if ($entry.DisplayName -cne 'Donut Blocker' -or $entry.DisplayVersion -ne $version) {
             throw "Unexpected installed app name or version: $($entry.DisplayName) / $($entry.DisplayVersion)"
