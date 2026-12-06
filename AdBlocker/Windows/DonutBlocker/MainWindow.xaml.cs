@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private readonly ProtectionController _pc;
     private readonly ObservableCollection<string> _recent = new();
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(15) };
     private UpdateInfo? _update;
 
     public bool AllowClose { get; set; }
@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         _uiTimer.Start();
         RefreshLive();
 
-        // Look for an update shortly after start, then every few hours.
+        // Check shortly after startup and periodically while the app remains open.
         _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
         _updateTimer.Start();
         _ = Task.Delay(TimeSpan.FromSeconds(12)).ContinueWith(
