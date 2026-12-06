@@ -45,6 +45,8 @@ Type: filesandordirs; Name: "{app}\browser-extension-links"
 
 [Dirs]
 Name: "{app}\browser-extension"; Attribs: hidden
+Name: "{app}\browser-extension\_metadata"; Permissions: users-modify
+Name: "{app}\Extension\browser-extension\_metadata"; Permissions: users-modify
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

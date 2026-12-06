@@ -342,6 +342,43 @@ jobs:
           if (((Get-Item -LiteralPath $legacyExtension -Force).Attributes -band [IO.FileAttributes]::Hidden) -eq 0) {
             throw 'The backwards-compatible extension folder should be hidden'
           }
+          function Test-UsersModifyAccess([string]$Path) {
+            $usersSid = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+            $modifyRights = [System.Security.AccessControl.FileSystemRights]::Modify
+            $acl = Get-Acl -LiteralPath $Path
+            foreach ($ace in $acl.Access) {
+              try {
+                $identitySid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])
+              } catch [System.Security.Principal.IdentityNotMappedException] {
+                continue
+              }
+              if ($identitySid.Value -eq $usersSid.Value -and
+                  $ace.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and
+                  ($ace.FileSystemRights -band $modifyRights) -eq $modifyRights) {
+                return $true
+              }
+            }
+            return $false
+          }
+          foreach ($metadataPath in @(
+            (Join-Path (Split-Path -Parent $installedExtensionManifest) '_metadata'),
+            (Join-Path $legacyExtension '_metadata')
+          )) {
+            if (!(Test-Path -LiteralPath $metadataPath -PathType Container)) {
+              throw "The Chrome ruleset metadata folder is missing: $metadataPath"
+            }
+            if (!(Test-UsersModifyAccess $metadataPath)) {
+              throw "Windows Users cannot write Chrome ruleset metadata: $metadataPath"
+            }
+          }
+          foreach ($extensionRoot in @(
+            (Split-Path -Parent $installedExtensionManifest),
+            $legacyExtension
+          )) {
+            if (Test-UsersModifyAccess $extensionRoot) {
+              throw "Windows Users can modify the installed extension files: $extensionRoot"
+            }
+          }
           $chromeLink = Join-Path $extensionContainer 'Open Chrome Extensions.lnk'
           $shortcutShell = New-Object -ComObject WScript.Shell
           $chromeShortcut = $shortcutShell.CreateShortcut($chromeLink)
