@@ -27,7 +27,6 @@ body.dark-mode .nav, body.dark-mode .proof, body.dark-mode .glass-card { backgro
 body.dark-mode .brand-mark span { background: var(--cream); }
 body.dark-mode .button-primary { background: #fff4ec; color: #211915; box-shadow: 0 12px 25px #0006; }
 body.dark-mode .button-primary span { color: #bd542b; }
-.scroll-progress { position: fixed; top: 0; left: 0; width: 0; height: 3px; z-index: 50; background: linear-gradient(90deg, #f47b32, #fb614d); box-shadow: 0 0 12px #f47b3299; }
 a { color: inherit; text-decoration: none; }
 .shell { width: min(1180px, calc(100% - 64px)); margin: 0 auto; }
 .ambient { position: fixed; width: 620px; height: 620px; border-radius: 50%; filter: blur(80px); opacity: .32; pointer-events: none; z-index: -1; }

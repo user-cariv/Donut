@@ -47,14 +47,6 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !downloadModal.hidden) closeDownload();
 });
 
-const progress = document.querySelector(".scroll-progress");
-const updateProgress = () => {
-  const max = document.documentElement.scrollHeight - window.innerHeight;
-  progress.style.width = `${max > 0 ? (window.scrollY / max) * 100 : 0}%`;
-};
-window.addEventListener("scroll", updateProgress, { passive: true });
-updateProgress();
-
 document.querySelectorAll(".format-tile").forEach((tile) => {
   tile.addEventListener("click", () => {
     document.querySelectorAll(".format-tile").forEach((item) => item.classList.remove("is-selected"));
