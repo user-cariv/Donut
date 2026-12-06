@@ -62,17 +62,7 @@
       <p class="boost-note"><strong>Usenet:</strong> choose a local <code>.nzb</code> file and enter your provider's TLS settings. Donut Boost downloads yEnc articles across selected links and checks their CRCs and file coverage. Use separate tools for PAR repair or archive extraction.</p>
       <p class="boost-note">The main gauge shows total received network traffic. <strong>System Merge</strong> starts automatically after Windows administrator approval and shares new connections across working links. The System Log records when it’s waiting for another link. The Wi-Fi speed limit applies to Donut downloads and to Wi-Fi traffic routed by System Merge. Use the Windows notification area to reopen or exit Donut Boost.</p>
       <p class="boost-note">Setup help: <a href="https://support.google.com/android/answer/9059108" target="_blank" rel="noopener">Android USB tethering</a> · <a href="https://support.apple.com/en-gb/111785" target="_blank" rel="noopener">iPhone Personal Hotspot on Windows</a>. Multi-connection speed depends on the server supporting byte-range downloads. Links without that support may not benefit from combined connections and can fail.</p>
-      <section class="boost-extension-guide" id="chrome-extension" aria-labelledby="boost-extension-title">
-        <h3 id="boost-extension-title">Donut Boost Chrome extension</h3>
-        <p><strong>Send to Donut Boost</strong> adds a right-click option in Chrome and Edge for file links, photos, videos, audio, and magnet links. The Windows app downloads media available through a direct link. On the first YouTube download, Donut Boost sets up and verifies its video tools automatically.</p>
-        <ol>
-          <li><strong>Find the bundled extension.</strong> Install Donut Boost for Windows and click <strong>Browser extension</strong> in the app to open its folder.</li>
-          <li><strong>Add it to Chrome.</strong> Open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, and click <strong>Load unpacked</strong>. Select the extension folder. In Edge, use <code>edge://extensions</code>.</li>
-          <li><strong>Send an item.</strong> Right-click a file link or media item, then choose <strong>Send to Donut Boost</strong>. In the app, click <strong>Download</strong>.</li>
-        </ol>
-        <p>You can also paste a link into the pinned extension. When Donut Boost updates, the bundled extension files update with it. Click <strong>Reload</strong> on the extension card to apply the changes.</p>
-        <p>Already have a <code>.torrent</code> or <code>.nzb</code> file? Click <strong>Torrent / NZB</strong> in the app, select the file, and click <strong>Download</strong>.</p>
-      </section>
+      <p class="boost-note"><strong>Browser extension &amp; media:</strong> <strong>Send to Donut Boost</strong> adds a right-click option in Chrome, Edge, and Brave for file links, photos, videos, audio, and magnet links, or lets you paste a link into the pinned extension popup before clicking <strong>Download</strong> in the app. On the first YouTube download, Donut Boost sets up and verifies its video tools automatically. Already have a <code>.torrent</code> or <code>.nzb</code> file? Click <strong>Torrent / NZB</strong> in the app, select the file, and click <strong>Download</strong>.</p>
 
       <article class="boost-game-card">
         <div class="boost-game-copy">
@@ -288,12 +278,18 @@
           <li>
             <a class="product-download-row" href="Donut%20Boost%20Chrome%20Extension.zip?v=1.0.10" download>
               <span class="product-download-icon product-download-icon-browser" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9h18" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-              <span class="product-download-platform"><strong>Chrome extension</strong><small>For Chrome and Edge &middot; ZIP download</small></span>
+              <span class="product-download-platform"><strong>Browser extension</strong><small>Latest Chrome, Edge, and Brave (Chromium) &middot; ZIP download</small></span>
               <span class="product-download-arrow" aria-hidden="true">&#8595;</span>
             </a>
-            <p class="product-download-detail"><a href="#chrome-extension">Chrome extension setup guide</a></p>
           </li>
         </ul>
+        <details class="product-download-detail">
+          <summary>Install, update, or remove the browser extension</summary>
+          <p>Windows app users can choose <strong>Browser extension</strong> in Donut Boost to open the <code>browser-extension</code> folder in File Explorer. Double-click <strong>Open Chrome Extensions</strong> to open Chrome's extensions page, then turn on Developer mode and choose <strong>Load unpacked</strong>. Select <code>Select this folder to unpack in chrome extension</code> inside <code>browser-extension</code> (default: <code>C:\Program Files\Donut Boost\browser-extension\Select this folder to unpack in chrome extension</code>). Otherwise, unzip the download and open <code>chrome://extensions</code>, <code>edge://extensions</code>, or <code>brave://extensions</code>.</p>
+          <p>The Windows app refreshes its bundled extension files when the app updates. If your browser uses the app's extension folder, open the extension popup and click <strong>Reload extension</strong> (or <strong>Reload</strong> on the extension card) to apply the new files. For a standalone ZIP install, replace the files in the same folder and reload it from the browser's extension settings. A Chrome Web Store listing is not published yet, so Chrome browser-managed automatic updates are not available.</p>
+          <p>For Chrome Incognito, Edge InPrivate, or Brave private windows, open the extension’s <strong>Details</strong> in your browser and allow it to run in private windows. Browser sign-in handoff stays turned off in private browsing.</p>
+          <p>To uninstall, select <strong>Remove</strong> in the browser, delete the extracted folder if you installed from the ZIP, and refresh open tabs.</p>
+        </details>
       </div>
     </section>
   </main>
