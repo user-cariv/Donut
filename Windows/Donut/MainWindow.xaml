@@ -122,6 +122,7 @@
                   Width="104"
                   FontSize="11"
                   Click="ChangeShortcut_Click"/>
+<Button Content="Usage statistics" Style="{StaticResource IconButton}" Width="100" FontSize="11" Click="UsageAnalytics_Click"/>
           <Button Style="{StaticResource IconButton}" Content="—" Click="Minimize_Click"/>
           <Button Style="{StaticResource IconButton}" Content="×" FontSize="20" Click="Close_Click"/>
         </StackPanel>

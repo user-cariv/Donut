@@ -6,10 +6,28 @@
   document.body.append(status);
 
   let dismissTimer;
+  function countDownload(link) {
+    const config = window.DONUT_SUPABASE_CONFIG;
+    const product = document.body.dataset.analyticsProduct;
+    const label = link.querySelector("strong")?.textContent.trim();
+    const platform = { Windows: "windows", macOS: "macos", Android: "android",
+      "Browser extension": "browser-extension", "Chrome extension": "browser-extension" }[label];
+    if (!product || !platform || !config?.publishableKey ||
+        navigator.globalPrivacyControl || navigator.doNotTrack === "1") return;
+    const version = new URL(link.href).pathname.match(/(?:^|[\/-])v?(\d+\.\d+(?:\.\d+){0,2})(?=[\/.]|$)/)?.[1] ?? "";
+    void fetch(config.url + "/rest/v1/rpc/record_donut_analytics", {
+      method: "POST", keepalive: true,
+      headers: { apikey: config.publishableKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_kind: "download_click", p_product: product, p_platform: platform,
+        p_version: version, p_event_id: crypto.randomUUID() })
+    }).catch(() => {});
+  }
+
   document.addEventListener("click", (event) => {
     const download = event.target.closest("a.product-download-row, a.download-choice");
     if (!download || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
+    countDownload(download);
     clearTimeout(dismissTimer);
     status.hidden = false;
     status.textContent = "Your Donut download is starting\u2026";

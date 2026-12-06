@@ -91,11 +91,13 @@ struct ProtectionView: View {
                 }
             }
             if !status.isEmpty { Text(status).font(.callout).textSelection(.enabled) }
+            Button("Usage Statistics") { DonutUsage.configure() }
             Button("Uninstall " + product, role: .destructive) { showUninstall = true }
         }
         .padding(25)
         .frame(minWidth: 470, minHeight: 305)
         .disabled(busy)
+        .onAppear { if protected { DonutUsage.recordActivity() } }
         .confirmationDialog("Uninstall " + product + "?", isPresented: $showUninstall, titleVisibility: .visible) {
             Button("Uninstall", role: .destructive) { change("uninstall") }
         } message: {
@@ -116,7 +118,11 @@ struct ProtectionView: View {
                 }
                 try await Task.detached { try authorizedChange(action) }.value
                 protected = protectionIsOn()
-                if action == "uninstall" { NSApplication.shared.terminate(nil) }
+                if protected { DonutUsage.recordActivity() }
+                if action == "uninstall" {
+                    DonutUsage.clear()
+                    NSApplication.shared.terminate(nil)
+                }
             } catch {
                 protected = protectionIsOn()
                 status = error.localizedDescription

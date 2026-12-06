@@ -238,6 +238,7 @@ final class RadialWindowManager: NSObject {
                 }
                 self.conversionTask = nil
                 if result.0 > 0 {
+                    DonutUsage.recordActivity()
                     NSSound(named: "Glass")?.play()
                     self.hudModel.status = .done(
                         converted: result.0,

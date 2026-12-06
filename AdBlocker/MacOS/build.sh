@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-version=1.0.0
+version=1.0.1
 output="${1:?Specify an output directory}"
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
@@ -13,7 +13,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 for arch in x86_64 arm64; do
   xcrun swiftc -swift-version 5 -parse-as-library -O -target "$arch-apple-macos13.0" \
-    DonutAdBlocker.swift -o "$stage/DonutAdBlocker-$arch"
+    DonutAdBlocker.swift UsageAnalytics.swift -o "$stage/DonutAdBlocker-$arch"
 done
 xcrun lipo -create "$stage/DonutAdBlocker-x86_64" "$stage/DonutAdBlocker-arm64" \
   -output "$app/Contents/MacOS/DonutAdBlocker"

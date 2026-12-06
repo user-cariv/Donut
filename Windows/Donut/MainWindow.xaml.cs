@@ -53,9 +53,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string SelectedFormatLabel =>
         selectedFormat is null ? "Choose a format first" : $"Convert to {selectedFormat.Value.DisplayName()}";
 
+    private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+
+    private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
     public MainWindow(Action changeShortcut)
     {
         InitializeComponent();
+        _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "convert", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Donut"));
         this.changeShortcut = changeShortcut;
         DataContext = this;
     }

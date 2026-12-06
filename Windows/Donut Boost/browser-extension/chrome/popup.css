@@ -86,3 +86,5 @@ svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-wi
 @media (prefers-reduced-motion: reduce){
   .auto summary svg,.track,.track::after{transition:none}
 }
+
+.usage-option { display: flex; gap: 6px; align-items: center; margin: 8px 12px; font-size: 12px; }

@@ -35,4 +35,7 @@
   <Target Name="VerifyWpfRuntime" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
     <Error Condition="!Exists('$(PublishDir)Accessibility.dll')" Text="The self-contained WPF runtime is missing Accessibility.dll, which is required to open tooltips." />
   </Target>
+  <ItemGroup>
+    <Compile Include="../../Analytics/WindowsUsage.cs" Link="WindowsUsage.cs" />
+  </ItemGroup>
 </Project>

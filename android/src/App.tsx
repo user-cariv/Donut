@@ -50,6 +50,8 @@ import { extractPagesFromPdf } from './utils/pdfExtractor';
 
 const WEBSITE_URL = 'https://user-cariv.github.io/Donut-Convert/';
 
+const nativeUsage = (window as Window & { DonutUsage?: { showSettings(): void; recordActivity(): void } }).DonutUsage;
+
 export default function App() {
   // Empty initial gallery as requested: user adds their own photos or PDFs
   const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
@@ -358,6 +360,7 @@ export default function App() {
 
       setCurrentJobResults(results);
       setConvertedFiles((prev) => [...results, ...prev]);
+      if (results.length > 0) nativeUsage?.recordActivity();
     } catch (err) {
       setConversionProgress({
         status: 'error',
@@ -387,6 +390,7 @@ export default function App() {
 
       setCurrentJobResults(results);
       setConvertedFiles((prev) => [...results, ...prev]);
+      if (results.length > 0) nativeUsage?.recordActivity();
     } catch (err) {
       setConversionProgress({
         status: 'error',
@@ -487,6 +491,11 @@ export default function App() {
           >
             Saved Files ({convertedFiles.length})
           </button>
+          {nativeUsage && (
+            <button type="button" className="text-stone-300 hover:text-white whitespace-nowrap" onClick={() => nativeUsage.showSettings()}>
+              Usage statistics
+            </button>
+          )}
           <button
             onClick={() => setShowApkGuideModal(true)}
             className="hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 text-stone-300 cursor-pointer"

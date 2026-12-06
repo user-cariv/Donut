@@ -38,9 +38,14 @@ public partial class MainWindow : Window
     private sealed record SpeedLimits(Dictionary<string, long>? DataLimits, Dictionary<string, long>? DailyLimits,
         [property: JsonPropertyName("WifiMbps")] double DownloadMbps = 0, Dictionary<string, double>? SystemMergeCaps = null);
 
+    private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+
+    private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
     public MainWindow()
     {
         InitializeComponent();
+        _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "boost", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DonutBoost"));
         InitializePreviewMotion();
 
         WindowState = WindowState.Maximized;

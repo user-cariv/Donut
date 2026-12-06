@@ -23,4 +23,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Analytics/WindowsUsage.cs" Link="WindowsUsage.cs" />
+  </ItemGroup>
 </Project>

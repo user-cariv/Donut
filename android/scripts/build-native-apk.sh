@@ -59,8 +59,8 @@ cat << 'EOF' > "$WORK_DIR/AndroidManifest.xml"
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.donutconvert.app"
-    android:versionCode="3"
-    android:versionName="1.3.0">
+    android:versionCode="4"
+    android:versionName="1.3.1">
 
     <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="36" />
 
@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
+        webView.addJavascriptInterface(new DonutUsage(this), "DonutUsage");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -256,12 +257,13 @@ aapt package -f -m \
   -I "$ANDROID_JAR"
 
 echo "2. Compiling Java sources with javac..."
+cp native/DonutUsage.java "$WORK_DIR/src/com/donutconvert/app/DonutUsage.java"
 javac -source 1.8 -target 1.8 \
   -bootclasspath "$ANDROID_JAR" \
   -cp "$ANDROID_JAR" \
   -d "$WORK_DIR/obj" \
   "$WORK_DIR/gen/com/donutconvert/app/R.java" \
-  "$WORK_DIR/src/com/donutconvert/app/MainActivity.java"
+  "$WORK_DIR/src/com/donutconvert/app/MainActivity.java" "$WORK_DIR/src/com/donutconvert/app/DonutUsage.java"
 
 echo "3. Converting bytecode to Dalvik classes.dex with dx..."
 if [[ "$(basename "$DX")" == "d8" ]]; then

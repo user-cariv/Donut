@@ -21,7 +21,14 @@ The privacy statement below describes the apps' observed behavior:
   HTTP/HTTPS proxy to bond configured network adapters and accelerate downloads.
   It downloads the user-selected URL, binds traffic to selected adapters, stores
   license/trial state locally, and identifies the local PC for bound licenses.
-  It opens the Donut website and does not intentionally collect analytics.
+  It opens the Donut website.
+- **Optional usage statistics:** Donut apps and browser extensions can send a daily
+  activity check-in after you enable **Usage statistics**. It includes a random
+  installation ID, product, platform, and version. It does not include your
+  Donut account, filenames, conversion results, visited URLs, or blocked domains.
+  The same setting lets you turn reporting off.
+- Download buttons on Donut’s product pages report aggregate click counts.
+  Browsers sending Global Privacy Control or Do Not Track are excluded from that count.
 - The website is hosted by GitHub Pages and GitHub may process ordinary request
   logs. Downloaded release assets are hosted by GitHub Releases.
 

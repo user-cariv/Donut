@@ -11,6 +11,11 @@ struct DonutBoostApp: App {
         }
         .defaultSize(width: 1160, height: 710)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(after: .appSettings) {
+                Button("Usage Statistics") { DonutUsage.configure() }
+            }
+        }
     }
 }
 
@@ -61,6 +66,9 @@ private struct Dashboard: View {
         }
         .animation(reducedMotion ? nil : .smooth(duration: 0.25), value: page)
         .onOpenURL(perform: receiveLink)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            DonutUsage.recordActivity()
+        }
         .onChange(of: transfers.phase) { _, _ in transfers.startQueuedBrowserRequest() }
         .sheet(isPresented: $showChromeSetup) {
             VStack(alignment: .leading, spacing: 14) {

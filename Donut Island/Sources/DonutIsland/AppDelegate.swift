@@ -145,10 +145,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if inside != mouseInside {
             mouseInside = inside
             model.hoverChanged(inside)
+            if inside { DonutUsage.recordActivity() }
         }
     }
 
     // MARK: Menu bar item
+
+    @objc private func configureUsage() { DonutUsage.configure() }
 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -160,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
 
         menu.addItem(item("Open Island", #selector(openIsland)))
+        menu.addItem(item("Usage Statistics", #selector(configureUsage)))
         menu.addItem(.separator())
 
         let tests = NSMenu()

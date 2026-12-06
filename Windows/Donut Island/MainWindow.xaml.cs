@@ -106,9 +106,14 @@ public partial class MainWindow : Window
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+
+    private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
     public MainWindow()
     {
         InitializeComponent();
+        _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "island", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DonutIsland"));
         InitializeTrayIcon();
         _bars = new[] { Bar1, Bar2, Bar3, Bar4 };
         _layers = new UIElement[] { CompactLayer, MediaLayer, NotifLayer, HudLayer };

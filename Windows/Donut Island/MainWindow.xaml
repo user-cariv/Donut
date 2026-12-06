@@ -80,6 +80,7 @@
                 <ContextMenu Opened="Menu_Opened" Closed="Menu_Closed">
                     <MenuItem Header="Start with Windows" IsCheckable="True" Click="AutoStart_Click"/>
                     <MenuItem Header="Quit Donut Island" Click="Quit_Click"/>
+<MenuItem Header="Usage statistics" Click="UsageAnalytics_Click"/>
                 </ContextMenu>
             </Border.ContextMenu>
 

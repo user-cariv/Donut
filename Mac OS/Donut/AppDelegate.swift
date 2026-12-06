@@ -67,11 +67,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: "q"
         )
         quit.target = self
+        let usage = NSMenuItem(title: "Usage Statistics", action: #selector(configureUsage), keyEquivalent: "")
+        usage.target = self
+        menu.addItem(usage)
         menu.addItem(quit)
 
         item.menu = menu
         statusItem = item
     }
+
+    @objc private func configureUsage() { DonutUsage.configure() }
 
     private var accessibilityMenuTitle: String {
         AXIsProcessTrusted()

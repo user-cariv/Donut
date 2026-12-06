@@ -1,0 +1,11 @@
+.metrics { width: min(1120px, calc(100% - 48px)); margin: 48px auto; }
+.metrics h1 { font-size: clamp(2rem, 6vw, 4rem); }
+.metrics form { max-width: 360px; }
+.metrics label { display: block; margin: 12px 0; }
+.metrics input { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; }
+.metrics button { border: 0; cursor: pointer; }
+.metrics-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.metrics-table { overflow-x: auto; }
+.metrics table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.metrics th, .metrics td { border-bottom: 1px solid #8885; padding: 12px; text-align: left; }
+.metrics th:nth-child(n+4), .metrics td:nth-child(n+4) { text-align: right; font-variant-numeric: tabular-nums; }

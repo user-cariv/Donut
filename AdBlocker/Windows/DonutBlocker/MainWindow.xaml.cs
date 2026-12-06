@@ -27,9 +27,14 @@ public partial class MainWindow : Window
 
     public bool AllowClose { get; set; }
 
+    private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+
+    private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
     public MainWindow(ProtectionController pc)
     {
         InitializeComponent();
+        _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "ad-blocker", AppPaths.Root);
         _pc = pc;
 
         RecentList.ItemsSource = _recent;

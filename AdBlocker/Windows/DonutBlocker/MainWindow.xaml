@@ -289,6 +289,7 @@
                     <StackPanel Margin="4,0,28,24">
                         <TextBlock Text="Settings" Style="{StaticResource H1}"/>
                         <TextBlock Style="{StaticResource Lead}" Text="Startup, DNS and updates."/>
+<Button Content="Usage statistics" Style="{StaticResource PillButton}" HorizontalAlignment="Left" Margin="0,0,0,12" Click="UsageAnalytics_Click"/>
 
                         <Border Style="{StaticResource Panel}">
                             <StackPanel>

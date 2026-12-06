@@ -192,6 +192,7 @@
                         <Button.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Prefer Wi-Fi for Windows" Click="PreferPreviewWifi_Click"/><MenuItem Header="Check for updates" Click="CheckForUpdatesButton_Click"/>
+<MenuItem Header="Usage statistics" Click="UsageAnalytics_Click"/>
                             </ContextMenu>
                         </Button.ContextMenu>
                         <StackPanel Orientation="Horizontal">
