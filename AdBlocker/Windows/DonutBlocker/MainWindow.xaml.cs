@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Navigation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using DonutBlocker.Services;
@@ -156,6 +157,17 @@ public partial class MainWindow : Window
     }
 
     private void BtnOpenChromeExtensions_Click(object sender, RoutedEventArgs e)
+    {
+        OpenChromeExtensions();
+    }
+
+    private void ChromeExtensionsLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        OpenChromeExtensions();
+    }
+
+    private void OpenChromeExtensions()
     {
         try
         {

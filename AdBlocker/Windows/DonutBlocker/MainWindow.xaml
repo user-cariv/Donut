@@ -149,6 +149,11 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="Browser extension" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Margin="0,3,0,0" FontSize="12">
+                                        <Hyperlink NavigateUri="chrome://extensions/"
+                                                   RequestNavigate="ChromeExtensionsLink_RequestNavigate"
+                                                   Foreground="{StaticResource Accent2Brush}">chrome://extensions/</Hyperlink>
+                                    </TextBlock>
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
                                                Text="Open Chrome extensions, turn on Developer mode, and choose Load unpacked. Open the app folder and select its browser-extension subfolder (default: C:\Program Files\Donut Blocker\browser-extension). After app updates, click Reload in the extension popup."/>
                                 </StackPanel>
