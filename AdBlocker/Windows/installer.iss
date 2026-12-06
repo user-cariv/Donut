@@ -1,7 +1,7 @@
 ; Inno Setup script for Donut Blocker.  Build with build.ps1 (or open in the Inno Setup compiler).
 #define AppName "Donut Blocker"
 #ifndef AppVersion
-  #define AppVersion "1.0.1"
+  #define AppVersion "1.0.2"
 #endif
 #define AppExe "DonutBlocker.exe"
 
@@ -41,7 +41,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 ; Turn on "start with Windows" (an elevated scheduled task, so there is no prompt at every sign-in).
 Filename: "{app}\{#AppExe}"; Parameters: "--enable-startup"; Flags: runhidden waituntilterminated; Tasks: autostart
-Filename: "{app}\{#AppExe}"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent runascurrentuser
 Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent; Check: IsAppUpdate
 
 [UninstallRun]
