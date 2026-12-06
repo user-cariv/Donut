@@ -223,7 +223,7 @@
 
                 <!-- 0. In-App Auto-Update Notification Banner (Appears when new version is available) -->
                 <Border x:Name="AppUpdateBanner" Grid.Row="0" Visibility="Collapsed"
-                        MaxWidth="1100" Margin="0,0,0,12" CornerRadius="20" Background="#17120D"
+                        Margin="0,0,0,12" CornerRadius="20" Background="#17120D"
                         AutomationProperties.Name="Donut Boost update available">
                     <Border.Effect>
                         <DropShadowEffect Color="#C65B00" ShadowDepth="9" BlurRadius="32" Opacity="0.24" RenderingBias="Performance"/>
@@ -253,7 +253,7 @@
                                                FontWeight="SemiBold" Foreground="#99FFFFFF" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Text="Faster. Smarter. Steadier." Margin="0,2,0,3" FontSize="18"
                                                FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock x:Name="UpdateReleaseNotesText" MaxWidth="520" HorizontalAlignment="Left"
+                                    <TextBlock x:Name="UpdateReleaseNotesText"
                                                Foreground="#A6FFFFFF" FontSize="12" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                     <TextBlock x:Name="UpdateProgressPercentText" Visibility="Collapsed" Margin="0,4,0,0"
