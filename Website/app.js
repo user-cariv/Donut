@@ -43,15 +43,6 @@ document.querySelectorAll("[data-open-download]").forEach((trigger) => {
 document.querySelectorAll("[data-close-download]").forEach((trigger) => {
   trigger.addEventListener("click", closeDownload);
 });
-document.querySelectorAll("a.download-choice, a.platform-option").forEach((link) => {
-  link.addEventListener("click", () => {
-    const toast = document.createElement("div");
-    toast.className = "download-toast";
-    toast.textContent = "Your Donut download is starting…";
-    document.body.append(toast);
-    window.setTimeout(() => toast.remove(), 3200);
-  });
-});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !downloadModal.hidden) closeDownload();
 });

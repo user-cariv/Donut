@@ -46,9 +46,12 @@
   align-items: center;
   gap: 6px clamp(8px, 2vw, 14px);
   padding: 17px 0;
-  border-bottom: 1px solid #fff2;
   color: inherit;
   font-size: .875rem;
+}
+
+.product-download-list > li {
+  border-bottom: 1px solid #fff2;
 }
 
 .product-download-icon {
@@ -76,8 +79,7 @@
 }
 
 .product-download .product-download-platform small,
-.product-download .product-download-detail,
-.product-download .boost-download-note {
+.product-download .product-download-detail {
   color: #cbbfba;
   font-size: .8125rem;
   line-height: 1.5;
@@ -87,10 +89,8 @@
   margin: 12px 0 0;
 }
 
-.product-download-row .product-download-detail,
-.product-download .boost-download-note {
-  grid-column: 2 / -1;
-  margin: 0;
+.product-download-list .product-download-detail {
+  margin: 0 0 12px calc(39px + clamp(8px, 2vw, 14px));
 }
 
 .product-download-detail a {
@@ -99,10 +99,8 @@
   text-underline-offset: 2px;
 }
 
-.product-download .product-download-action,
-.product-download .product-download-status,
-.product-download .boost-download-status,
-.product-download .boost-download-actions > a.hub-button {
+.product-download-arrow,
+.product-download-status {
   justify-self: end;
   margin: 0;
   color: #ff9a62;
@@ -112,42 +110,43 @@
   text-transform: uppercase;
 }
 
-.product-download .boost-download-actions {
-  display: contents;
+.product-download-arrow {
+  font-size: 1.25rem;
+  font-weight: 500;
+  transition: transform .2s ease;
 }
 
-.product-download .boost-download-status {
-  grid-column: 3;
+.product-download-unavailable {
+  opacity: .75;
 }
 
-body .product-download .boost-download-actions > a.hub-button {
-  display: inline;
-  width: auto;
-  min-height: 0;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.product-download .boost-coming-soon {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-
-.product-download a:hover > .product-download-action,
-.product-download a.product-download-action:hover,
-.product-download .boost-download-actions > a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.product-download a.product-download-row:hover .product-download-arrow {
+  transform: translateY(2px);
 }
 
 .product-download :is(a, button):focus-visible {
   outline: 2px solid #ffad78;
   outline-offset: 3px;
+}
+
+.product-download-toast {
+  position: fixed;
+  right: 25px;
+  bottom: 25px;
+  z-index: 120;
+  max-width: calc(100% - 50px);
+  margin: 0;
+  padding: 13px 17px;
+  border: 1px solid #fff;
+  border-radius: 14px;
+  background: #fffdf9;
+  color: #211915;
+  box-shadow: 0 18px 40px #32171130;
+  font: 500 .75rem/1.4 "DM Sans", sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-download-arrow { transition: none; }
 }
 
 @media (max-width: 800px) {

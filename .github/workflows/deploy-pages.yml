@@ -221,17 +221,22 @@ jobs:
           }
           $page = '_site/boost.html'
           $html = Get-Content -LiteralPath $page -Raw
-          $placeholder = '<p class="boost-download-status"><span class="boost-coming-soon">Coming soon</span></p>'
-          if (!$html.Contains($placeholder)) { throw 'The macOS download placeholder is missing' }
+          $placeholder = [regex]::Match($html, '(?s)<li class="product-download-row product-download-unavailable" data-boost-macos-download>\s*(?<platform>.*?)\s*<span class="product-download-status">Coming soon</span>\s*</li>')
+          if (!$placeholder.Success) { throw 'The macOS download placeholder is missing' }
           $notarized = Test-Path -LiteralPath '_site/Donut-Boost-macOS.notarized' -PathType Leaf
+          $notice = ''
           if ($notarized) {
             Remove-Item -LiteralPath '_site/Donut-Boost-macOS.notarized'
-            $download = '<div class="boost-download-actions"><a class="hub-button" href="Donut-Boost-macOS.dmg" download>Download macOS installer</a></div>'
           } else {
-            $download = '<div class="boost-download-actions"><a class="hub-button" href="Donut-Boost-macOS.dmg" download>Download macOS preview</a><p class="boost-download-note">Apple notarization is pending. macOS may block the preview on first launch.</p></div>'
+            $notice = '<p class="product-download-detail">Apple notarization is pending. macOS may block the preview on first launch.</p>'
           }
-          $download = $download.Replace('href="Donut-Boost-macOS.dmg"', "href=`"Donut-Boost-macOS.dmg?v=$env:GITHUB_SHA`"")
-          $html.Replace($placeholder, $download) | Set-Content -LiteralPath $page -Encoding utf8
+          $download = @"
+          <li><a class="product-download-row" href="Donut-Boost-macOS.dmg?v=$env:GITHUB_SHA" download>
+            $($placeholder.Groups['platform'].Value)
+            <span class="product-download-arrow" aria-hidden="true">&#8595;</span>
+          </a>$notice</li>
+          "@
+          $html.Replace($placeholder.Value, $download) | Set-Content -LiteralPath $page -Encoding utf8
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
