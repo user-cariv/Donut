@@ -90,7 +90,7 @@ public partial class App : Application
         if (e.Args.Contains("--extension-updated"))
         {
             _tray?.ShowBalloonTip(10000, "Donut Blocker extension updated",
-                "If Chrome uses the app's extension folder, open its popup and click Reload. Otherwise, load the folder from Donut Blocker Home.",
+                "If your browser uses the app's extension folder, open its popup and click Reload. Otherwise, load the folder from Donut Blocker Home.",
                 System.Windows.Forms.ToolTipIcon.Info);
         }
 

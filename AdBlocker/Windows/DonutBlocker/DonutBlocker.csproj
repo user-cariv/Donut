@@ -11,7 +11,7 @@
     <RootNamespace>DonutBlocker</RootNamespace>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.13</Version>
+    <Version>1.0.14</Version>
     <Product>Donut Blocker</Product>
     <Company>Donut</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -164,62 +164,93 @@ public partial class MainWindow : Window
     private void ChromeExtensionsLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
         e.Handled = true;
-        OpenChromeExtensions();
+        OpenBrowserExtensions(e.Uri.Scheme);
     }
 
     private void OpenChromeExtensions()
     {
+        OpenBrowserExtensions("chrome");
+    }
+
+    private void OpenBrowserExtensions(string browser)
+    {
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var (browserName, executableName, extensionsUrl, candidates) = browser.ToLowerInvariant() switch
+        {
+            "chrome" => ("Google Chrome", "chrome.exe", "chrome://extensions/", new[]
+            {
+                Path.Combine(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
+                Path.Combine(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
+                Path.Combine(localAppData, "Google", "Chrome", "Application", "chrome.exe")
+            }),
+            "edge" => ("Microsoft Edge", "msedge.exe", "edge://extensions/", new[]
+            {
+                Path.Combine(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(localAppData, "Microsoft", "Edge", "Application", "msedge.exe")
+            }),
+            "brave" => ("Brave", "brave.exe", "brave://extensions/", new[]
+            {
+                Path.Combine(programFiles, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+                Path.Combine(programFilesX86, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+                Path.Combine(localAppData, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
+            }),
+            _ => throw new ArgumentOutOfRangeException(nameof(browser), browser, "Unsupported browser.")
+        };
+
         try
         {
-            var chromePath = FindChromeExecutable();
-            if (chromePath == null)
+            var browserPath = FindBrowserExecutable(executableName, candidates);
+            if (browserPath == null)
             {
-                MessageBox.Show(this, "Couldn't find Google Chrome. Open chrome://extensions/ manually.",
-                    "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, $"Couldn't find {browserName}. Open {extensionsUrl} manually.",
+                    "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            var chromeDirectory = Path.GetDirectoryName(chromePath);
-            if (chromeDirectory == null)
-                throw new InvalidOperationException("Chrome's installation folder could not be determined.");
+            var browserDirectory = Path.GetDirectoryName(browserPath);
+            if (browserDirectory == null)
+                throw new InvalidOperationException($"{browserName}'s installation folder could not be determined.");
 
             var startInfo = new ProcessStartInfo
             {
-                FileName = chromePath,
-                WorkingDirectory = chromeDirectory,
+                FileName = browserPath,
+                WorkingDirectory = browserDirectory,
                 UseShellExecute = false
             };
             startInfo.ArgumentList.Add("--no-first-run");
             startInfo.ArgumentList.Add("--no-default-browser-check");
             startInfo.ArgumentList.Add("--new-window");
-            startInfo.ArgumentList.Add("chrome://extensions/");
+            startInfo.ArgumentList.Add(extensionsUrl);
             Process.Start(startInfo);
         }
         catch (Win32Exception ex)
         {
-            MessageBox.Show(this, "Couldn't open Google Chrome. Open chrome://extensions/ manually.\n\n" + ex.Message,
+            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (InvalidOperationException ex)
         {
-            MessageBox.Show(this, "Couldn't open Google Chrome. Open chrome://extensions/ manually.\n\n" + ex.Message,
+            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
         {
-            MessageBox.Show(this, "Couldn't open Google Chrome. Open chrome://extensions/ manually.\n\n" + ex.Message,
+            MessageBox.Show(this, $"Couldn't open {browserName}. Open {extensionsUrl} manually.\n\n" + ex.Message,
                 "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    private static string? FindChromeExecutable()
+    private static string? FindBrowserExecutable(string executableName, string[] candidates)
     {
         foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
         {
             foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
                 using var root = RegistryKey.OpenBaseKey(hive, view);
-                using var appPath = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe");
+                using var appPath = root.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{executableName}");
                 var registeredPath = appPath?.GetValue(null) as string;
                 if (!string.IsNullOrWhiteSpace(registeredPath))
                 {
@@ -229,12 +260,6 @@ public partial class MainWindow : Window
             }
         }
 
-        var candidates = new[]
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Google", "Chrome", "Application", "chrome.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe")
-        };
         return candidates.FirstOrDefault(File.Exists);
     }
 

@@ -153,9 +153,17 @@
                                         <Hyperlink NavigateUri="chrome://extensions/"
                                                    RequestNavigate="ChromeExtensionsLink_RequestNavigate"
                                                    Foreground="{StaticResource Accent2Brush}">chrome://extensions/</Hyperlink>
+                                        <Run Text="  |  "/>
+                                        <Hyperlink NavigateUri="edge://extensions/"
+                                                   RequestNavigate="ChromeExtensionsLink_RequestNavigate"
+                                                   Foreground="{StaticResource Accent2Brush}">edge://extensions/</Hyperlink>
+                                        <Run Text="  |  "/>
+                                        <Hyperlink NavigateUri="brave://extensions/"
+                                                   RequestNavigate="ChromeExtensionsLink_RequestNavigate"
+                                                   Foreground="{StaticResource Accent2Brush}">brave://extensions/</Hyperlink>
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="Open Chrome extensions, turn on Developer mode, and choose Load unpacked. Open the app folder and select its browser-extension subfolder (default: C:\Program Files\Donut Blocker\browser-extension). After app updates, click Reload in the extension popup."/>
+                                               Text="In Chrome, Edge, or Brave, turn on Developer mode and choose Load unpacked. Open the app folder and select its browser-extension subfolder (default: C:\Program Files\Donut Blocker\browser-extension). After app updates, click Reload in the extension popup."/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button x:Name="BtnOpenChromeExtensions" Style="{StaticResource PrimaryButton}"

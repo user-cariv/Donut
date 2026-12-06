@@ -15,7 +15,7 @@ original DNS settings back.
 - **Allow / block lists of your own** on the Block lists page.
 - **Stats:** blocked today and all time, lookups handled, a live "just blocked" feed.
 - **Tray icon:** closing the window keeps protection running; right-click the tray icon for on/off and exit.
-- **Browser extension:** the installer bundles the Chrome/Edge extension in `browser-extension\` beside the app. On Home, choose **Open Chrome extensions**, turn on Developer mode, and choose **Load unpacked**. **Open extension folder** opens the app directory (default: `C:\Program Files\Donut Blocker`); select its `browser-extension\` subfolder in Chrome (default: `C:\Program Files\Donut Blocker\browser-extension`). App updates refresh these files and notify when the extension version changes; open the extension popup and choose **Reload**.
+- **Browser extension:** the installer bundles the Chromium extension for current Chrome, Edge, and Brave releases in `browser-extension\` beside the app. On Home, choose **Open Chrome extensions** or click a browser's extensions link, turn on Developer mode, and choose **Load unpacked**. **Open extension folder** opens the app directory (default: `C:\Program Files\Donut Blocker`); select its `browser-extension\` subfolder (default: `C:\Program Files\Donut Blocker\browser-extension`). App updates refresh these files and notify when the extension version changes; open the extension popup and choose **Reload**.
 - **Start with Windows** without a UAC prompt each time (uses an elevated scheduled task; only for the
   installed copy in Program Files, so a program can't swap the file for its own).
 - **In-app updates:** see below.
