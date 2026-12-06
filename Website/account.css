@@ -73,6 +73,10 @@ body.dark-mode .account-user-card,:root[data-theme="dark"] .account-user-card{bo
 @media(prefers-reduced-motion:reduce){.account-dialog{animation:none}.account-trigger{transition:none}}
 
 /* Shared navigation sizing across the Donut pages. */
+html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 108px)}
+body{overflow-x:clip}
+body>header.hub-nav,body>header.nav,body>header.nav.is-scrolled{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:20}
+@media(max-width:760px){html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 136px)}}
 .hub-nav,body>header.nav{width:min(1120px,calc(100% - 48px));height:72px;min-height:72px;margin:18px auto 0;padding:0 18px;border-radius:22px;box-sizing:border-box}
 body>header.nav.is-scrolled{height:72px}
 .hub-nav nav,body>header.nav nav{display:flex;align-items:center;gap:clamp(14px,2.2vw,30px);color:var(--hub-muted,#756966);font:700 14px/1.2 "DM Sans",sans-serif;white-space:nowrap}
