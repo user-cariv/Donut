@@ -12,7 +12,7 @@ const updateScrollDepth = () => {
 window.addEventListener("scroll", updateScrollDepth, { passive: true });
 updateScrollDepth();
 
-document.querySelectorAll('a[href^="#"]:not([data-open-download])').forEach((link) => {
+document.querySelectorAll('a[href^="#"]').forEach((link) => {
   link.addEventListener("click", (event) => {
     const target = document.querySelector(link.getAttribute("href"));
     if (!target) return;
@@ -22,30 +22,6 @@ document.querySelectorAll('a[href^="#"]:not([data-open-download])').forEach((lin
   });
 });
 
-const downloadModal = document.querySelector("#download-modal");
-const platformName = /Mac|iPhone|iPad/.test(navigator.platform) ? "macOS" : "Windows";
-document.querySelector(".modal-intro").textContent = `${platformName} detected. Pick your platform to get started — or choose the other build anytime.`;
-const openDownload = () => {
-  downloadModal.hidden = false;
-  document.body.classList.add("modal-open");
-  downloadModal.querySelector(".modal-close").focus();
-};
-const closeDownload = () => {
-  downloadModal.hidden = true;
-  document.body.classList.remove("modal-open");
-};
-document.querySelectorAll("[data-open-download]").forEach((trigger) => {
-  trigger.addEventListener("click", (event) => {
-    event.preventDefault();
-    openDownload();
-  });
-});
-document.querySelectorAll("[data-close-download]").forEach((trigger) => {
-  trigger.addEventListener("click", closeDownload);
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !downloadModal.hidden) closeDownload();
-});
 
 document.querySelectorAll(".format-tile").forEach((tile) => {
   tile.addEventListener("click", () => {
