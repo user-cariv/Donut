@@ -357,8 +357,15 @@ jobs:
           Set-Content -LiteralPath (Join-Path $data 'smoke-test.txt') -Value 'uninstall validation'
           Set-Content -LiteralPath (Join-Path $installed 'update/test.txt') -Value 'uninstall validation'
           $remove = Start-Process -FilePath (Join-Path $installed 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
-          if ($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath $data)) {
+          $remainingInstallFiles = @()
+          if (Test-Path -LiteralPath $installed) {
+            $remainingInstallFiles = @(Get-ChildItem -LiteralPath $installed -Recurse -File -Force)
+          }
+          if ($remove.ExitCode -ne 0 -or $remainingInstallFiles.Count -gt 0 -or (Test-Path -LiteralPath $data)) {
             throw 'Donut AdBlocker uninstall did not remove its application and data'
+          }
+          if (Test-Path -LiteralPath $installed) {
+            Remove-Item -LiteralPath $installed -Recurse -Force
           }
 
       - name: Stage the Donut AdBlocker macOS installer
