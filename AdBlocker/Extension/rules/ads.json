@@ -1077,7 +1077,7 @@
    "type": "block"
   },
   "condition": {
-   "requestDomains": ["brightfuturedev.surf"],
+   "requestDomains": ["brightfuturedev.surf", "desconintl.com"],
    "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "image"]
   }
  },

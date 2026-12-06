@@ -26,6 +26,7 @@ Ad, tracker and YouTube ad blocker for current Chrome, Microsoft Edge, and Brave
 - YouTube changes its player often, so `youtube.js` may need small updates over time.
 - To add more domains, append entries to the JSON files in `rules/` with a unique `id`.
 - The ad rules block known pop-up destinations when they open in a tab. Ordinary page navigation continues to work.
+- On the reported HDHub4u domain, Donut also intercepts scripted blank and off-site pop-ups while Ads protection is on.
 - To use Donut AdBlocker in Chrome Incognito, Edge InPrivate, or Brave private windows, enable the browser’s private-window permission for the extension.
 
 ## Updates
