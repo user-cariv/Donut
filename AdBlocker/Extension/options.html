@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Donut Blocker Settings</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<div class="shell">
+  <nav>
+    <div class="logo"><img src="icons/logo.png" alt="" width="36" height="36"><b>Donut Blocker</b></div>
+    <button data-tab="dash" class="active">Dashboard</button>
+    <button data-tab="lists">Filter lists</button>
+    <button data-tab="sites">Allowed sites</button>
+    <button data-tab="rules">Custom rules</button>
+    <button data-tab="hidden">Hidden elements</button>
+    <button data-tab="sync">Sync &amp; about</button>
+  </nav>
+
+  <main>
+    <!-- Dashboard -->
+    <section id="dash" class="tab active">
+      <h1>Dashboard</h1>
+      <div class="cards">
+        <div class="stat"><span>Blocked today</span><b id="sToday">0</b></div>
+        <div class="stat"><span>Blocked all time</span><b id="sTotal">0</b></div>
+        <div class="stat"><span>Data saved (est.)</span><b id="sData">0 MB</b></div>
+        <div class="stat"><span>Time saved (est.)</span><b id="sTime">0 s</b></div>
+      </div>
+      <div class="panel">
+        <h2>Last 14 days</h2>
+        <div class="chart" id="chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Most blocked domains</h2>
+        <ol class="top" id="top"></ol>
+      </div>
+      <p class="hint" id="statsHint">Detailed counts are recorded when the extension is loaded unpacked (Chrome only reports individual blocks to unpacked extensions). Estimates assume about 50 KB and 0.06 s per blocked request.</p>
+    </section>
+
+    <!-- Filter lists -->
+    <section id="lists" class="tab">
+      <h1>Filter lists</h1>
+      <p class="lead">Community lists keep blocking up to date without a new release. Lists refresh automatically every day.</p>
+      <div class="panel list">
+        <label class="row"><span><b>EasyList</b><i>The standard ad-blocking list</i></span><span class="switch"><input type="checkbox" id="easylist"><span></span></span></label>
+        <label class="row"><span><b>EasyPrivacy</b><i>Trackers and analytics</i></span><span class="switch"><input type="checkbox" id="easyprivacy"><span></span></span></label>
+      </div>
+      <div class="panel">
+        <div class="line"><span>Network rules loaded</span><b id="lNet">0</b></div>
+        <div class="line"><span>Hide rules loaded</span><b id="lCos">0</b></div>
+        <div class="line"><span>Last updated</span><b id="lWhen">Never</b></div>
+        <div class="actions"><button id="lUpdate" class="primary">Update now</button><span id="lMsg" class="msg"></span></div>
+      </div>
+      <p class="hint">Chrome limits how many rules an extension can load, so Donut Blocker keeps the most common ones (up to 20,000).</p>
+    </section>
+
+    <!-- Allowed sites -->
+    <section id="sites" class="tab">
+      <h1>Allowed sites</h1>
+      <p class="lead">Donut Blocker is switched off on these sites.</p>
+      <div class="panel">
+        <div class="add"><input id="siteInput" placeholder="example.com" spellcheck="false"><button id="siteAdd" class="primary">Add</button></div>
+        <ul class="items" id="siteList"></ul>
+      </div>
+    </section>
+
+    <!-- Custom rules -->
+    <section id="rules" class="tab">
+      <h1>Custom rules</h1>
+      <p class="lead">Block your own domains or URL patterns, one per line. Lines starting with # are ignored.</p>
+      <div class="panel">
+        <textarea id="customText" rows="10" spellcheck="false" placeholder="ads.example.com&#10;tracker.example.net&#10;example.com/banners/"></textarea>
+        <div class="actions"><button id="customSave" class="primary">Save rules</button><span id="customMsg" class="msg"></span></div>
+      </div>
+    </section>
+
+    <!-- Hidden elements -->
+    <section id="hidden" class="tab">
+      <h1>Hidden elements</h1>
+      <p class="lead">Elements you hid with the picker (Alt+Shift+E, the popup button, or right-click). Remove one to show it again.</p>
+      <div class="panel"><ul class="items" id="hiddenList"></ul></div>
+    </section>
+
+    <!-- Sync & about -->
+    <section id="sync" class="tab">
+      <h1>Sync &amp; about</h1>
+      <p class="lead">Carry your settings, allowed sites, custom rules and hidden elements to other browsers signed in to the same account.</p>
+      <div class="panel">
+        <div class="actions"><button id="syncUp" class="primary">Save to sync</button><button id="syncDown">Restore from sync</button><span id="syncMsg" class="msg"></span></div>
+      </div>
+      <div class="panel">
+        <div class="line"><span>Version</span><b id="aVer"></b></div>
+        <div class="line"><span>Update</span><b id="aUpd">Up to date</b></div>
+        <div class="line"><span>Shortcuts</span><b>Alt+Shift+D on/off · Alt+Shift+E pick element</b></div>
+      </div>
+      <p class="hint">Change shortcuts at chrome://extensions/shortcuts.</p>
+    </section>
+  </main>
+</div>
+<script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+**/bin/
+**/obj/
+/Windows/publish/
+/Windows/installer-output/

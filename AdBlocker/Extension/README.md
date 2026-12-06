@@ -1,0 +1,46 @@
+# Donut Blocker
+
+Ad, tracker and YouTube ad blocker for Chrome and Edge (Manifest V3).
+
+## Install (developer mode)
+
+1. Unzip `donut-blocker.zip`.
+2. Open `chrome://extensions` (or `edge://extensions`).
+3. Turn on **Developer mode**.
+4. Click **Load unpacked** and pick the `donut-blocker` folder.
+5. Pin the donut icon to the toolbar.
+
+## What it does
+
+- **Ads**: blocks ad networks with declarativeNetRequest rules (`rules/ads.json`).
+- **Trackers**: blocks analytics and tracking scripts (`rules/trackers.json`).
+- **YouTube ads**: hides ad slots, clicks Skip, and fast-forwards unskippable ads (`youtube.js`).
+- **Clean pages**: hides leftover ad spaces (`content.js`).
+- **Per-site pause** and a master on/off switch in the popup.
+
+## Notes
+
+- The all-time and today counters need the extension loaded unpacked, because Chrome only
+  reports individual rule matches to unpacked extensions. The "blocked on this page" number and
+  the toolbar badge work in all cases.
+- YouTube changes its player often, so `youtube.js` may need small updates over time.
+- To add more domains, append entries to the JSON files in `rules/` with a unique `id`.
+- Blocking the page itself (main frame) is never done, only third-party requests.
+
+## Updates
+
+- **Web Store install**: Chrome/Edge update the extension automatically. Donut Blocker also
+  checks every 6 hours and shows a "Restart" banner in the popup.
+- **Direct install**: host `update.json` (a GitHub raw URL works) and set `UPDATE_URL` in
+  `updater.js`. To ship an update: bump `version` in `manifest.json`, upload the new zip, then
+  bump `version` and `download` in your hosted `update.json`. Users see an "Update available"
+  banner in the popup within 6 hours.
+
+## v1.1 features
+
+- **Element picker** (Alt+Shift+E, popup button, or right-click): click anything to hide it for good.
+- **Filter lists**: EasyList and EasyPrivacy, refreshed daily (Settings > Filter lists).
+- **Cookie banners and popups**, **anti-adblock bypass**, **social widgets**, **clean links**
+  (utm_/fbclid/gclid stripped) and optional **fingerprint protection**.
+- **Pause** for 5 minutes, 1 hour or 8 hours; Alt+Shift+D toggles protection.
+- **Settings page**: stats dashboard, allowed sites, custom block rules, hidden elements, sync.

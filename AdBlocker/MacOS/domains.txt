@@ -1,0 +1,16 @@
+ad.doubleclick.net
+adservice.google.com
+amazon-adsystem.com
+analytics.google.com
+app-measurement.com
+bat.bing.com
+cdn.segment.com
+cm.g.doubleclick.net
+googleadservices.com
+googleads.g.doubleclick.net
+googlesyndication.com
+pagead2.googlesyndication.com
+pixel.quantserve.com
+securepubads.g.doubleclick.net
+stats.g.doubleclick.net
+www.google-analytics.com

@@ -20,8 +20,22 @@ jobs:
       public_release: true
     secrets: inherit
 
+  adblocker-macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build Donut AdBlocker for macOS
+        run: bash AdBlocker/MacOS/build.sh "$RUNNER_TEMP/adblocker-macos"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Donut-AdBlocker-macOS
+          path: ${{ runner.temp }}/adblocker-macos
+          if-no-files-found: error
+
   build:
-    needs: macos
+    needs: [macos, adblocker-macos]
     runs-on: windows-latest
     steps:
       - name: Check out repository
@@ -69,7 +83,6 @@ jobs:
           "DONUT_BOOST_BUILD_VERSION=$buildVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Install the current .NET 8 servicing SDK
-        if: steps.boost.outputs.reuse != 'true'
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.6.2
         with:
           dotnet-version: "8.0.x"
@@ -97,7 +110,6 @@ jobs:
           & "Windows/Donut Boost/SystemMerge/Build.ps1" -OutputDirectory "Windows/Donut Boost/publish/win-x64/system-merge/$env:DONUT_BOOST_BUILD_VERSION"
 
       - name: Install Inno Setup compiler
-        if: steps.boost.outputs.reuse != 'true'
         shell: pwsh
         run: |
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -237,6 +249,36 @@ jobs:
           </a>$notice</li>
           "@
           $html.Replace($placeholder.Value, $download) | Set-Content -LiteralPath $page -Encoding utf8
+
+      - name: Build and test the Donut AdBlocker Windows installer
+        shell: pwsh
+        run: |
+          & 'AdBlocker/Windows/build.ps1'
+          $installer = Resolve-Path -LiteralPath 'AdBlocker/Windows/installer-output/Donut Blocker Setup.exe'
+          $installed = Join-Path $env:ProgramFiles 'Donut Blocker'
+          $data = Join-Path $env:APPDATA 'DonutBlocker'
+          $setup = Start-Process -FilePath $installer.Path -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
+          if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $installed 'DonutBlocker.exe'))) {
+            throw 'Donut AdBlocker setup did not install the application'
+          }
+          New-Item -ItemType Directory -Path $data, (Join-Path $installed 'update') -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $data 'smoke-test.txt') -Value 'uninstall validation'
+          Set-Content -LiteralPath (Join-Path $installed 'update/test.txt') -Value 'uninstall validation'
+          $remove = Start-Process -FilePath (Join-Path $installed 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath $data)) {
+            throw 'Donut AdBlocker uninstall did not remove its application and data'
+          }
+
+      - name: Stage the Donut AdBlocker macOS installer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Donut-AdBlocker-macOS
+          path: ${{ runner.temp }}/adblocker-macos
+
+      - name: Publish Donut AdBlocker downloads and update feeds
+        shell: pwsh
+        run: |
+          & 'AdBlocker/publish.ps1' -SiteDirectory _site -MacPackageDirectory (Join-Path $env:RUNNER_TEMP 'adblocker-macos')
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1

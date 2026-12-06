@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Donut Blocker</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="card" id="card">
+    <header>
+      <div class="brand">
+        <img src="icons/logo.png" alt="" width="32" height="32">
+        <div>
+          <div class="name">Donut Blocker</div>
+          <div class="status" id="status">Protection on</div>
+        </div>
+      </div>
+      <label class="switch big"><input type="checkbox" id="enabled"><span></span></label>
+    </header>
+
+    <a class="update" id="update" hidden target="_blank" rel="noopener">
+      <span class="u-dot"></span>
+      <span class="u-text"><b id="updateTitle">Update available</b><i id="updateNotes"></i></span>
+      <span class="u-btn" id="updateBtn">Update</span>
+    </a>
+
+    <section class="hero">
+      <div class="num" id="pageCount">0</div>
+      <div class="cap">blocked on this page</div>
+    </section>
+
+    <section class="stats">
+      <div><b id="today">0</b><span>today</span></div>
+      <div class="sep"></div>
+      <div><b id="total">0</b><span>all time</span></div>
+    </section>
+
+    <section class="pause" id="pause">
+      <div class="pause-idle" id="pauseIdle">
+        <span>Pause</span>
+        <button data-min="5">5 min</button>
+        <button data-min="60">1 hour</button>
+        <button data-min="480">8 hours</button>
+      </div>
+      <div class="pause-on" id="pauseOn" hidden>
+        <span>Paused until <b id="pauseUntil"></b></span>
+        <button id="resume">Resume</button>
+      </div>
+    </section>
+
+    <section class="list" id="list">
+      <label class="row"><span class="t"><b>Ads</b><i>Banners and ad networks</i></span>
+        <span class="switch"><input type="checkbox" id="ads"><span></span></span></label>
+      <label class="row"><span class="t"><b>Trackers</b><i>Analytics and profiling scripts</i></span>
+        <span class="switch"><input type="checkbox" id="trackers"><span></span></span></label>
+      <label class="row"><span class="t"><b>YouTube ads</b><i>Skip and hide video ads</i></span>
+        <span class="switch"><input type="checkbox" id="youtube"><span></span></span></label>
+      <label class="row"><span class="t"><b>Clean pages</b><i>Hide leftover ad spaces</i></span>
+        <span class="switch"><input type="checkbox" id="cosmetic"><span></span></span></label>
+    </section>
+
+    <details class="more" id="more">
+      <summary>More protection</summary>
+      <section class="list">
+        <label class="row"><span class="t"><b>Cookie banners</b><i>Hide consent bars and popups</i></span>
+          <span class="switch"><input type="checkbox" id="cookies"><span></span></span></label>
+        <label class="row"><span class="t"><b>Anti-adblock bypass</b><i>Get past "turn off your blocker" walls</i></span>
+          <span class="switch"><input type="checkbox" id="antiadblock"><span></span></span></label>
+        <label class="row"><span class="t"><b>Social widgets</b><i>Like buttons and share embeds</i></span>
+          <span class="switch"><input type="checkbox" id="social"><span></span></span></label>
+        <label class="row"><span class="t"><b>Clean links</b><i>Strip utm_ and click-ID tracking</i></span>
+          <span class="switch"><input type="checkbox" id="params"><span></span></span></label>
+        <label class="row"><span class="t"><b>Fingerprint protection</b><i>May break a few sites</i></span>
+          <span class="switch"><input type="checkbox" id="fingerprint"><span></span></span></label>
+      </section>
+    </details>
+
+    <section class="list site">
+      <label class="row"><span class="t"><b id="host">This site</b><i id="siteNote">Block on this site</i></span>
+        <span class="switch"><input type="checkbox" id="site"><span></span></span></label>
+    </section>
+
+    <div class="actions">
+      <button id="pick">Hide an element</button>
+      <button id="open">Stats &amp; settings</button>
+    </div>
+
+    <footer>Reload the page after changing a setting.</footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

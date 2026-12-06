@@ -1,0 +1,292 @@
+using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using DonutBlocker.Services;
+
+namespace DonutBlocker;
+
+public partial class MainWindow : Window
+{
+    private readonly ProtectionController _pc;
+    private readonly ObservableCollection<string> _recent = new();
+    private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
+    private UpdateInfo? _update;
+
+    public bool AllowClose { get; set; }
+
+    public MainWindow(ProtectionController pc)
+    {
+        InitializeComponent();
+        _pc = pc;
+
+        RecentList.ItemsSource = _recent;
+        VersionText.Text = "Version " + UpdateService.Current.ToString(3);
+        VersionLine.Text = "v" + UpdateService.Current.ToString(3);
+
+        LoadSettingsIntoUi();
+        WireSettingEvents();
+
+        _pc.StateChanged += () => Dispatcher.BeginInvoke(new Action(RefreshState));
+        RefreshState();
+
+        _uiTimer.Tick += (_, _) => RefreshLive();
+        _uiTimer.Start();
+        RefreshLive();
+
+        // Look for an update shortly after start, then every few hours.
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
+        _updateTimer.Start();
+        _ = Task.Delay(TimeSpan.FromSeconds(12)).ContinueWith(
+            _ => Dispatcher.BeginInvoke(new Action(async () => await CheckForUpdatesAsync(false))));
+    }
+
+    // ---------- Loading and wiring ----------
+
+    private void LoadSettingsIntoUi()
+    {
+        var s = _pc.S;
+        SwStevenBlack.IsChecked = s.UseStevenBlack;
+        SwAdGuard.IsChecked = s.UseAdGuard;
+        SwStartup.IsChecked = s.StartWithWindows;
+        SwMinimized.IsChecked = s.StartMinimized;
+        AllowBox.Text = string.Join(Environment.NewLine, s.Allowed);
+        CustomBox.Text = string.Join(Environment.NewLine, s.Custom);
+        UpSystem.IsChecked = s.Upstream == "System";
+        UpCloud.IsChecked = s.Upstream == "Cloudflare";
+        UpGoogle.IsChecked = s.Upstream == "Google";
+        UpQuad9.IsChecked = s.Upstream == "Quad9";
+        if (!(UpSystem.IsChecked == true || UpCloud.IsChecked == true || UpGoogle.IsChecked == true || UpQuad9.IsChecked == true))
+            UpSystem.IsChecked = true;
+    }
+
+    private void WireSettingEvents()
+    {
+        SwStevenBlack.Click += async (_, _) =>
+        {
+            _pc.S.UseStevenBlack = SwStevenBlack.IsChecked == true;
+            _pc.S.Save();
+            ListsMsg.Text = "Loading list…";
+            await _pc.EnsureListsAsync();
+            ListsMsg.Text = "";
+        };
+        SwAdGuard.Click += async (_, _) =>
+        {
+            _pc.S.UseAdGuard = SwAdGuard.IsChecked == true;
+            _pc.S.Save();
+            ListsMsg.Text = "Loading list…";
+            await _pc.EnsureListsAsync();
+            ListsMsg.Text = "";
+        };
+        SwStartup.Click += async (_, _) =>
+        {
+            bool on = SwStartup.IsChecked == true;
+            bool ok = await Task.Run(() => StartupTask.Set(on));
+            if (!ok)
+            {
+                SwStartup.IsChecked = false;
+                MessageBox.Show(this,
+                    "Start with Windows only works for the installed copy (in Program Files).\nInstall Donut Blocker with the installer and try again.",
+                    "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            _pc.S.StartWithWindows = on;
+            _pc.S.Save();
+        };
+        SwMinimized.Click += (_, _) =>
+        {
+            _pc.S.StartMinimized = SwMinimized.IsChecked == true;
+            _pc.S.Save();
+        };
+
+        UpSystem.Checked += (_, _) => SetUpstream("System");
+        UpCloud.Checked += (_, _) => SetUpstream("Cloudflare");
+        UpGoogle.Checked += (_, _) => SetUpstream("Google");
+        UpQuad9.Checked += (_, _) => SetUpstream("Quad9");
+    }
+
+    private void SetUpstream(string name)
+    {
+        if (_pc.S.Upstream == name) return;
+        _pc.S.Upstream = name;
+        _pc.S.Save();
+        _pc.RefreshUpstream();
+    }
+
+    // ---------- Live state ----------
+
+    private void RefreshState()
+    {
+        PowerButton.IsChecked = _pc.IsOn;
+        if (_pc.Busy)
+        {
+            StatusTitle.Text = "Working…";
+            StatusSub.Text = "";
+        }
+        else if (_pc.IsOn)
+        {
+            StatusTitle.Text = "Protected";
+            StatusSub.Text = "Ads and trackers are blocked in every app on this PC.";
+        }
+        else
+        {
+            StatusTitle.Text = "Protection off";
+            StatusSub.Text = _pc.LastError ?? "Turn on to block ads and trackers in every app on this PC.";
+        }
+    }
+
+    private void RefreshLive()
+    {
+        var (today, total, queries) = _pc.Stats.Snapshot();
+        StatToday.Text = today.ToString("N0");
+        StatTotal.Text = total.ToString("N0");
+        StatQueries.Text = queries.ToString("N0");
+        StatDomains.Text = _pc.Engine.Count.ToString("N0");
+        ListsCount.Text = _pc.Engine.Count.ToString("N0");
+        ListsUpdated.Text = _pc.S.ListsUpdated.Year < 2000 ? "Never" : _pc.S.ListsUpdated.ToString("g");
+
+        if (!IsVisible) return;
+        var fresh = _pc.DrainRecent();
+        foreach (var name in fresh)
+            _recent.Insert(0, name);
+        while (_recent.Count > 30) _recent.RemoveAt(_recent.Count - 1);
+        RecentEmpty.Visibility = _recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- Window chrome ----------
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (AllowClose) return;
+        e.Cancel = true;      // closing the window keeps protection running in the tray
+        Hide();
+    }
+
+    private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState != MouseButtonState.Pressed) return;
+        try { DragMove(); } catch { }
+    }
+
+    private void BtnMin_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void BtnClose_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PageHome == null || PageLists == null || PageSettings == null) return;
+        var tag = (sender as FrameworkElement)?.Tag as string;
+        PageHome.Visibility = tag == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        PageLists.Visibility = tag == "Lists" ? Visibility.Visible : Visibility.Collapsed;
+        PageSettings.Visibility = tag == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- Buttons ----------
+
+    private async void Power_Click(object sender, RoutedEventArgs e)
+    {
+        PowerButton.IsChecked = _pc.IsOn;      // the button flips itself; show the real state until we know
+        if (_pc.Busy) return;
+        if (_pc.IsOn) await _pc.StopAsync(true);
+        else await _pc.StartAsync();
+    }
+
+    private async void BtnUpdateLists_Click(object sender, RoutedEventArgs e)
+    {
+        BtnUpdateLists.IsEnabled = false;
+        ListsMsg.Text = "Downloading…";
+        ListsMsg.Text = await _pc.UpdateListsAsync();
+        BtnUpdateLists.IsEnabled = true;
+    }
+
+    private async void BtnSaveRules_Click(object sender, RoutedEventArgs e)
+    {
+        string[] Lines(string text) => text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+
+        _pc.S.Allowed = Lines(AllowBox.Text).ToList();
+        _pc.S.Custom = Lines(CustomBox.Text).ToList();
+        _pc.S.Save();
+        await _pc.ReloadEngineAsync();
+        RulesMsg.Text = "Saved.";
+        await Task.Delay(2000);
+        RulesMsg.Text = "";
+    }
+
+    private async void BtnFixDns_Click(object sender, RoutedEventArgs e)
+    {
+        BtnFixDns.IsEnabled = false;
+        FixMsg.Text = "Restoring…";
+        await _pc.RestoreAsync();
+        FixMsg.Text = "Done. Your original DNS settings are back and protection is off.";
+        BtnFixDns.IsEnabled = true;
+    }
+
+    // ---------- Updates ----------
+
+    private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdate.IsEnabled = false;
+        UpdateMsg.Text = "Checking…";
+        await CheckForUpdatesAsync(true);
+        BtnCheckUpdate.IsEnabled = true;
+    }
+
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (!UpdateService.IsConfigured)
+        {
+            if (manual) UpdateMsg.Text = "Install Donut AdBlocker to receive automatic update checks.";
+            return;
+        }
+
+        var info = await UpdateService.CheckAsync();
+        if (info == null)
+        {
+            if (manual) UpdateMsg.Text = "You're up to date.";
+            return;
+        }
+
+        _update = info;
+        UpdateTitle.Text = "Update available · v" + info.Version.ToString();
+        UpdateNotes.Text = string.IsNullOrWhiteSpace(info.Notes) ? "A new version of Donut Blocker is ready." : info.Notes;
+        UpdateBanner.Visibility = Visibility.Visible;
+        if (manual) UpdateMsg.Text = "Version " + info.Version.ToString() + " is available.";
+    }
+
+    private async void BtnUpdateNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_update == null) return;
+        BtnUpdateNow.IsEnabled = false;
+        UpdateProgress.Visibility = Visibility.Visible;
+        UpdateProgress.Value = 0;
+
+        var progress = new Progress<double>(p => UpdateProgress.Value = p * 100);
+        var path = await UpdateService.DownloadAsync(_update, progress);
+        if (path == null)
+        {
+            UpdateNotes.Text = "Download failed. Check your connection and try again.";
+            UpdateProgress.Visibility = Visibility.Collapsed;
+            BtnUpdateNow.IsEnabled = true;
+            return;
+        }
+
+        UpdateNotes.Text = "Installing… Donut Blocker will restart.";
+        try
+        {
+            UpdateService.RunInstaller(path);
+        }
+        catch
+        {
+            UpdateNotes.Text = "Couldn't start the installer. Run it from your Temp folder: " + path;
+            BtnUpdateNow.IsEnabled = true;
+            return;
+        }
+        ((App)Application.Current).ExitApp();   // puts DNS back; the installer restarts the app afterwards
+    }
+}
