@@ -150,11 +150,15 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="Browser extension" Style="{StaticResource RowTitle}"/>
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                               Text="Open the folder and choose Load unpacked on Chrome or Edge's extensions page. After app updates, click Reload in the extension popup."/>
+                                               Text="Open Chrome extensions, turn on Developer mode, and choose Load unpacked. Select the browser-extension folder; after app updates, click Reload in the extension popup."/>
                                 </StackPanel>
-                                <Button x:Name="BtnOpenExtensionFolder" Grid.Column="1" Style="{StaticResource PillButton}"
-                                        Content="Open extension folder" Margin="16,0,0,0" VerticalAlignment="Center"
-                                        Click="BtnOpenExtensionFolder_Click"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BtnOpenChromeExtensions" Style="{StaticResource PillButton}"
+                                            Content="Open Chrome extensions" Click="BtnOpenChromeExtensions_Click"/>
+                                    <Button x:Name="BtnOpenExtensionFolder" Style="{StaticResource PillButton}"
+                                            Content="Open extension folder" Margin="8,0,0,0"
+                                            Click="BtnOpenExtensionFolder_Click"/>
+                                </StackPanel>
                             </Grid>
                         </Border>
 

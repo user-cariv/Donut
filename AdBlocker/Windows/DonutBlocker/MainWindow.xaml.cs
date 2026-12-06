@@ -153,6 +153,29 @@ public partial class MainWindow : Window
         }
     }
 
+    private void BtnOpenChromeExtensions_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "chrome.exe",
+                Arguments = "chrome://extensions/",
+                UseShellExecute = true
+            });
+        }
+        catch (Win32Exception ex)
+        {
+            MessageBox.Show(this, "Couldn't open Google Chrome. Open chrome://extensions/ manually.\n\n" + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(this, "Couldn't open Google Chrome. Open chrome://extensions/ manually.\n\n" + ex.Message,
+                "Donut Blocker", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     // ---------- Live state ----------
 
     private void RefreshState()

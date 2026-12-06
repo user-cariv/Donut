@@ -41,6 +41,8 @@ $macLink = Publish-Package 'macos' $macVersion $macInstaller 'pkg'
 
 $extensionDirectory = Join-Path $PSScriptRoot 'Extension'
 $manifest = Get-Content -LiteralPath (Join-Path $extensionDirectory 'manifest.json') -Raw | ConvertFrom-Json
+$bundleVersion = (Get-Content -LiteralPath (Join-Path $extensionDirectory 'bundle-version.txt') -Raw).Trim()
+if ($bundleVersion -ne $manifest.version) { throw 'The browser extension bundle marker does not match the manifest version' }
 $zip = Join-Path $env:RUNNER_TEMP "donut-adblocker-extension-$($manifest.version).zip"
 $files = @(Get-ChildItem -LiteralPath $extensionDirectory -Name | Where-Object { $_ -notin @('README.md', 'update.json') })
 & tar.exe -cf $zip --format zip -C $extensionDirectory -- @files
@@ -48,7 +50,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not package the browser extension' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
 try {
-    foreach ($entry in @('manifest.json', 'updater.js', 'background.js', 'popup.html', 'popup.js', 'popup.css', 'rules/ads.json')) {
+    foreach ($entry in @('manifest.json', 'bundle-version.txt', 'updater.js', 'background.js', 'popup.html', 'popup.js', 'popup.css', 'rules/ads.json')) {
         if (!$archive.GetEntry($entry)) { throw "The extension archive is missing $entry" }
     }
 } finally { $archive.Dispose() }

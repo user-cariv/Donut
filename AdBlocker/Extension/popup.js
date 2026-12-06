@@ -95,17 +95,21 @@ async function init() {
   });
 
   let bundleUpdateAvailable = false;
-  const bundleVersionResponse = await fetch(chrome.runtime.getURL("bundle-version.txt"), { cache: "no-store" });
-  if (bundleVersionResponse.ok) {
-    const bundleVersion = (await bundleVersionResponse.text()).trim();
-    const currentVersion = chrome.runtime.getManifest().version;
-    if (isNewerVersion(bundleVersion, currentVersion)) {
-      bundleUpdateAvailable = true;
-      $("update").hidden = true;
-      $("reloadExtension").hidden = false;
-      $("reloadVersion").textContent = "Version " + bundleVersion + " is ready from the app install folder.";
-      $("reloadExtension").addEventListener("click", () => chrome.runtime.reload());
+  try {
+    const bundleVersionResponse = await fetch(chrome.runtime.getURL("bundle-version.txt"), { cache: "no-store" });
+    if (bundleVersionResponse.ok) {
+      const bundleVersion = (await bundleVersionResponse.text()).trim();
+      const currentVersion = chrome.runtime.getManifest().version;
+      if (isNewerVersion(bundleVersion, currentVersion)) {
+        bundleUpdateAvailable = true;
+        $("update").hidden = true;
+        $("reloadExtension").hidden = false;
+        $("reloadVersion").textContent = "Version " + bundleVersion + " is ready from the app install folder.";
+        $("reloadExtension").addEventListener("click", () => chrome.runtime.reload());
+      }
     }
+  } catch (error) {
+    console.warn("Could not check for an app-bundled extension update.", error);
   }
 
   // In-app update banner
