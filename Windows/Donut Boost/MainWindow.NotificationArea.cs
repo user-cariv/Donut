@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.IO;
+using DonutBoost.Engine;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -75,6 +76,7 @@ public partial class MainWindow
                 {
                     if (args.Button == Forms.MouseButtons.Left) RestoreFromBackground();
                 };
+                _notificationIcon.BalloonTipClicked += (_, _) => RestoreFromBackground();
             }
 
             return true;
@@ -85,6 +87,24 @@ public partial class MainWindow
             OnLogReceived($"Could not open the notification area: {ex.Message}");
             return false;
         }
+    }
+
+    internal void NotifyAppUpdateAvailable(string version)
+    {
+        if (!EnsureNotificationArea() || _notificationIcon is null) return;
+
+        try
+        {
+            if (UpdateNotificationState.WasAlreadyNotified(version)) return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            OnLogReceived($"Could not save update notification history: {ex.Message}");
+        }
+
+        _notificationIcon.ShowBalloonTip(10000, "Donut Boost update available",
+            $"Version {version} is ready. Open Donut Boost to install it.",
+            Forms.ToolTipIcon.Info);
     }
 
     private void UpdateTrayMergeStatus()

@@ -129,6 +129,7 @@ public partial class App : Application
         menu.Items.Add("Exit", null, (_, _) => ExitApp());
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => ShowMain();
+        _tray.BalloonTipClicked += (_, _) => ShowMain();
 
         Controller.StateChanged += () =>
         {
@@ -152,6 +153,13 @@ public partial class App : Application
         Window.Show();
         if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
         Window.Activate();
+    }
+
+    public void NotifyUpdateAvailable(Version version)
+    {
+        _tray?.ShowBalloonTip(10000, "Donut Blocker update available",
+            $"Version {version} is ready. Open Donut Blocker to install it.",
+            System.Windows.Forms.ToolTipIcon.Info);
     }
 
     public void ExitApp()

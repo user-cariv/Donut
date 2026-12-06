@@ -32,6 +32,7 @@ public sealed class AppSettings
     public bool StartWithWindows { get; set; } = false;
     public bool StartMinimized { get; set; } = false;
     public DateTime ListsUpdated { get; set; }
+    public string LastNotifiedUpdateVersion { get; set; } = "";
 
     /// <summary>True while our DNS (127.0.0.1) is applied to the adapters. Used for crash recovery.</summary>
     public bool DnsActive { get; set; }

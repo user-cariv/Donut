@@ -39,7 +39,8 @@ For a quick test run: `dotnet run --project DonutBlocker` from an **administrato
 
 Set `<Version>` in `DonutBlocker.csproj` for each release. GitHub Pages builds the installer from this version
 and publishes the package and its SHA-256 in the official Windows update feed. An installed copy checks at
-start and every six hours. When you choose **Update now**, the app verifies the installer, restores DNS,
+start and every six hours. When an update is found, the tray shows one notification for that version; click
+it to reopen Donut Blocker. When you choose **Update now**, the app verifies the installer, restores DNS,
 and restarts after the in-place upgrade.
 
 Uninstall from Windows Settings. The uninstaller stops the app, restores the recorded DNS settings before

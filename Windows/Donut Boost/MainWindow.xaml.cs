@@ -980,6 +980,7 @@ public partial class MainWindow : Window
                         SetUpdateProgress(0);
                         UpdateNowButtonText.Text = "Update Now";
                         UpdateProgressPercentText.Visibility = Visibility.Collapsed;
+                        if (silent) NotifyAppUpdateAvailable(manifest.LatestVersion);
                     }
                     FooterUpdateCheckText.Text = $"Update available · v{manifest.LatestVersion}";
                     FooterUpdateCheckText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(168, 85, 247));

@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -289,6 +290,21 @@ public partial class MainWindow : Window
         UpdateTitle.Text = "Update available · v" + info.Version.ToString();
         UpdateNotes.Text = string.IsNullOrWhiteSpace(info.Notes) ? "A new version of Donut Blocker is ready." : info.Notes;
         UpdateBanner.Visibility = Visibility.Visible;
+        if (!manual && !string.Equals(_pc.S.LastNotifiedUpdateVersion, info.Version.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            _pc.S.LastNotifiedUpdateVersion = info.Version.ToString();
+            try
+            {
+                _pc.S.Save(required: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or System.Text.Json.JsonException)
+            {
+                UpdateMsg.Text = $"Update notification history could not be saved: {ex.Message}";
+            }
+
+            if (Application.Current is App app)
+                app.NotifyUpdateAvailable(info.Version);
+        }
         if (manual) UpdateMsg.Text = "Version " + info.Version.ToString() + " is available.";
     }
 
