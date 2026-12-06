@@ -153,9 +153,9 @@
                                                Text="Open Chrome extensions, turn on Developer mode, and choose Load unpacked. Select the browser-extension folder (for example, C:\Program Files\Donut Blocker\browser-extension), not the app folder. After app updates, click Reload in the extension popup."/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="BtnOpenChromeExtensions" Style="{StaticResource PillButton}"
+                                    <Button x:Name="BtnOpenChromeExtensions" Style="{StaticResource PrimaryButton}"
                                             Content="Open Chrome extensions" Click="BtnOpenChromeExtensions_Click"/>
-                                    <Button x:Name="BtnOpenExtensionFolder" Style="{StaticResource PillButton}"
+                                    <Button x:Name="BtnOpenExtensionFolder" Style="{StaticResource PrimaryButton}"
                                             Content="Open extension folder" Margin="8,0,0,0"
                                             Click="BtnOpenExtensionFolder_Click"/>
                                 </StackPanel>
