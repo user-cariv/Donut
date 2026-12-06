@@ -331,7 +331,7 @@ jobs:
               $legacyBundleVersion -ne $sourceExtensionManifest.version) {
             throw 'The backwards-compatible extension does not match the source version'
           }
-          if (((Get-Item -LiteralPath $legacyExtension).Attributes -band [IO.FileAttributes]::Hidden) -eq 0) {
+          if (((Get-Item -LiteralPath $legacyExtension -Force).Attributes -band [IO.FileAttributes]::Hidden) -eq 0) {
             throw 'The backwards-compatible extension folder should be hidden'
           }
           $chromeLink = Join-Path $extensionContainer 'Open Chrome Extensions.url'
