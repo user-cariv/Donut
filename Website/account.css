@@ -75,7 +75,7 @@ body.dark-mode .account-user-card,:root[data-theme="dark"] .account-user-card{bo
 /* Shared navigation sizing across the Donut pages. */
 .hub-nav,body>header.nav{width:min(1120px,calc(100% - 48px));height:72px;min-height:72px;margin:18px auto 0;padding:0 18px;border-radius:22px;box-sizing:border-box}
 body>header.nav.is-scrolled{height:72px}
-.hub-nav nav,body>header.nav nav{display:flex;align-items:center;gap:clamp(14px,2.2vw,30px);color:var(--hub-muted,#756966);font:500 14px/1.2 "DM Sans",sans-serif;white-space:nowrap}
+.hub-nav nav,body>header.nav nav{display:flex;align-items:center;gap:clamp(14px,2.2vw,30px);color:var(--hub-muted,#756966);font:700 14px/1.2 "DM Sans",sans-serif;white-space:nowrap}
 .hub-brand,body>header.nav .brand,body>header.nav .logo{gap:10px;font-family:Manrope,"DM Sans",sans-serif;font-size:20px;font-weight:800;letter-spacing:-.06em;white-space:nowrap}
 .hub-nav .account-actions,body>header.nav .account-actions,body>header.nav .tools,body>header.nav .nav-actions{display:inline-flex;align-items:center;justify-content:flex-end;gap:9px;flex:none}
 .hub-nav .account-trigger,body>header.nav .account-trigger{min-height:38px;padding:0 15px;font-size:13px}

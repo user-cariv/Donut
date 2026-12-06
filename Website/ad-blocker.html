@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://qigzqfntaokxnsfcejiy.supabase.co">
   <meta name="description" content="Donut Ad Blocker helps you browse with fewer banner ads, pop-ups, and trackers. See download availability for Windows, macOS, and the browser extension.">
   <meta name="theme-color" content="#ffffff" data-theme-light="#ffffff" data-theme-dark="#080808">
   <title>Donut Ad Blocker — Block the noise. Keep the sweet.</title>
@@ -14,21 +14,22 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@600;700;800&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="hub.css?v=ad-blocker-3">
   <link rel="stylesheet" href="boost.css?v=13">
-  <link rel="stylesheet" href="ad-blocker.css?v=convert-hero-1">
+  <link rel="stylesheet" href="ad-blocker.css?v=shared-header-1">
+  <link rel="stylesheet" href="account.css?v=shared-header-1">
   <link rel="stylesheet" href="footer-brand.css?v=2">
 </head>
 <body id="top">
-  <script src="theme-sync.js?v=1"></script>
+  <script src="theme-sync.js?v=2"></script>
   <div class="hub-ambient hub-ambient-one" aria-hidden="true"></div>
   <div class="hub-ambient hub-ambient-two" aria-hidden="true"></div>
-  <header class="hub-nav blocker-nav">
+  <header class="hub-nav">
     <a class="hub-brand" href="#top"><span class="hub-mark"><img src="donut-home-logo.svg?v=1" alt=""></span><span class="blocker-brand-name">Donut Ad Blocker</span></a>
     <nav aria-label="Main navigation">
       <a href="index.html">Home</a>
       <a href="index.html#apps">Other Apps</a>
       <a href="index.html#support">Support</a>
       <a href="#download">Download</a>
-      <a href="#what-it-blocks">What it blocks</a>
+      <a href="#what-it-blocks">How it works</a>
     </nav>
     <button class="hub-theme-toggle" type="button" aria-label="Toggle appearance">☼</button>
   </header>
@@ -85,5 +86,8 @@
     <a class="donut-footer-youtube" href="https://www.youtube.com/@Meet_Donut" target="_blank" rel="noopener noreferrer" aria-label="Visit Donut on YouTube"><svg viewBox="0 0 24 18" aria-hidden="true"><path fill="currentColor" d="M23.5 2.8a3 3 0 0 0-2.1-2.1C19.5.2 12 .2 12 .2S4.5.2 2.6.7A3 3 0 0 0 .5 2.8 31 31 0 0 0 0 9s0 3.8.5 6.2a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 9s0-3.8-.5-6.2ZM9.6 12.8V5.2L16 9l-6.4 3.8Z"/></svg>YouTube</a>
   </footer>
   <script src="hub.js"></script>
+  <script src="supabase-config.js?v=auth-1"></script>
+  <script src="vendor/supabase-js-2.119.2.js"></script>
+  <script src="account.js?v=signup-errors-1"></script>
 </body>
 </html>

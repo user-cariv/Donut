@@ -43,6 +43,10 @@
     if (event.key === themeKey || event.key === null) syncFromPreference();
   });
 
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) syncFromPreference();
+  });
+
   const handleSystemThemeChange = () => {
     if (!currentSavedTheme()) syncFromPreference();
   };
