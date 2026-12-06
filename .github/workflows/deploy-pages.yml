@@ -268,18 +268,14 @@ jobs:
           $html = Get-Content -LiteralPath $page -Raw
           $placeholder = [regex]::Match($html, '(?s)<li class="product-download-row product-download-unavailable" data-boost-macos-download>\s*(?<platform>.*?)\s*<span class="product-download-status">Coming soon</span>\s*</li>')
           if (!$placeholder.Success) { throw 'The macOS download placeholder is missing' }
-          $notarized = Test-Path -LiteralPath '_site/Donut-Boost-macOS.notarized' -PathType Leaf
-          $notice = ''
-          if ($notarized) {
+          if (Test-Path -LiteralPath '_site/Donut-Boost-macOS.notarized' -PathType Leaf) {
             Remove-Item -LiteralPath '_site/Donut-Boost-macOS.notarized'
-          } else {
-            $notice = '<p class="product-download-detail">Apple notarization is pending. macOS may block the preview on first launch.</p>'
           }
           $download = @"
           <li><a class="product-download-row" href="Donut-Boost-macOS.dmg?v=$env:GITHUB_SHA" download>
             $($placeholder.Groups['platform'].Value)
             <span class="product-download-arrow" aria-hidden="true">&#8595;</span>
-          </a>$notice</li>
+          </a></li>
           "@
           $html.Replace($placeholder.Value, $download) | Set-Content -LiteralPath $page -Encoding utf8
 
