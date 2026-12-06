@@ -3,6 +3,16 @@ const fmt = (n) => (n || 0).toLocaleString();
 const TOGGLES = ["enabled", "ads", "trackers", "youtube", "cosmetic",
   "cookies", "antiadblock", "social", "params", "fingerprint"];
 
+function isNewerVersion(candidate, current) {
+  if (!/^\d+(\.\d+){1,3}$/.test(candidate)) return false;
+  const next = candidate.split(".").map(Number);
+  const running = current.split(".").map(Number);
+  for (let i = 0; i < Math.max(next.length, running.length); i++) {
+    if ((next[i] || 0) !== (running[i] || 0)) return (next[i] || 0) > (running[i] || 0);
+  }
+  return false;
+}
+
 async function init() {
   const s = await chrome.storage.local.get({
     enabled: true, ads: true, trackers: true, youtube: true, cosmetic: true,
@@ -84,9 +94,23 @@ async function init() {
     window.close();
   });
 
+  let bundleUpdateAvailable = false;
+  const bundleVersionResponse = await fetch(chrome.runtime.getURL("bundle-version.txt"), { cache: "no-store" });
+  if (bundleVersionResponse.ok) {
+    const bundleVersion = (await bundleVersionResponse.text()).trim();
+    const currentVersion = chrome.runtime.getManifest().version;
+    if (isNewerVersion(bundleVersion, currentVersion)) {
+      bundleUpdateAvailable = true;
+      $("update").hidden = true;
+      $("reloadExtension").hidden = false;
+      $("reloadVersion").textContent = "Version " + bundleVersion + " is ready from the app install folder.";
+      $("reloadExtension").addEventListener("click", () => chrome.runtime.reload());
+    }
+  }
+
   // In-app update banner
   const update = s.update;
-  if (update && update.version) {
+  if (!bundleUpdateAvailable && update && update.version) {
     $("update").hidden = false;
     $("updateTitle").textContent = "Update available · v" + update.version;
     $("updateNotes").textContent = update.store

@@ -35,6 +35,7 @@ header { display: flex; align-items: center; justify-content: space-between; }
   border: 1px solid rgba(255,159,10,.35);
 }
 .update[hidden] { display: none; }
+.reload-update { width: 100%; text-align: left; font: inherit; }
 .u-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); flex: none; }
 .u-text { flex: 1; min-width: 0; }
 .u-text b { display: block; font-size: 12.5px; font-weight: 600; }

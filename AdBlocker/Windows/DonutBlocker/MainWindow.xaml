@@ -301,7 +301,7 @@
                             <StackPanel>
                                 <TextBlock Text="Block video ads in Chrome and Edge" Style="{StaticResource RowTitle}"/>
                                 <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0"
-                                           Text="The extension is installed beside Donut Blocker and refreshed with app updates. Reload the unpacked extension after updates; Chrome auto-updates require a Chrome Web Store listing."/>
+                                           Text="The extension is installed beside Donut Blocker and refreshed with app updates. When its version changes, open the extension popup and click Reload; Chrome auto-updates require a Web Store listing."/>
                                 <Button x:Name="BtnOpenExtensionFolder" Style="{StaticResource PillButton}"
                                         Content="Open extension folder" HorizontalAlignment="Left" Margin="0,12,0,0"
                                         Click="BtnOpenExtensionFolder_Click"/>

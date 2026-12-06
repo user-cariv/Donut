@@ -36,6 +36,7 @@ try {
     Get-ChildItem -LiteralPath $extensionSource -Force |
         Where-Object { $_.Name -notin @('README.md', 'update.json') } |
         ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $extensionOutput -Recurse -Force }
+    Set-Content -LiteralPath (Join-Path $extensionOutput 'bundle-version.txt') -Value $extensionManifest.version -Encoding ascii
     Write-Host "Bundled browser extension v$($extensionManifest.version) in .\publish\browser-extension" -ForegroundColor Green
 
     $iscc = @(
@@ -48,7 +49,7 @@ try {
         Write-Host "Building installer..." -ForegroundColor Yellow
         [xml]$project = Get-Content -LiteralPath .\DonutBlocker\DonutBlocker.csproj -Raw
         $version = [string]$project.Project.PropertyGroup.Version
-        & $iscc "/DAppVersion=$version" .\installer.iss
+        & $iscc "/DAppVersion=$version" "/DExtensionVersion=$($extensionManifest.version)" .\installer.iss
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed" }
         $installer = ".\installer-output\Install Donut Blocker.exe"
         Write-Host "Done: $installer" -ForegroundColor Green

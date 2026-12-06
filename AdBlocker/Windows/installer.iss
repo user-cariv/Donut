@@ -1,7 +1,10 @@
 ; Inno Setup script for Donut Blocker.  Build with build.ps1 (or open in the Inno Setup compiler).
 #define AppName "Donut Blocker"
 #ifndef AppVersion
-  #define AppVersion "1.0.3"
+  #define AppVersion "1.0.5"
+#endif
+#ifndef ExtensionVersion
+  #define ExtensionVersion "0.0.0"
 #endif
 #define AppExe "DonutBlocker.exe"
 
@@ -43,8 +46,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 ; Turn on "start with Windows" (an elevated scheduled task, so there is no prompt at every sign-in).
 Filename: "{app}\{#AppExe}"; Parameters: "--enable-startup"; Flags: runhidden waituntilterminated; Tasks: autostart
-Filename: "{app}\{#AppExe}"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent runascurrentuser
-Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent; Check: IsAppUpdate
+Filename: "{app}\{#AppExe}"; Parameters: "{code:GetExtensionUpdateArgs}"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\{#AppExe}"; Parameters: "{code:GetExtensionUpdateArgs}"; Flags: nowait skipifnotsilent; Check: IsAppUpdate
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Donut Blocker"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTask"
@@ -54,9 +57,18 @@ Type: filesandordirs; Name: "{userappdata}\DonutBlocker"
 Type: filesandordirs; Name: "{app}\update"
 
 [Code]
+var
+  ExtensionUpdated: Boolean;
+
 function IsAppUpdate(): Boolean;
 begin
   Result := ExpandConstant('{param:DONUTUPDATE|0}') = '1';
+end;
+
+function GetExtensionUpdateArgs(Param: String): String;
+begin
+  Result := '';
+  if ExtensionUpdated then Result := '--extension-updated';
 end;
 
 function StopAndRestore(): Boolean;
@@ -71,8 +83,14 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  InstalledExtensionVersion: AnsiString;
 begin
   Result := '';
+  ExtensionUpdated := FileExists(ExpandConstant('{app}\{#AppExe}'));
+  if ExtensionUpdated then
+    if LoadStringFromFile(ExpandConstant('{app}\browser-extension\bundle-version.txt'), InstalledExtensionVersion) then
+      ExtensionUpdated := Trim(InstalledExtensionVersion) <> '{#ExtensionVersion}';
   if not StopAndRestore() then
     Result := 'Donut Blocker could not restore DNS. Open the app, turn protection off, and try again.';
 end;

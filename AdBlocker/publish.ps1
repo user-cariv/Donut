@@ -48,7 +48,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not package the browser extension' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
 try {
-    foreach ($entry in @('manifest.json', 'updater.js', 'background.js', 'rules/ads.json')) {
+    foreach ($entry in @('manifest.json', 'updater.js', 'background.js', 'popup.html', 'popup.js', 'popup.css', 'rules/ads.json')) {
         if (!$archive.GetEntry($entry)) { throw "The extension archive is missing $entry" }
     }
 } finally { $archive.Dispose() }

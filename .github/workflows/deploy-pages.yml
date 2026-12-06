@@ -43,6 +43,39 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Require version bumps for extension updates
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if ($env:BEFORE_SHA -notmatch '^[0-9a-f]{40}$' -or $env:BEFORE_SHA -match '^0+$') {
+            Write-Host 'No previous commit is available to compare.'
+            exit 0
+          }
+          git fetch --no-tags --depth=1 origin $env:BEFORE_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the previous commit for version validation' }
+          $changedExtensionFiles = @(git diff --name-only $env:BEFORE_SHA $env:GITHUB_SHA -- 'AdBlocker/Extension' |
+            Where-Object { $_ -notin @('AdBlocker/Extension/README.md', 'AdBlocker/Extension/update.json') })
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect extension changes' }
+          if ($changedExtensionFiles.Count -gt 0) {
+            $previousProjectLines = @(git show "$($env:BEFORE_SHA):AdBlocker/Windows/DonutBlocker/DonutBlocker.csproj")
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read previous app or extension versions' }
+            $previousManifestLines = @(git show "$($env:BEFORE_SHA):AdBlocker/Extension/manifest.json")
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read previous app or extension versions' }
+            $previousProject = $previousProjectLines -join "`n"
+            $previousManifest = $previousManifestLines -join "`n"
+            [xml]$previousProjectXml = $previousProject
+            [xml]$currentProjectXml = Get-Content -LiteralPath 'AdBlocker/Windows/DonutBlocker/DonutBlocker.csproj' -Raw
+            $previousAppVersion = [version]::Parse([string]$previousProjectXml.Project.PropertyGroup.Version)
+            $currentAppVersion = [version]::Parse([string]$currentProjectXml.Project.PropertyGroup.Version)
+            $previousExtensionVersion = [version]::Parse([string]((ConvertFrom-Json $previousManifest).version))
+            $currentExtensionVersion = [version]::Parse([string]((Get-Content -LiteralPath 'AdBlocker/Extension/manifest.json' -Raw | ConvertFrom-Json).version))
+            if ($currentAppVersion -le $previousAppVersion -or $currentExtensionVersion -le $previousExtensionVersion) {
+              throw 'Extension code changes require higher manifest and Windows app versions so existing users receive the update.'
+            }
+          }
+
       - name: Select the Donut Boost build
         id: boost
         shell: pwsh
@@ -271,6 +304,14 @@ jobs:
           $installedExtension = Get-Content -LiteralPath $installedExtensionManifest -Raw | ConvertFrom-Json
           if ($installedExtension.version -ne $sourceExtensionManifest.version) {
             throw 'Installed browser extension version does not match the source'
+          }
+          $installedBundleVersionPath = Join-Path $installed 'browser-extension\bundle-version.txt'
+          if (!(Test-Path -LiteralPath $installedBundleVersionPath -PathType Leaf)) {
+            throw 'Installed browser extension bundle marker is missing'
+          }
+          $installedBundleVersion = (Get-Content -LiteralPath $installedBundleVersionPath -Raw).Trim()
+          if ($installedBundleVersion -ne $sourceExtensionManifest.version) {
+            throw 'Installed browser extension bundle marker does not match the source'
           }
           $entry = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6F2A7C1E-3B7D-4E55-9C0A-D07B10CCB001}_is1'
           if ($entry.DisplayName -cne 'Donut Blocker' -or $entry.DisplayVersion -ne $version) {
