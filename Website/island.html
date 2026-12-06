@@ -57,6 +57,10 @@ h1,h2,h3{margin:0;font-family:Manrope,"DM Sans",sans-serif}
 .btn:hover{transform:translateY(-1px)}.btn:active{transform:scale(.97)}
 .btn.sm{padding:9px 18px;font-size:14px;box-shadow:none}
 .btn.ghost{background:var(--solid);color:var(--text);box-shadow:0 2px 12px rgba(130,90,50,.1);border:1px solid var(--line)}
+.hub-button{display:inline-flex;gap:18px;align-items:center;padding:16px 21px;border-radius:100px;color:#fff;background:#17110f;box-shadow:0 12px 25px #2b161133;font:700 14px var(--f)}
+.hub-button span{color:#ff9a62}
+:root[data-theme="dark"] .hub-button{color:#211915;background:#fff4ec;box-shadow:0 12px 25px #0006}
+:root[data-theme="dark"] .hub-button span{color:#bd542b}
 #acct{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* hero */
@@ -163,7 +167,7 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:11px}.product-footer{min
 }
 @media (max-width:380px){.logo span{display:none}}
 @media (max-width:420px){.links{justify-content:flex-start;flex-wrap:wrap;column-gap:14px;row-gap:8px}}
-@media (max-width:480px){.wrap{padding-left:16px;padding-right:16px}.nav{width:calc(100% - 20px);padding:9px 10px}.logo{font-size:17px}.tools{gap:5px}.cur{font-size:13px;padding:7px 5px}.tg{width:32px;height:32px}.btn.sm{padding:8px 10px;font-size:12px}#acct{max-width:110px}.hero{padding-top:26px}.hero h1{font-size:clamp(44px,13vw,68px)}.hero p{font-size:16px}.cta{flex-direction:column;align-items:stretch}.cta .btn{text-align:center}.macbook{padding-bottom:28px}.screen{width:100%;border-radius:16px 16px 9px 9px}.macbook::before{left:1%;right:1%;bottom:16px}.macbook::after{bottom:10px}.macbook-label{font-size:9px}.island{font-size:12px}.inner{padding-left:14px;padding-right:14px}.chips{bottom:10px;gap:5px}.chips button{font-size:11px;padding:7px 10px}.tile{padding:22px}.tile p{font-size:14px}.plan{padding:30px 20px 24px}.amt{font-size:52px}.amt small{font-size:14px}.platform-card{grid-template-columns:48px minmax(0,1fr);gap:14px;padding:22px}.platform-icon{width:48px;height:48px;border-radius:13px}.platform-icon svg{width:24px;height:24px}.platform-icon.mac{font-size:26px}.platform-copy h3{font-size:21px}.faq{width:100%}.faq summary{font-size:16px}.details p{font-size:14px}.sheet{padding:34px 22px 24px}.footer{padding-left:16px;padding-right:16px}.product-footer{align-items:flex-start;flex-direction:column;gap:14px;padding-top:24px;padding-bottom:24px}}
+@media (max-width:480px){.wrap{padding-left:16px;padding-right:16px}.nav{width:calc(100% - 20px);padding:9px 10px}.logo{font-size:17px}.tools{gap:5px}.cur{font-size:13px;padding:7px 5px}.tg{width:32px;height:32px}.btn.sm{padding:8px 10px;font-size:12px}#acct{max-width:110px}.hero{padding-top:26px}.hero h1{font-size:clamp(44px,13vw,68px)}.hero p{font-size:16px}.cta{flex-direction:column;align-items:stretch}.cta .btn,.cta .hub-button{text-align:center;justify-content:center}.macbook{padding-bottom:28px}.screen{width:100%;border-radius:16px 16px 9px 9px}.macbook::before{left:1%;right:1%;bottom:16px}.macbook::after{bottom:10px}.macbook-label{font-size:9px}.island{font-size:12px}.inner{padding-left:14px;padding-right:14px}.chips{bottom:10px;gap:5px}.chips button{font-size:11px;padding:7px 10px}.tile{padding:22px}.tile p{font-size:14px}.plan{padding:30px 20px 24px}.amt{font-size:52px}.amt small{font-size:14px}.platform-card{grid-template-columns:48px minmax(0,1fr);gap:14px;padding:22px}.platform-icon{width:48px;height:48px;border-radius:13px}.platform-icon svg{width:24px;height:24px}.platform-icon.mac{font-size:26px}.platform-copy h3{font-size:21px}.faq{width:100%}.faq summary{font-size:16px}.details p{font-size:14px}.sheet{padding:34px 22px 24px}.footer{padding-left:16px;padding-right:16px}.product-footer{align-items:flex-start;flex-direction:column;gap:14px;padding-top:24px;padding-bottom:24px}}
 @media (prefers-reduced-motion:reduce){.island,.inner,.sheet,.btn{transition:none;animation:none}html{scroll-behavior:auto}}
 </style>
 <link rel="stylesheet" href="account.css?v=sticky-header-1">
@@ -187,7 +191,7 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:11px}.product-footer{min
     <span class="eyebrow"><i></i>Available for Windows and macOS</span>
     <h1>Your day,<br><span class="grad">in one small island.</span></h1>
     <p>Keep notifications, media, and upcoming events close by. Donut Island has a version for Windows PCs and supported MacBooks.</p>
-    <div class="cta"><a class="btn" href="#download">Choose your platform</a><a class="btn ghost" href="#features">Explore features</a></div>
+    <div class="cta"><a class="hub-button" href="#download">Get Donut Island <span>↓</span></a></div>
     <p class="small">Free downloads for Windows x64 and Apple silicon Macs. Features vary by platform.</p>
   </div>
   <div class="macbook">
