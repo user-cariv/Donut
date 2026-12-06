@@ -125,8 +125,9 @@ public partial class MainWindow : Window
 
     private void BtnOpenExtensionFolder_Click(object sender, RoutedEventArgs e)
     {
-        var extensionDirectory = Path.Combine(AppContext.BaseDirectory, "browser-extension");
-        if (!Directory.Exists(extensionDirectory))
+        var appDirectory = Path.GetFullPath(AppContext.BaseDirectory);
+        var extensionManifest = Path.Combine(appDirectory, "browser-extension", "manifest.json");
+        if (!File.Exists(extensionManifest))
         {
             MessageBox.Show(this,
                 "The browser extension files are missing. Repair or reinstall Donut Blocker to restore them.",
@@ -138,7 +139,7 @@ public partial class MainWindow : Window
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = extensionDirectory,
+                FileName = appDirectory,
                 UseShellExecute = true
             });
         }
@@ -166,11 +167,18 @@ public partial class MainWindow : Window
                 return;
             }
 
+            var chromeDirectory = Path.GetDirectoryName(chromePath);
+            if (chromeDirectory == null)
+                throw new InvalidOperationException("Chrome's installation folder could not be determined.");
+
             var startInfo = new ProcessStartInfo
             {
                 FileName = chromePath,
+                WorkingDirectory = chromeDirectory,
                 UseShellExecute = false
             };
+            startInfo.ArgumentList.Add("--no-first-run");
+            startInfo.ArgumentList.Add("--no-default-browser-check");
             startInfo.ArgumentList.Add("--new-window");
             startInfo.ArgumentList.Add("chrome://extensions/");
             Process.Start(startInfo);
