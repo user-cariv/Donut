@@ -119,6 +119,12 @@ main{min-width:0;display:flex;flex-direction:column;gap:22px}
 input[type=text],input[type=email],input[type=url],textarea{font:inherit;color:var(--ink);background:var(--surface2);border:0;border-radius:10px;padding:11px 12px;width:100%;min-width:0}
 textarea{min-height:90px;resize:vertical;font-size:.8rem}
 input[type=range]{width:100%;accent-color:var(--accent)}
+input.goal-range{appearance:none;-webkit-appearance:none;display:block;height:36px;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+.goal-range::-webkit-slider-runnable-track{height:7px;border-radius:99px;background:linear-gradient(to right,var(--accent) var(--goal-progress),var(--track) var(--goal-progress))}
+.goal-range::-moz-range-track{height:7px;border-radius:99px;background:linear-gradient(to right,var(--accent) var(--goal-progress),var(--track) var(--goal-progress))}
+.goal-range::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-8.5px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 1px 5px #0004}
+.goal-range::-moz-range-thumb{width:20px;height:20px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 1px 5px #0004}
+@media(forced-colors:active){input.goal-range{appearance:auto;-webkit-appearance:auto}}
 input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .swatches,.daychips{display:flex;gap:8px;flex-wrap:wrap}
 .sw{width:30px;height:30px;border-radius:50%;border:2px solid transparent;padding:0}
@@ -156,6 +162,31 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabbar-height) + var(--tabbar-bottom) + 12px);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-weight:600;z-index:70;font-size:.9rem;max-width:calc(100% - 32px)}
 .seg-row{display:flex;gap:8px;flex-wrap:wrap}
 .lecture-time{margin:8px 0 0}
+.lecture-time-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.lecture-time-buttons .btn{min-height:44px;font-variant-numeric:tabular-nums}
+.lecture-clock{width:min(430px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--ink)}
+.lecture-clock[open]{animation:popin .24s var(--ease) both}
+.lecture-clock::backdrop{background:rgba(0,0,0,.5)}
+.lecture-clock h2{margin-bottom:10px}
+.clock-group{min-inline-size:0;margin:0 0 9px;padding:0;border:0}
+.clock-group legend{padding:0;margin-bottom:4px;font-weight:600}
+.clock-wheels{--clock-row:36px;position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding-inline:4px;background:var(--bg);border-radius:14px}
+.clock-wheels::before{content:"";position:absolute;pointer-events:none;inset:var(--clock-row) 4px;background:var(--surface2);border-radius:9px}
+.clock-wheel{position:relative;height:calc(3 * var(--clock-row));padding-block:var(--clock-row);overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-snap-type:y mandatory;mask-image:linear-gradient(transparent,#000 26%,#000 74%,transparent);border-radius:9px}
+.clock-wheel:focus-visible{outline-offset:-3px;mask-image:none}
+.clock-wheel::-webkit-scrollbar{display:none}
+.clock-wheel span{display:grid;place-items:center;height:var(--clock-row);scroll-snap-align:center;cursor:pointer;color:var(--muted);user-select:none;font-size:1.1rem;font-variant-numeric:tabular-nums}
+.clock-wheel [data-selected]{color:var(--ink);font-weight:700}
+.clock-end-option{display:flex;align-items:center;gap:8px;min-height:36px;font-size:.9rem}
+.clock-end-option input{accent-color:var(--accent)}
+.clock-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:10px}
+.clock-actions .btn{min-height:44px}
+.clock-actions .danger{margin-right:auto}
+.clock-error:empty{display:none}
+@media(max-width:520px){
+  .lecture-clock{margin:auto auto max(10px,env(safe-area-inset-bottom,0px));max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 20px)}
+  .lecture-clock[open]{animation:sheetin .3s var(--ease) both}
+}
 .tabbar{position:fixed;z-index:20;bottom:var(--tabbar-bottom);left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));max-width:680px;min-height:var(--tabbar-height);margin-inline:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px}
 .tabbar .in{max-width:680px;margin:0 auto;display:flex}
 .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;text-decoration:none;color:var(--muted);font-size:.68rem;font-weight:600}
@@ -233,11 +264,10 @@ button,a,[data-act]{touch-action:manipulation}
 .day.pop{animation:pop .45s var(--ease)}
 .cls .meta,.pill{transition:color .3s var(--ease),background-color .3s var(--ease)}
 .enter>*{animation:rise .6s var(--ease) both}
-.enter>*:nth-child(2){animation-delay:.05s}.enter>*:nth-child(3){animation-delay:.1s}.enter>*:nth-child(4){animation-delay:.15s}
-.enter>*:nth-child(5){animation-delay:.2s}.enter>*:nth-child(6){animation-delay:.25s}.enter>*:nth-child(n+7){animation-delay:.3s}
+.enter>*:nth-child(2){animation-delay:.025s}.enter>*:nth-child(3){animation-delay:.05s}.enter>*:nth-child(n+4){animation-delay:.075s}
 .enter .prog,.enter-ring .prog{animation:ringin 1.1s var(--ease) .1s both}
 .overlay.enter{animation:fadein .3s var(--ease) both}
-.overlay.enter .modal{animation:sheetin .55s var(--ease) both}
+.overlay.enter .modal{animation:sheetin .36s var(--ease) both}
 .overlay.out{animation:fadeout .26s var(--ease) forwards}
 .overlay.out .modal{animation:sheetout .3s var(--ease) forwards}
 .lb.enter{animation:fadein .3s var(--ease) both}
@@ -268,8 +298,9 @@ main{view-transition-name:page}
 @keyframes zoomin{from{opacity:0;transform:scale(.92)}}
 @keyframes toastin{from{opacity:0;transform:translate(-50%,14px) scale(.95)}}
 @keyframes toastout{to{opacity:0;transform:translate(-50%,8px) scale(.97)}}
-::view-transition-group(page),::view-transition-group(tabbar){animation:none}
-html[data-vt]::view-transition-old(root),html[data-vt]::view-transition-new(root){animation-duration:.25s;animation-timing-function:var(--ease)}
+::view-transition-group(page){animation:none}
+html[data-vt]::view-transition-old(root){display:none}
+html[data-vt]::view-transition-new(root){animation:none}
 html[data-vt="fade"]::view-transition-old(page),html[data-vt="fade"]::view-transition-new(page){animation-duration:.32s;animation-timing-function:var(--ease)}
 html[data-vt="fwd"]::view-transition-old(page),html[data-vt="fwd"]::view-transition-new(page),html[data-vt="back"]::view-transition-old(page),html[data-vt="back"]::view-transition-new(page){mix-blend-mode:normal}
 html[data-vt="fwd"]::view-transition-old(page){animation:.5s var(--ease) both vt-out-l}

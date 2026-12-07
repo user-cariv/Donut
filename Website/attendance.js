@@ -267,25 +267,111 @@ function scheduleText(s){
   }).join(' · ');
 }
 function lectureTimeField(day,value,hidden){
-  return '<label class="field lecture-time"'+(hidden?' hidden':'')+'><span>'+DAYN[day]+'</span><input type="text" data-lecture-day="'+day+'" value="'+esc(fmtSlot(value))+'" placeholder="1:00 PM - 2:00 PM"></label>';
+  var times=fmtSlot(value);
+  return '<div class="field lecture-time"'+(hidden?' hidden':'')+'><span>'+DAYN[day]+'</span>'+
+    '<input type="hidden" data-lecture-day="'+day+'" value="'+esc(times)+'"><div class="lecture-time-buttons">'+lectureTimeButtons(day,times)+'</div></div>';
+}
+function lectureSessions(value){return value.split(',').map(function(time){return time.trim()}).filter(Boolean)}
+function lectureTimeButtons(day,value){
+  return lectureSessions(value).map(function(time,index){
+    return '<button type="button" class="btn tint" data-act="lecture-clock" data-session="'+index+'" aria-label="Edit '+DAYN[day]+' '+esc(time)+'">'+esc(time)+'</button>';
+  }).join('')+'<button type="button" class="btn tint" data-act="lecture-clock" aria-label="Add time for '+DAYN[day]+'">+ Add time</button>';
 }
 function readLectureTimes(container){
   var times={};
-  var clock='(?:(?:[01]?\\d|2[0-3]):[0-5]\\d|(?:0?[1-9]|1[0-2]):[0-5]\\d\\s*[AP]M)';
-  var valid=new RegExp('^'+clock+'(?:\\s*[-–—]\\s*'+clock+')?$','i');
-  for(var input of container.querySelectorAll('[data-lecture-day]')){
-    if(input.closest('[hidden]'))continue;
-    var day=+input.getAttribute('data-lecture-day'),value=input.value.trim();
-    var sessions=value?value.split(',').map(function(time){return time.trim()}):[];
-    if(sessions.some(function(time){return !valid.test(time)})){
-      var details=input.closest('details');if(details)details.open=true;
-      toast('Use a time like 1:00 PM - 2:00 PM for '+DAYN[day]);input.focus();return null;
-    }
-    times[day]=Array.from(new Set(sessions.map(function(time){
-      return parseTimes(time).map(function(part){return fmt12(toMin(part.h,part.m,part.ap))}).join(' - ');
-    })));
-  }
+  for(var input of container.querySelectorAll('.lecture-time:not([hidden]) [data-lecture-day]'))
+    times[input.dataset.lectureDay]=Array.from(new Set(lectureSessions(input.value)));
   return times;
+}
+
+var lectureClock=document.getElementById('lecture-clock');
+var clockColumns=[
+  {name:'hour',values:Array.from({length:12},function(_,i){return String(i+1)})},
+  {name:'minute',values:Array.from({length:60},function(_,i){return pad(i)})},
+  {name:'period',values:['AM','PM']}
+];
+function clockWheels(label,minute){
+  var hour=Math.floor(minute/60),selected=[(hour%12||12)-1,minute%60,Math.floor(hour/12)];
+  return '<fieldset class="clock-group"><legend>'+label+'</legend><div class="clock-wheels">'+clockColumns.map(function(column,i){
+    return '<div class="clock-wheel" tabindex="0" role="spinbutton" aria-label="'+label+' '+column.name+'" aria-valuemin="0" aria-valuemax="'+(column.values.length-1)+'" data-column="'+i+'" data-initial="'+selected[i]+'">'+
+      column.values.map(function(value,index){return '<span aria-hidden="true" data-clock-index="'+index+'">'+value+'</span>'}).join('')+'</div>';
+  }).join('')+'</div></fieldset>';
+}
+function wheelIndex(wheel){
+  return Math.max(0,Math.min(wheel.children.length-1,Math.round(wheel.scrollTop/wheel.firstElementChild.offsetHeight)));
+}
+function updateWheel(wheel){
+  var index=wheelIndex(wheel),selected=wheel.children[index];
+  if(!selected||wheel.selectedClockOption===selected)return;
+  if(wheel.selectedClockOption)wheel.selectedClockOption.removeAttribute('data-selected');
+  wheel.selectedClockOption=selected;
+  selected.setAttribute('data-selected','');
+  wheel.setAttribute('aria-valuenow',index);
+  wheel.setAttribute('aria-valuetext',selected.textContent);
+}
+function setWheel(wheel,index,smooth){
+  index=Math.max(0,Math.min(wheel.children.length-1,index));
+  var top=index*wheel.firstElementChild.offsetHeight;
+  if(smooth&&!reduced())wheel.scrollTo({top:top,behavior:'smooth'});
+  else{wheel.scrollTop=top;updateWheel(wheel)}
+}
+function readClock(group){
+  var values=Array.from(group.querySelectorAll('.clock-wheel'),wheelIndex);
+  return ((values[0]+1)%12+values[2]*12)*60+values[1];
+}
+function openLectureClock(button){
+  var field=button.closest('.lecture-time'),input=field.querySelector('[data-lecture-day]'),day=+input.dataset.lectureDay;
+  var sessions=lectureSessions(input.value),index=button.hasAttribute('data-session')?+button.dataset.session:sessions.length;
+  var existing=slotTimes(sessions[index]),start=existing?existing[0]%1440:13*60;
+  var end=existing&&existing[1]!=null?existing[1]%1440:(start+60)%1440;
+  lectureClock.innerHTML='<form><h2 id="lecture-clock-title">'+DAYN[day]+' lecture time</h2>'+
+    clockWheels('Start',start)+clockWheels('End',end)+
+    '<label class="clock-end-option"><input type="checkbox" name="start-only"'+(existing&&existing[1]==null?' checked':'')+'> Start time only</label>'+
+    '<p class="clock-error tone-bad" role="status"></p><div class="clock-actions">'+
+    (index<sessions.length?'<button type="button" class="btn danger" data-clock-action="remove">Remove</button>':'')+
+    '<button type="button" class="btn tint" data-clock-action="cancel">Cancel</button><button type="submit" class="btn primary">Set time</button></div></form>';
+  var form=lectureClock.querySelector('form'),groups=form.querySelectorAll('.clock-group'),startOnly=form.elements['start-only'];
+  function toggleEnd(){groups[1].hidden=startOnly.checked}
+  function apply(){
+    input.value=sessions.join(', ');
+    lectureClock.close();
+    var controls=field.querySelector('.lecture-time-buttons');
+    controls.innerHTML=lectureTimeButtons(day,input.value);
+    controls.children[Math.min(index,controls.children.length-1)].focus({preventScroll:true});
+    var row=field.closest('[data-import-subject]');if(row)updateImportSchedule(row);
+  }
+  form.addEventListener('submit',function(event){
+    event.preventDefault();
+    var from=readClock(groups[0]),to=startOnly.checked?null:readClock(groups[1]);
+    if(to===from){form.querySelector('.clock-error').textContent='Choose a different end time.';return}
+    sessions[index]=fmt12(from)+(to==null?'':' - '+fmt12(to));apply();
+  });
+  form.querySelector('[data-clock-action="cancel"]').onclick=function(){lectureClock.close()};
+  var remove=form.querySelector('[data-clock-action="remove"]');
+  if(remove)remove.onclick=function(){sessions.splice(index,1);apply()};
+  lectureClock.showModal();
+  for(var wheel of form.querySelectorAll('.clock-wheel')){
+    setWheel(wheel,+wheel.dataset.initial,false);
+    wheel.addEventListener('scroll',function(event){updateWheel(event.currentTarget)},{passive:true});
+    wheel.addEventListener('click',function(event){
+      if(event.target.hasAttribute('data-clock-index'))setWheel(event.currentTarget,+event.target.dataset.clockIndex,true);
+    });
+    wheel.addEventListener('keydown',function(event){
+      var control=event.currentTarget,index=wheelIndex(control);
+      if(event.key==='ArrowUp')index++;
+      else if(event.key==='ArrowDown')index--;
+      else if(event.key==='Home')index=0;
+      else if(event.key==='End')index=control.children.length-1;
+      else return;
+      event.preventDefault();setWheel(control,index,false);
+    });
+  }
+  toggleEnd();
+  startOnly.addEventListener('change',function(){
+    toggleEnd();
+    if(!startOnly.checked)for(var wheel of groups[1].querySelectorAll('.clock-wheel'))
+      if(!wheel.hasAttribute('aria-valuenow'))setWheel(wheel,+wheel.dataset.initial,false);
+  });
 }
 
 /* ---------- AI timetable import ---------- */
@@ -379,9 +465,7 @@ function addImported(){
   for(var row of $layer.querySelectorAll('[data-import-subject]')){
     var item=imp.items[+row.getAttribute('data-import-subject')];
     if(!item.keep||!item.name.trim())continue;
-    var times=readLectureTimes(row);
-    if(!times)return;
-    item.slots=times;
+    item.slots=readLectureTimes(row);
   }
   var kept=imp.items.filter(function(i){return i.keep&&i.name.trim()});
   if(!kept.length)return;
@@ -587,12 +671,22 @@ function filesPane(s){
   return h+'</div></section>';
 }
 
+function goalSlider(id,value){
+  value=Math.min(100,Math.max(50,Number(value)||75));
+  return '<input id="'+id+'" class="goal-range" type="range" min="50" max="100" step="0.1" value="'+value+'" style="--goal-progress:'+((value-50)*2)+'%" aria-valuetext="'+value+'%">';
+}
+function showGoalValue(slider){
+  var value=Math.round(+slider.value);
+  slider.style.setProperty('--goal-progress',((slider.value-50)*2)+'%');
+  slider.setAttribute('aria-valuetext',value+'%');
+  document.getElementById(slider.id==='p-target'?'p-tv':'f-tv').textContent=value;
+}
 function viewPrefs(){
   var selectedTheme=themePreference.getPreference();
   return '<div><h1>Settings</h1><p class="sub">Manage your timetable, appearance, and attendance data.</p></div>'+
   '<section><div class="ghead">Attendance sync</div><div class="group"><div class="li" id="attendance-sync-settings">'+acctCard()+'</div></div></section>'+attendanceDataSummary()+
 
-  '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Attendance goal for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label><input id="p-target" type="range" min="50" max="100" step="5" value="'+S.defaultTarget+'"></div></div>'+
+  '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Attendance goal for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label>'+goalSlider('p-target',S.defaultTarget)+'</div></div>'+
   '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(selectedTheme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(selectedTheme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+
   '<section><div class="ghead">Backup</div><div class="group"><div class="li"><p class="meta" style="margin-bottom:12px">Copy your data as text to move it to another browser or phone. Attached files are not included.</p><div class="seg-row" style="margin-bottom:12px"><button class="btn tint" data-act="backup">Copy backup</button><button class="btn tint" data-act="restore">Restore from text</button></div><textarea id="p-text" placeholder="Backup text appears here. To restore, paste it here and press Restore from text." aria-label="Backup text"></textarea></div></div></section>'+
   '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Removes every subject, record, link and file from this browser.</p></section>';
@@ -603,9 +697,9 @@ function subjectForm(s){
   return '<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="'+(s?'Edit subject':'New subject')+'"><h2 style="margin-bottom:14px">'+(s?'Edit subject':'New subject')+'</h2><div class="card">'+
   '<div class="field"><label for="f-name">Subject name</label><input id="f-name" type="text" value="'+esc(d.name)+'" maxlength="60" placeholder="e.g. Data Structures"></div>'+
   '<div class="field"><span class="lbl">Colour</span><div class="swatches" id="f-colors">'+COLORS.map(function(c){return '<button class="sw" style="background:'+c+'" data-act="pickcolor" data-c="'+c+'" aria-pressed="'+(c===d.color)+'" aria-label="Colour '+c+'"></button>'}).join('')+'</div></div>'+
-  '<div class="field"><label for="f-target">Attendance goal: <span id="f-tv">'+d.target+'</span>%</label><input id="f-target" type="range" min="50" max="100" step="5" value="'+d.target+'"></div>'+
+  '<div class="field"><label for="f-target">Attendance goal: <span id="f-tv">'+d.target+'</span>%</label>'+goalSlider('f-target',d.target)+'</div>'+
   '<div class="field"><span class="lbl">Class days</span><div class="daychips" id="f-days">'+DAYN.map(function(n,i){return '<button class="chip" data-act="pickday" data-d="'+i+'" aria-pressed="'+(d.days.indexOf(i)>=0)+'">'+n+'</button>'}).join('')+'</div></div>'+
-  '<div id="f-times"><p class="lbl">Lecture times</p><p class="meta">Enter a time range. Use commas for multiple lectures on the same day.</p>'+DAYN.map(function(_,i){return lectureTimeField(i,slotOf(d,i),!d.days.includes(i))}).join('')+'</div></div>'+
+  '<div id="f-times"><p class="lbl">Lecture times</p><p class="meta">Add one or more time slots for each class day.</p>'+DAYN.map(function(_,i){return lectureTimeField(i,slotOf(d,i),!d.days.includes(i))}).join('')+'</div></div>'+
   '<div class="acts" style="margin-top:14px"><div>'+(s?'<button class="btn danger" data-act="delsub" data-id="'+s.id+'" id="f-del">Delete</button>':'')+'</div><div class="seg-row"><button class="btn" data-act="closemodal">Cancel</button><button class="btn primary" data-act="savesub" data-id="'+(s?s.id:'')+'">Save</button></div></div></div></div>';
 }
 
@@ -613,16 +707,18 @@ function subjectForm(s){
 function route(){var h=location.hash.replace('#','');if(h.indexOf('subject-')===0)return {name:'subject',id:h.slice(8)};if(['subjects','analytics','prefs','account'].includes(h))return {name:h};return {name:'today'}}
 var lastRoute=route();
 function reduced(){try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}}
-var vtSeq=0;
+var vtSeq=0,activeTransition=null;
 function go(fn,mode){
   if(!document.startViewTransition||reduced()){fn();return}
+  if(activeTransition)activeTransition.skipTransition();
   var root=document.documentElement,my=++vtSeq;
   root.setAttribute('data-vt',mode);
-  var clear=function(){if(my===vtSeq)root.removeAttribute('data-vt')};
-  try{var t=document.startViewTransition(fn);t.finished.then(clear,clear)}catch(e){clear();fn()}
+  var clear=function(){if(my===vtSeq){root.removeAttribute('data-vt');activeTransition=null}};
+  try{activeTransition=document.startViewTransition(fn);activeTransition.finished.then(clear,clear)}catch(e){clear();fn()}
 }
 function render(){go(function(){draw()},'fade')}
 function closeLayer(now){
+  if(lectureClock.open)lectureClock.close();
   resetImport();
   var o=$layer.firstElementChild;
   if(!o||now||reduced()){$layer.innerHTML='';return}
@@ -729,6 +825,7 @@ document.addEventListener('click',function(e){
   if(act==='tab'){tab=el.getAttribute('data-tab');render();return}
   if(act==='addsub'){showLayer(subjectForm(null));return}
   if(act==='editsub'){showLayer(subjectForm(s));return}
+  if(act==='lecture-clock'){openLectureClock(el);return}
   if(act==='closemodal'){closeLayer();return}
   if(act==='pickcolor'){document.querySelectorAll('#f-colors .sw').forEach(function(b){b.setAttribute('aria-pressed',b===el)});return}
   if(act==='pickday'){
@@ -741,9 +838,9 @@ document.addEventListener('click',function(e){
     var name=document.getElementById('f-name').value.trim();
     if(!name){toast('Give the subject a name');document.getElementById('f-name').focus();return}
     var col=(document.querySelector('#f-colors .sw[aria-pressed="true"]')||{getAttribute:function(){return COLORS[0]}}).getAttribute('data-c')||COLORS[0];
-    var tg=parseInt(document.getElementById('f-target').value,10);
+    var tg=Math.round(+document.getElementById('f-target').value);
     var days=[].slice.call(document.querySelectorAll('#f-days .chip[aria-pressed="true"]')).map(function(b){return +b.getAttribute('data-d')});
-    var slots=readLectureTimes(document.getElementById('f-times'));if(!slots)return;
+    var slots=readLectureTimes(document.getElementById('f-times'));
     if(s){s.name=name;s.color=col;s.target=tg;s.days=days;s.slots=slots}
     else{if(S.sample){S.subjects=[];S.sample=false}S.subjects.push({id:uid(),name:name,color:col,target:tg,days:days,slots:slots,records:{},links:[],files:[]})}
     save();closeLayer();render();toast('Saved');return}
@@ -804,17 +901,16 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('input',function(e){
   var t=e.target;
-  if(t.id==='f-target')document.getElementById('f-tv').textContent=t.value;
-  if(t.id==='p-target'){S.defaultTarget=parseInt(t.value,10);document.getElementById('p-tv').textContent=t.value;save()}
+  if(t.classList.contains('goal-range'))showGoalValue(t);
   if(t.classList&&t.classList.contains('imp-name')){
     var it=imp.items[+t.getAttribute('data-i')];if(it)it.name=t.value;
     t.closest('[data-import-subject]').querySelector('.imp-keep').setAttribute('aria-label','Include '+(t.value.trim()||'new subject'));
     updateImportCount();
   }
-  if(t.hasAttribute('data-lecture-day')&&t.closest('[data-import-subject]'))updateImportSchedule(t.closest('[data-import-subject]'));
 });
 document.addEventListener('change',function(e){
   var t=e.target;
+  if(t.id==='p-target'){S.defaultTarget=Math.round(+t.value);save();return}
   if(t.classList&&t.classList.contains('imp-keep')){
     var it=imp.items[+t.getAttribute('data-i')];if(it)it.keep=t.checked;
     updateImportCount();
@@ -833,7 +929,16 @@ document.addEventListener('change',function(e){
     var id=uid();return fput(id,f).then(function(){s.files.push({id:id,name:f.name,type:f.type||'application/octet-stream',size:f.size});n++},function(){toast('This browser can’t store files here')});
   })).then(function(){save();render();if(n)toast(n+' file'+(n===1?'':'s')+' added')});
 });
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLayer()});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&!lectureClock.open)closeLayer();
+  if(!e.target.classList?.contains('goal-range'))return;
+  var step={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];
+  if(!step)return;
+  e.preventDefault();
+  e.target.value=Math.round(+e.target.value)+step;
+  showGoalValue(e.target);
+  if(e.target.id==='p-target'&&+e.target.value!==S.defaultTarget){S.defaultTarget=+e.target.value;save()}
+});
 window.addEventListener('hashchange',function(){
   var r=route(),mode='rise';
   if(r.name==='subject'&&lastRoute.name!=='subject')mode='fwd';
