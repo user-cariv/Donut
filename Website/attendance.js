@@ -37,14 +37,14 @@ function uid(){return 's'+Math.random().toString(36).slice(2,9)}
 
 /* ---------- storage ---------- */
 function seed(){return {subjects:[],defaultTarget:75,theme:'auto',sample:false}}
-var attendanceKey=KEY;
+var attendanceKey=null;
 var storage={
   get:function(key){try{return JSON.parse(localStorage.getItem(key))}catch(e){return null}},
   set:function(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(e){}}
 };
 function load(key){var saved=storage.get(key);return saved&&!saved.sample&&Array.isArray(saved.subjects)?saved:null}
-var S=load(attendanceKey)||seed();
-function save(){persistAttendance();cloudSync.changed()}
+var S=seed();
+function save(){if(persistAttendance())cloudSync.changed()}
 var themePreference=window.DonutTheme;
 function syncAttendanceTheme(){
   var theme=document.documentElement.getAttribute('data-theme');
@@ -73,9 +73,43 @@ function fdel(id){return idb().then(function(db){return new Promise(function(res
 var urls={};
 function furl(id){if(urls[id])return Promise.resolve(urls[id]);return fget(id).then(function(b){if(!b)return null;urls[id]=URL.createObjectURL(b);return urls[id]})}
 
+async function clearLegacyGuestData(){
+  var raw=localStorage.getItem(KEY);
+  if(raw===null)return;
+  function fileIds(state){
+    if(!Array.isArray(state?.subjects))return [];
+    return state.subjects.flatMap(function(subject){
+      return Array.isArray(subject?.files)?subject.files.map(function(file){return file?.id}).filter(function(id){return typeof id==='string'}):[];
+    });
+  }
+  var guestFiles=new Set(fileIds(storage.get(KEY)));
+  if(guestFiles.size){
+    for(var i=0;i<localStorage.length;i++){
+      var key=localStorage.key(i);
+      if(key?.startsWith(KEY+':'))fileIds(storage.get(key)).forEach(function(id){guestFiles.delete(id)});
+    }
+    if(guestFiles.size){
+      var db=await idb();
+      await new Promise(function(resolve,reject){
+        var transaction=db.transaction('files','readwrite'),files=transaction.objectStore('files');
+        transaction.oncomplete=resolve;
+        transaction.onabort=function(){reject(transaction.error)};
+        guestFiles.forEach(function(id){files.delete(id)});
+      });
+    }
+  }
+  if(localStorage.getItem(KEY)===raw)localStorage.removeItem(KEY);
+}
+clearLegacyGuestData().catch(function(){});
+
 /* ---------- Donut account sync ---------- */
 var syncStatus='off',signedInUser=null,syncConflicts=[];
-function persistAttendance(){storage.set(attendanceKey,S)}
+function persistAttendance(){
+  if(!attendanceKey)return false;
+  storage.set(attendanceKey,S);
+  return true;
+}
+function canEditAttendance(){return Boolean(attendanceKey&&window.DonutAccount?.getUser())}
 function snapshot(state){
   return JSON.parse(JSON.stringify({
     subjects:Object.fromEntries(state.subjects.map(function(s){
@@ -118,13 +152,10 @@ function acctActions(){
     '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Log in</button></div>';
 }
 function acctCard(){
-  if(!signedInUser)return '<p><b>Saved on this device</b></p><p class="meta">Log in to sync your subjects, lecture times, and attendance across devices.</p>';
+  if(!signedInUser)return '<p><b>Sign in to save attendance</b></p><p class="meta">Your subjects, lecture times, and attendance will sync across devices.</p>'+
+    '<button type="button" class="btn tint sm" data-donut-account="signin">Log in</button>';
   var messages={pending:'Pending sync',syncing:'Syncing?',synced:'Synced',offline:'Offline ? changes are saved on this device',error:'Couldn?t sync. Your changes are saved on this device.'};
   var content='<p><b>'+esc(signedInUser.email||'Donut Studio account')+'</b></p>';
-  if(syncStatus==='import')return content+
-    '<p class="meta">This browser has attendance saved before sign-in. Add it to this account?</p>'+
-    '<div class="seg-row"><button type="button" class="btn primary sm" data-act="sync-import">Merge records</button>'+
-    '<button type="button" class="btn tint sm" data-act="sync-separate">Keep separate</button></div>';
   if(syncStatus==='conflict'){
     var dates=syncConflicts.filter(function(path){return path[2]==='records'&&path[3]}).map(function(path){
       var subject=byId(path[1]);return '<li>'+esc((subject?subject.name+' ? ':'')+path[3])+'</li>';
@@ -146,34 +177,14 @@ var cloudSync=window.createAttendanceSync({
   apply:applySnapshot,
   switchUser:function(user){
     closeLayer(true);
-    attendanceKey=user?KEY+':'+user.id:KEY;
-    S=load(attendanceKey)||seed();
+    attendanceKey=user?KEY+':'+user.id:null;
+    S=(attendanceKey&&load(attendanceKey))||seed();
     adoptAttendanceTheme();draw();
-  },
-  readGuest:function(){return snapshot(load(KEY)||seed())},
-  importGuestFiles:async function(transferred){
-    var guest=load(KEY);
-    if(!guest)return;
-    var destination=attendanceKey;
-    var files=new Map(guest.subjects.map(function(subject){return [subject.id,subject.files||[]]}));
-    for(var pair of transferred){
-      for(var file of files.get(pair[0])||[]){
-        if(attendanceKey!==destination||!byId(pair[1]))return;
-        var blob=await fget(file.id);
-        if(!blob)continue;
-        var id=uid();
-        await fput(id,blob);
-        var subject=attendanceKey===destination?byId(pair[1]):null;
-        if(!subject){await fdel(id);return}
-        subject.files.push(Object.assign({},file,{id:id}));
-        persistAttendance();
-      }
-    }
   },
   onStatus:function(status,user,conflicts){
     var previous=syncStatus;
     syncStatus=status;signedInUser=user;syncConflicts=conflicts;refreshAcct();
-    if(route().name!=='prefs'&&status!==previous&&(status==='import'||status==='conflict')){
+    if(route().name!=='prefs'&&status!==previous&&status==='conflict'){
       toast('Open Settings to review your attendance sync.');
     }
   },
@@ -614,7 +625,9 @@ function viewHome(){
     '<div class="attendance-heading"><h1><span class="attendance-mobile-title">Donut Attendance</span><span class="desktop-only attendance-desktop-title">Today’s Class</span></h1>'+
     '<a class="attendance-website" href="index.html">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
   var h=heading+banner()+installBanner(isToday)+(isToday?'<aside class="desktop-only attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'');
-  if(!S.subjects.length){return h+importCard(isToday)+'<div class="group today-schedule"><div class="empty"><h2>No subjects yet</h2><p>Add your first subject to start tracking attendance.</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'}
+  if(!S.subjects.length){return h+importCard(isToday)+'<div class="group today-schedule"><div class="empty"><h2>No subjects yet</h2><p>'+
+    (attendanceKey?'Add your first subject to start tracking attendance.':'Sign in to save your timetable and attendance.')+
+    '</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'}
   var sch=S.subjects.filter(function(s){return s.days.indexOf(wd)>=0}).sort(function(a,b){return startMin(slotOf(a,wd))-startMin(slotOf(b,wd))});
   var marked=sch.filter(function(s){return s.records[t]}).length;
   h+='<div class="group hero'+(isToday?' today-summary':'')+'">'+ring(ov,124,9,ot,'overall')+'<div class="stats"><h2>'+(ov==null?'Nothing marked yet':Math.round(ov)+'% attendance')+'</h2><p class="meta">Across '+S.subjects.length+' subject'+(S.subjects.length===1?'':'s')+'. Goal '+T+'%.</p><div class="pills"><span class="pill"><span class="dot" style="background:var(--good)"></span>'+P+' present</span><span class="pill"><span class="dot" style="background:var(--bad)"></span>'+A+' absent</span>'+(sch.length?'<span class="pill">'+marked+' of '+sch.length+' marked today</span>':'')+'</div></div></div>';
@@ -673,7 +686,7 @@ function filesPane(s){
 
 function goalSlider(id,value){
   value=Math.min(100,Math.max(50,Number(value)||75));
-  return '<input id="'+id+'" class="goal-range" type="range" min="50" max="100" step="0.1" value="'+value+'" style="--goal-progress:'+((value-50)*2)+'%" aria-valuetext="'+value+'%">';
+  return '<input id="'+id+'" class="goal-range" type="range" min="50" max="100" step="0.1" value="'+value+'" style="--goal-progress:'+((value-50)*2)+'%" aria-valuetext="'+value+'%"'+(!attendanceKey?' disabled':'')+'>';
 }
 function showGoalValue(slider){
   var value=Math.round(+slider.value);
@@ -812,9 +825,11 @@ function hydrate(){
 function cycle(v){return v===undefined?'p':v==='p'?'a':v==='a'?'c':undefined}
 
 /* ---------- events ---------- */
+var attendanceActions=new Set(['addsub','editsub','savesub','delsub','mark','cal','addlink','dellink','delfile','openimg','clearsample','import','impadd','backup','restore','reset']);
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
   var act=el.getAttribute('data-act'),id=el.getAttribute('data-id'),s=id?byId(id):null;
+  if(attendanceActions.has(act)&&!canEditAttendance()){window.DonutAccount?.open('signin');return}
   if(act==='closemodal-bg'){if(e.target===el)closeLayer();return}
   if(act==='mark'){var k=ymd(new Date()),v=el.getAttribute('data-st');if(s.records[k]===v)delete s.records[k];else s.records[k]=v;save();refresh();return}
   if(act==='cal'){var d=el.getAttribute('data-date'),n=cycle(s.records[d]);if(n)s.records[d]=n;else delete s.records[d];save();refresh();return}
@@ -864,7 +879,6 @@ document.addEventListener('click',function(e){
   if(act==='theme'){themePreference.setPreference(el.getAttribute('data-v'));return}
   if(act==='syncnow'){cloudSync.sync();return}
 
-  if(act==='sync-import'||act==='sync-separate'){cloudSync.chooseGuest(act==='sync-import');return}
   if(act==='sync-local'||act==='sync-cloud'){cloudSync.sync(act==='sync-local'?'local':'cloud');return}
   if(act==='import'){openImport();return}
   if(act==='stopread'){resetImport();renderImport();return}
@@ -910,28 +924,34 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
-  if(t.id==='p-target'){S.defaultTarget=Math.round(+t.value);save();return}
+  if(t.id==='p-target'){if(canEditAttendance()){S.defaultTarget=Math.round(+t.value);save()}return}
   if(t.classList&&t.classList.contains('imp-keep')){
     var it=imp.items[+t.getAttribute('data-i')];if(it)it.keep=t.checked;
     updateImportCount();
     return}
   if(t.id==='imp-file'){
+    if(!canEditAttendance())return;
     var f=t.files&&t.files[0];if(!f)return;
     if(!/\.(jpe?g|png|pdf)$/i.test(f.name)||!f.size||f.size>20*1048576){
       imp.status='error';imp.err='Choose a JPG, PNG, or PDF file up to 20 MB.';renderImport();return;
     }
     imp.file=f;readTimetable();return}
-  if(t.id!=='f-file')return;
+  if(t.id!=='f-file'||!canEditAttendance())return;
   var s=byId(t.getAttribute('data-id')),files=[].slice.call(t.files||[]);if(!s||!files.length)return;
-  var n=0;
+  var destination=attendanceKey,n=0;
   Promise.all(files.map(function(f){
     if(f.size>25*1048576){toast(f.name+' is over 25 MB');return null}
-    var id=uid();return fput(id,f).then(function(){s.files.push({id:id,name:f.name,type:f.type||'application/octet-stream',size:f.size});n++},function(){toast('This browser can’t store files here')});
-  })).then(function(){save();render();if(n)toast(n+' file'+(n===1?'':'s')+' added')});
+    var id=uid();return fput(id,f).then(function(){
+      var subject=attendanceKey===destination&&canEditAttendance()?byId(s.id):null;
+      if(!subject)return fdel(id);
+      subject.files.push({id:id,name:f.name,type:f.type||'application/octet-stream',size:f.size});
+      persistAttendance();n++;
+    },function(){toast('This browser can’t store files here')});
+  })).then(function(){if(n&&attendanceKey===destination){render();toast(n+' file'+(n===1?'':'s')+' added')}});
 });
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&!lectureClock.open)closeLayer();
-  if(!e.target.classList?.contains('goal-range'))return;
+  if(!e.target.classList?.contains('goal-range')||!canEditAttendance())return;
   var step={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];
   if(!step)return;
   e.preventDefault();

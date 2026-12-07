@@ -46,7 +46,7 @@
     return Boolean(data);
   }
 
-  window.createAttendanceSync = ({ read, apply, switchUser, readGuest, importGuestFiles, onStatus, storage }) => {
+  window.createAttendanceSync = ({ read, apply, switchUser, onStatus, storage }) => {
     let active = null;
     let timer;
 
@@ -55,7 +55,7 @@
     }
 
     function persist(context) {
-      storage.set(context.key, { base: context.base, guestDecision: context.guestDecision });
+      storage.set(context.key, { base: context.base });
     }
 
     function schedule(delay = 500) {
@@ -75,7 +75,7 @@
       if (user) {
         const key = "donut-attendance-sync:" + user.id;
         const cached = storage.get(key);
-        active = { client, user, key, base: cached?.base || empty(), guestDecision: cached?.guestDecision, busy: false };
+        active = { client, user, key, base: cached?.base || empty(), busy: false };
         schedule(0);
       }
       report(active, active ? "pending" : "off");
@@ -95,8 +95,6 @@
         for (let attempt = 0; attempt < 4; attempt++) {
           const remote = await getSnapshot(context);
           if (active !== context) return;
-          const guest = context.guestDecision ? null : readGuest();
-          context.guestPending = Boolean(guest && Object.keys(guest.subjects).length);
           const conflicts = [];
           const local = read();
           const merged = reconcile(context.base, local, remote.payload, preference, conflicts);
@@ -110,7 +108,7 @@
           context.base = remote.payload;
           persist(context);
           if (same(merged, remote.payload)) {
-            report(context, context.guestPending ? "import" : "synced");
+            report(context, "synced");
             return;
           }
           const saved = await writeSnapshot(context, remote.revision, merged);
@@ -119,7 +117,7 @@
             context.base = merged;
             persist(context);
             if (same(merged, read())) {
-              report(context, context.guestPending ? "import" : "synced");
+              report(context, "synced");
               return;
             }
           }
@@ -134,44 +132,18 @@
       }
     }
 
-    function chooseGuest(shouldImport) {
-      if (!active) return;
-      if (shouldImport) {
-        const local = read();
-        const guest = readGuest();
-        const names = new Map();
-        for (const subject of Object.values(local.subjects)) {
-          const name = subject.name.trim().toLowerCase();
-          names.set(name, names.has(name) ? null : subject.id);
-        }
-        const guestSubjects = Object.create(null);
-        const transferred = [];
-        for (const subject of Object.values(guest.subjects)) {
-          const id = names.get(subject.name.trim().toLowerCase()) || subject.id;
-          guestSubjects[id] = { ...subject, id };
-          transferred.push([subject.id, id]);
-        }
-        const merged = reconcile(empty(), local, { ...guest, subjects: guestSubjects }, "local", []);
-        apply(merged);
-        importGuestFiles(transferred).catch(() => {});
-      }
-      active.guestDecision = shouldImport ? "merged" : "separate";
-      persist(active);
-      schedule(0);
-    }
-
     window.addEventListener("online", () => schedule(0));
     window.addEventListener("offline", () => report(active, active ? "offline" : "off"));
     window.addEventListener("focus", () => schedule(0));
     setInterval(() => { if (!document.hidden) sync(); }, 30000);
     function changed() {
       if (!active) return;
-      if (!active.conflicts && !active.guestPending) {
+      if (!active.conflicts) {
         report(active, navigator.onLine === false ? "offline" : "pending");
       }
       schedule();
     }
 
-    return { setUser, changed, sync, chooseGuest };
+    return { setUser, changed, sync };
   };
 })();
