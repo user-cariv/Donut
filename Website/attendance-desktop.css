@@ -58,6 +58,7 @@
   }
   .attendance-brand,.attendance-desktop-header nav,.attendance-desktop-actions { display:flex;align-items:center }
   .attendance-brand img { border-radius:7px;flex:none }
+  .attendance-brand-name { letter-spacing:-.025em;word-spacing:.1em }
   .attendance-desktop-header a { color:var(--ink);text-decoration:none }
   .attendance-desktop-header nav { gap:clamp(12px,2vw,28px);font:700 14px/1.2 "DM Sans",sans-serif;white-space:nowrap }
   .attendance-desktop-header nav a { position:relative;color:var(--muted);padding-block:8px }
