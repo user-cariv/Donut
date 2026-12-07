@@ -1,5 +1,6 @@
 (function(){
 'use strict';
+if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 var KEY='donut-attendance-v1';
 var DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 var DAYL=['S','M','T','W','T','F','S'];

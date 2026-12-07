@@ -1,4 +1,4 @@
-html{--ease:cubic-bezier(.32,.72,0,1);--attendance-bg:#F2F2F7;background:var(--attendance-bg);color-scheme:light;overscroll-behavior-y:none}
+html{--ease:cubic-bezier(.32,.72,0,1);--attendance-bg:#F2F2F7;--attendance-top-space:max(28px,env(safe-area-inset-top,0px));background:var(--attendance-bg);color-scheme:light;overscroll-behavior-y:none}
 @media (prefers-color-scheme:dark){
   html:not([data-theme]){--attendance-bg:#000;color-scheme:dark}
 }
@@ -8,6 +8,9 @@ html[data-theme="dark"]{--attendance-bg:#000;color-scheme:dark}
 @media (display-mode:standalone){
   .attendance-page::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:80;background:#000;pointer-events:none}
 }
+/* The iOS home-screen status-bar blur extends below the reported safe area. */
+html.ios-standalone{--attendance-top-space:calc(max(28px,env(safe-area-inset-top,0px)) + 36px);scroll-padding-top:var(--attendance-top-space)}
+.ios-standalone .attendance-page::before{content:"";position:fixed;inset:0 0 auto;height:var(--attendance-top-space);z-index:80;background:linear-gradient(#000 0 env(safe-area-inset-top,0px),var(--attendance-bg) 100%);pointer-events:none}
 
 @scope (#attendance-app) {
 /* Layout: one centred column in the native-iOS manner: large title, grouped lists, segmented controls, translucent tab bar. Donut pink accent. */
@@ -29,7 +32,7 @@ h2{font-size:1.15rem;font-weight:600}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.shell{max-width:680px;margin:0 auto;padding-block:max(28px,env(safe-area-inset-top,0px)) calc(var(--tabbar-height) + var(--tabbar-bottom) + 22px)}
+.shell{max-width:680px;margin:0 auto;padding-block:var(--attendance-top-space) calc(var(--tabbar-height) + var(--tabbar-bottom) + 22px)}
 .attendance-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
 .attendance-heading .sub{grid-column:1 / -1}
 .attendance-website{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--surface);font-size:.875rem;font-weight:600;text-decoration:none}
