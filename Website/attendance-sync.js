@@ -96,11 +96,7 @@
           const remote = await getSnapshot(context);
           if (active !== context) return;
           const guest = context.guestDecision ? null : readGuest();
-          if (guest && Object.keys(guest.subjects).length) {
-            context.guestRemote = remote.payload;
-            report(context, "import");
-            return;
-          }
+          context.guestPending = Boolean(guest && Object.keys(guest.subjects).length);
           const conflicts = [];
           const local = read();
           const merged = reconcile(context.base, local, remote.payload, preference, conflicts);
@@ -114,7 +110,7 @@
           context.base = remote.payload;
           persist(context);
           if (same(merged, remote.payload)) {
-            report(context, "synced");
+            report(context, context.guestPending ? "import" : "synced");
             return;
           }
           const saved = await writeSnapshot(context, remote.revision, merged);
@@ -123,7 +119,7 @@
             context.base = merged;
             persist(context);
             if (same(merged, read())) {
-              report(context, "synced");
+              report(context, context.guestPending ? "import" : "synced");
               return;
             }
           }
@@ -144,7 +140,7 @@
         const local = read();
         const guest = readGuest();
         const names = new Map();
-        for (const subject of Object.values({ ...active.guestRemote?.subjects, ...local.subjects })) {
+        for (const subject of Object.values(local.subjects)) {
           const name = subject.name.trim().toLowerCase();
           names.set(name, names.has(name) ? null : subject.id);
         }
@@ -170,7 +166,7 @@
     setInterval(() => { if (!document.hidden) sync(); }, 30000);
     function changed() {
       if (!active) return;
-      if (!active.conflicts && (active.guestDecision || !active.guestRemote)) {
+      if (!active.conflicts && !active.guestPending) {
         report(active, navigator.onLine === false ? "offline" : "pending");
       }
       schedule();

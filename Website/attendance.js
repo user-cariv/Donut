@@ -109,8 +109,8 @@ function acctActions(){
       return '<form class="li attendance-profile-form" data-profile-field="'+key+'"><label class="lbl" for="'+id+'">'+field[1]+'</label>'+
         '<div class="attendance-profile-row"><input id="'+id+'" name="value" type="'+field[2]+'" autocomplete="'+field[3]+'" value="'+esc(user[key])+'" required>'+
         '<button class="btn tint sm" type="submit">'+field[4]+'</button></div><p class="meta attendance-profile-message" role="status"></p></form>';
-    }).join('')+'</div><div class="attendance-profile-footer"><a class="btn tint" href="account-settings.html#payments">Payments</a>'+
-      '<form data-profile-field="signout"><button class="btn" type="submit">Sign out</button><p class="meta attendance-profile-message" role="status"></p></form></div>';
+    }).join('')+'</div><form class="attendance-profile-footer" data-profile-field="signout">'+
+      '<button class="btn" type="submit">Sign out</button><p class="meta attendance-profile-message" role="status"></p></form>';
   }
   return '<div class="attendance-account-intro"><img src="donut-attendance-icon-192.png" alt="" width="52" height="52">'+
     '<div><h2>Your Donut account</h2><p class="meta">Save your timetable and sync attendance across devices.</p></div></div>'+

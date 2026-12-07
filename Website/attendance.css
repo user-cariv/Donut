@@ -212,7 +212,8 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .attendance-account-intro img{border-radius:14px}
 .attendance-account-intro .meta{margin-top:4px;color:var(--ink);opacity:.78}
 #acct-actions[data-mode="guest"]{padding:18px;border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line));border-radius:20px;background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--accent) 13%,transparent),transparent 75%),var(--surface)}
-.attendance-account-buttons,.attendance-profile-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
+.attendance-account-buttons,.attendance-profile-footer{margin-top:16px}
+.attendance-account-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .attendance-account-buttons .btn,.attendance-profile-footer .btn{width:100%;justify-content:center;text-align:center}
 .attendance-account-buttons .btn{padding-inline:8px}
 .attendance-profile-row{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;align-items:stretch;margin-top:6px}
