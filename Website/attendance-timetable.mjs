@@ -45,6 +45,17 @@ function linesOf(words, height) {
     row.words.sort((a, b) => a.x0 - b.x0).map(word => word.text).join(' ').trim());
 }
 
+function oneEditApart(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === b.length) {
+    return [...a].filter((letter, i) => letter !== b[i]).length === 1;
+  }
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  const mismatch = [...shorter].findIndex((letter, i) => letter !== longer[i]);
+  const i = mismatch < 0 ? shorter.length : mismatch;
+  return shorter === longer.slice(0, i) + longer.slice(i + 1);
+}
+
 function readGlossary(words, height) {
   const names = new Map();
   const aliases = new Map();
@@ -70,20 +81,30 @@ function readGlossary(words, height) {
       aliases.set(alias, aliases.has(alias) ? '' : name);
     }
   }
+  const courseNames = new Map([...names.values()].map(name => [codeKey(name), name]));
+  const codes = new Map([...aliases, ...names]);
   return name => {
     const key = codeKey(name);
-    const exact = names.get(key) || aliases.get(key);
-    if (exact) return exact;
-    // A short code reported as a word can be a single OCR glyph substitution.
-    if (!/^[A-Za-z]{2,5}$/.test(name) || name === name.toUpperCase()) return name;
-    const similar = [...names].filter(([code]) => code.length === key.length &&
-      [...code].filter((letter, i) => letter !== key[i]).length === 1 &&
-      [...code].every((letter, i) => letter === key[i] || ['rt', 'tr', 'il', 'li'].includes(letter + key[i])));
-    return similar.length === 1 ? similar[0][1] : name;
+    const exact = codes.get(key) || courseNames.get(key);
+    if (exact) return { name: exact, certainty: 3 };
+    const short = /^[a-z0-9]{2,7}$/.test(key) && /^[a-z0-9 ]+$/i.test(name);
+    if (!short) return { name, certainty: 0 };
+    const variants = key.length >= 3 && key.endsWith('u') ? [key, key.slice(0, -1) + 'ii'] : [key];
+    const similar = new Set([...codes].filter(([code, title]) => title && variants.some(variant =>
+      variant.length >= 3 ? variant === code || oneEditApart(variant, code) :
+        code.length === 2 && oneEditApart(variant, code) &&
+        [...code].every((letter, i) => letter === variant[i] || ['rt', 'tr', 'il', 'li'].includes(letter + variant[i]))
+    )).map(([, title]) => title));
+    return similar.size === 1 ? { name: [...similar][0], certainty: 2 } :
+      { name, certainty: 0, needsReview: names.size >= 3 };
   };
 }
 
-function extractRuledTimetable(words, grid, height) {
+function withSubjectName(resolveName, sourceLabel, slots) {
+  return { ...resolveName(sourceLabel), sourceLabel, slots };
+}
+
+function extractRuledTimetable(words, grid, height, sharedGlossary) {
   const columnOf = x => grid.columns.findIndex((line, i) => i > 0 && x >= grid.columns[i - 1].at && x < line.at) - 1;
   const rows = grid.rows.slice(1).map(() => grid.columns.slice(1).map(() => []));
   for (const word of words) {
@@ -95,7 +116,7 @@ function extractRuledTimetable(words, grid, height) {
   const isDay = word => weekdays.test(word.text.replace(/[.:]$/, ''));
   const headers = rows.map(row => row.flat().filter(isDay));
   const headerIndex = headers.reduce((best, row, i) => row.length > headers[best].length ? i : best, 0);
-  const resolveName = readGlossary(words.filter(word => middle(word, 'y') > grid.rows.at(-1).at), height);
+  const resolveName = sharedGlossary || readGlossary(words.filter(word => middle(word, 'y') > grid.rows.at(-1).at), height);
   if (headers[headerIndex].length < 2) return extractDayRows(rows, grid, height, isDay, resolveName);
   const weekdaysByColumn = new Map();
   for (const word of fillWeekdayGaps(headers[headerIndex].sort((a, b) => a.x0 - b.x0), 'x')) {
@@ -113,24 +134,30 @@ function extractRuledTimetable(words, grid, height) {
     const time = clocks[i] ? labels[nextLabel++] : '';
     const isPeriod = /^(?:(?:period|session|slot|lecture)\s*|p)\d+\b/i.test(linesOf(row.slice(0, firstDayColumn).flat(), height).join(' '));
     for (const [column, day] of weekdaysByColumn) {
-      if (time || isPeriod) classes.push(...timedCell(row[column], height, resolveName, day, time));
-      else classes.push(...readInlineSessions(row[column], height).map(({ name, time }) => ({
-        name: resolveName(name), sourceLabel: name, slots: [{ day, time }]
-      })));
+      const cell = (headerIndex + 1 + i) + ':' + column;
+      if (time || isPeriod) classes.push(...timedCell(row[column], height, resolveName, day, time, cell));
+      else classes.push(...readInlineSessions(row[column], height).map(({ name, time }) =>
+        withSubjectName(resolveName, name, [{ day, time }])));
     }
   }
   return classes;
 }
 
-function timedCell(words, height, resolveName, day, time) {
+function timedCell(words, height, resolveName, day, time, cell) {
   const lines = linesOf(words, height).map(line => line.replace(/^\s*[|¦]+\s*|\s*[|¦]+\s*$/g, '').trim()).filter(Boolean);
   const batches = lines.flatMap(line => {
     const match = line.match(/^(.+?)\s*batch\s*[-:]?\s*([0-9a-z]+)\b/i);
-    return match ? [{ name: resolveName(match[1].trim()) + ' Practical (Batch ' + match[2].toUpperCase().replace(/^[IL]$/, '1') + ')', batch: true }] : [];
+    if (!match) return [];
+    const subject = resolveName(match[1].trim());
+    return [{ ...subject, name: subject.name + ' Practical (Batch ' + match[2].toUpperCase().replace(/^[IL]$/, '1') + ')', batch: true, slots: [{ day, time }] }];
   });
   const lecture = lines.filter(line => !nonClass.test(line) && !/^\(?lab\s*\d/i.test(line)).join(' ');
-  const subjects = batches.length ? batches : lecture ? [{ name: resolveName(lecture), sourceLabel: lecture }] : [];
-  return subjects.map(subject => ({ ...subject, slots: [{ day, time }] }));
+  if (batches.length) return batches;
+  if (!/[\p{L}\p{N}]{2}/u.test(lecture.replace(/\s/g, ''))) return [];
+  const subject = withSubjectName(resolveName, lecture, [{ day, time }]);
+  const confidence = words.filter(word => Number.isFinite(word.confidence));
+  if (!subject.certainty && confidence.length && confidence.every(word => word.confidence < 45)) subject.needsReview = true;
+  return [{ ...subject, cell }];
 }
 
 function extractDayRows(rows, grid, height, isDay, resolveName) {
@@ -164,10 +191,9 @@ function extractDayRows(rows, grid, height, isDay, resolveName) {
     if (heading) day = dayNumber(heading);
     row.forEach((cell, column) => {
       if (column === dayColumn || day < 0) return;
-      if (periods[column]) classes.push(...timedCell(cell, height, resolveName, day, names[column]));
-      else classes.push(...readInlineSessions(cell, height).map(({ name, time }) => ({
-        name: resolveName(name), sourceLabel: name, slots: [{ day, time }]
-      })));
+      if (periods[column]) classes.push(...timedCell(cell, height, resolveName, day, names[column], (firstDay + i) + ':' + column));
+      else classes.push(...readInlineSessions(cell, height).map(({ name, time }) =>
+        withSubjectName(resolveName, name, [{ day, time }])));
     });
   }
   return classes;
@@ -177,10 +203,64 @@ function timetableScore(classes) {
   const slots = new Map();
   for (const subject of classes) {
     for (const { day, time } of subject.slots) {
-      slots.set(subject.name.toLowerCase() + ':' + day + ':' + time, time.includes(' - ') ? 3 : time ? 2 : 1);
+      const timing = time.includes(' - ') ? 3 : time ? 2 : 1;
+      slots.set(subject.name.toLowerCase() + ':' + day + ':' + time, subject.needsReview ? timing / 2 : timing);
     }
   }
   return [...slots.values()].reduce((total, weight) => total + weight, 0);
+}
+
+function sharedSubjectKey(passes, grid) {
+  const readers = passes.map(words => readGlossary(
+    words.filter(word => middle(word, 'y') > grid.rows.at(-1).at), typicalWordHeight(words)
+  ));
+  return name => {
+    const readings = readers.map(read => read(name));
+    let best = readings[0];
+    for (const reading of readings) {
+      if (reading.certainty > best.certainty) best = reading;
+      else if (!best.certainty && reading.needsReview) best = reading;
+    }
+    return best;
+  };
+}
+
+function reconcileReadings(passes, best) {
+  const cellKey = subject => subject.cell + ':' + subject.slots[0].day;
+  const namesByCell = new Map();
+  for (const pass of passes) {
+    for (const subject of pass) {
+      if (!subject.cell) continue;
+      const cell = cellKey(subject);
+      const names = namesByCell.get(cell) || new Map();
+      const key = codeKey(subject.name);
+      const current = names.get(key);
+      const entry = current && current.subject.certainty > subject.certainty ? current.subject : subject;
+      names.set(key, { subject: entry, votes: (current?.votes || 0) + 1 });
+      namesByCell.set(cell, names);
+    }
+  }
+  const score = entry => entry.subject.certainty * 4 + entry.votes - (entry.subject.needsReview ? 2 : 0);
+  const preferred = names => [...names.values()].sort((a, b) => score(b) - score(a))[0];
+  const result = best.map(subject => {
+    if (!subject.cell) return subject;
+    const cell = cellKey(subject);
+    const names = namesByCell.get(cell);
+    namesByCell.delete(cell);
+    if (!names) return subject;
+    const reading = preferred(names);
+    const existing = names.get(codeKey(subject.name));
+    if (existing && score(existing) >= score(reading)) return subject;
+    const time = subject.slots[0].time;
+    const replacement = reading.subject.slots[0].time;
+    return { ...reading.subject, slots: [{ day: subject.slots[0].day, time: time.includes(' - ') ? time : replacement || time }] };
+  });
+  for (const names of namesByCell.values()) {
+    const reading = preferred(names);
+    // An OCR pass can miss a real cell. Restore it only when the subject key or a second read supports it.
+    if (!reading.subject.needsReview && (reading.subject.certainty >= 2 || reading.votes >= 2)) result.push(reading.subject);
+  }
+  return result;
 }
 
 function collectTimes(words, tolerance, gap) {
@@ -306,12 +386,16 @@ function fillWeekdayGaps(days, axis) {
   });
 }
 
-export function extractTimetable(words, grid) {
-  if (!words.length) return [];
+function typicalWordHeight(words) {
   const heights = words.map(word => word.y1 - word.y0).sort((a, b) => a - b);
-  const height = Math.max(4, heights[Math.floor(heights.length / 2)]);
+  return Math.max(4, heights[Math.floor(heights.length / 2)] || 4);
+}
+
+export function extractTimetable(words, grid, sharedGlossary) {
+  if (!words.length) return [];
+  const height = typicalWordHeight(words);
   if (grid) {
-    const classes = extractRuledTimetable(words, grid, height);
+    const classes = extractRuledTimetable(words, grid, height, sharedGlossary);
     if (classes.length) return classes;
   }
   const dayWords = words.filter(word => weekdays.test(word.text.replace(/[.:]$/, '')));
@@ -558,6 +642,7 @@ export async function readTimetableFile(file, signal) {
         signal.throwIfAborted();
       }
       const clean = grid ? withoutRules(image, grid) : image;
+      const wordPasses = [];
       for (const [mode, source] of [['11', clean], ['3', clean], ...(grid ? [['11', image]] : [])]) {
         await worker.setParameters({ tessedit_pageseg_mode: mode });
         signal.throwIfAborted();
@@ -565,11 +650,15 @@ export async function readTimetableFile(file, signal) {
         signal.throwIfAborted();
         const words = (result.data.blocks || []).flatMap(block => block.paragraphs)
           .flatMap(paragraph => paragraph.lines).flatMap(line => line.words)
-          .map(word => ({ text: word.text, ...word.bbox }));
-        const detected = extractTimetable(words, grid);
+          .map(word => ({ text: word.text, confidence: word.confidence, ...word.bbox }));
+        wordPasses.push(words);
+      }
+      const subjectKey = grid ? sharedSubjectKey(wordPasses, grid) : undefined;
+      const readings = wordPasses.map(words => extractTimetable(words, grid, subjectKey));
+      for (const detected of readings) {
         if (timetableScore(detected) > timetableScore(best)) best = detected;
       }
-      results.push(...best);
+      results.push(...(grid ? reconcileReadings(readings, best) : best));
       clean.width = clean.height = image.width = image.height = 0;
     }
     return results;

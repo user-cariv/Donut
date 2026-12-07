@@ -231,7 +231,8 @@ function cleanItems(arr){
     if(!it||typeof it.name!=='string')return;
     var name=it.name.replace(/\s+/g,' ').trim().slice(0,60);if(!name)return;
     var key=name.toLowerCase(),o=map.get(key);
-    if(!o){o={name:name,recognizedName:name,sourceLabels:[],slots:{},batch:it.batch===true,keep:it.batch!==true};map.set(key,o);out.push(o)}
+    if(!o){o={name:name,recognizedName:name,sourceLabels:[],slots:{},batch:it.batch===true,needsReview:true,keep:false};map.set(key,o);out.push(o)}
+    if(!it.needsReview){o.needsReview=false;o.keep=!o.batch}
     if(typeof it.sourceLabel==='string'&&!o.sourceLabels.includes(it.sourceLabel))o.sourceLabels.push(it.sourceLabel);
     (Array.isArray(it.slots)?it.slots:[]).forEach(function(sl){
       if(!sl||!Number.isInteger(sl.day)||sl.day<0||sl.day>6)return;
@@ -248,7 +249,7 @@ async function readTimetable(){
   var request=new AbortController();
   imp.status='reading';imp.err='';imp.ctl=request;renderImport();
   try{
-    var reader=await import('./attendance-timetable.mjs?v=4');
+    var reader=await import('./attendance-timetable.mjs?v=5');
     var result=await reader.readTimetableFile(imp.file,request.signal);
     if(imp.ctl!==request||request.signal.aborted)return;
     imp.items=cleanItems(result);imp.status='review';
@@ -267,7 +268,9 @@ function resetImport(){
 function importSubjectRow(it,i,expanded){
   var days=Object.keys(it.slots).map(Number);
   return '<div class="li" data-import-subject="'+i+'"><div class="imp-row"><input class="imp-keep" type="checkbox" data-i="'+i+'" aria-label="Include '+esc(it.name||'new subject')+'"'+(it.keep?' checked':'')+'><div class="col">'+
-    '<input class="imp-name" type="text" data-i="'+i+'" value="'+esc(it.name)+'" maxlength="60" placeholder="Subject name" aria-label="Subject name"><details'+(expanded?' open':'')+'><summary class="meta">'+esc(scheduleText({days:days,slots:it.slots})||'Set days and times')+'</summary>'+
+    '<input class="imp-name" type="text" data-i="'+i+'" value="'+esc(it.name)+'" maxlength="60" placeholder="Subject name" aria-label="Subject name">'+
+    (it.needsReview?'<span class="meta tone-warn">Check the subject name before including it.</span>':'')+
+    '<details'+(expanded?' open':'')+'><summary class="meta">'+esc(scheduleText({days:days,slots:it.slots})||'Set days and times')+'</summary>'+
     '<div class="daychips lecture-time" role="group" aria-label="Class days">'+DAYN.map(function(name,d){
       return '<button type="button" class="chip" data-act="impday" data-d="'+d+'" aria-pressed="'+days.includes(d)+'">'+name+'</button>';
     }).join('')+'</div>'+DAYN.map(function(_,d){return lectureTimeField(d,it.slots[d],!days.includes(d))}).join('')+
