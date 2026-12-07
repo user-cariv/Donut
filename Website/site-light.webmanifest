@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Donut",
-  "short_name": "Donut",
+  "name": "Donut Studio",
+  "short_name": "Donut Studio",
   "description": "Small, thoughtful apps for a calmer digital life.",
   "start_url": "./",
   "scope": "./",

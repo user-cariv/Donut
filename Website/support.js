@@ -18,7 +18,7 @@ copyButton?.addEventListener("click", async () => {
       selection.removeAllRanges();
       selection.addRange(range);
     }
-    copyStatus.textContent = "Copy the highlighted address, or use Email Donut Support.";
+    copyStatus.textContent = "Copy the highlighted address, or use Email Donut Studio Support.";
   }
   clearTimeout(resetCopyFeedback);
   resetCopyFeedback = setTimeout(() => {

@@ -13,8 +13,8 @@
   const client = window.supabase.createClient(config.url, config.publishableKey, {
     auth: { storageKey: "donut-auth", detectSessionInUrl: false }
   });
-  const productNames = { convert: "Donut Convert", island: "Donut Island",
-    boost: "Donut Boost", "ad-blocker": "Donut AdBlocker" };
+  const productNames = { convert: "Donut Converts", island: "Donut Island",
+    boost: "Donut Boosts", "ad-blocker": "Donut AdBlocker" };
   const platformNames = { windows: "Windows", macos: "macOS", android: "Android",
     "browser-extension": "Browser extension" };
   const numbers = new Intl.NumberFormat();
@@ -81,7 +81,7 @@
     if (id !== loadId) return;
     form.hidden = !!session;
     if (!session) {
-      status.textContent = "Sign in with an approved Donut account.";
+      status.textContent = "Sign in with an approved Donut Studio account.";
       return;
     }
     status.textContent = "Loading analytics…";
@@ -89,7 +89,7 @@
     if (id !== loadId) return;
     if (error) {
       status.textContent = error.code === "42501"
-        ? "This Donut account does not have analytics access."
+        ? "This Donut Studio account does not have analytics access."
         : "Analytics data is unavailable. Please try again later.";
       results.hidden = false;
       return;

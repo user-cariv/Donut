@@ -89,7 +89,7 @@ function acctActions(){
 function acctCard(){
   if(!signedInUser)return '<p><b>Saved on this device</b></p><p class="meta">Log in to sync your subjects, lecture times, and attendance across devices.</p>';
   var messages={pending:'Pending sync',syncing:'Syncing?',synced:'Synced',offline:'Offline ? changes are saved on this device',error:'Couldn?t sync. Your changes are saved on this device.'};
-  var content='<p><b>'+esc(signedInUser.email||'Donut account')+'</b></p>';
+  var content='<p><b>'+esc(signedInUser.email||'Donut Studio account')+'</b></p>';
   if(syncStatus==='import')return content+
     '<p class="meta">This browser has attendance saved before sign-in. Add it to this account?</p>'+
     '<div class="seg-row"><button type="button" class="btn primary sm" data-act="sync-import">Merge records</button>'+

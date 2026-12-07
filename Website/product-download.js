@@ -30,7 +30,7 @@
     countDownload(download);
     clearTimeout(dismissTimer);
     status.hidden = false;
-    status.textContent = "Your Donut download is starting\u2026";
+    status.textContent = "Your Donut Studio download is starting\u2026";
     dismissTimer = setTimeout(() => {
       status.textContent = "";
       status.hidden = true;

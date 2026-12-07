@@ -22,40 +22,40 @@
       case "email_address_not_authorized":
       case "email_provider_disabled":
       case "signup_disabled":
-        return "Donut can’t send signup confirmations right now. Please try again later.";
+        return "Donut Studio can’t send signup confirmations right now. Please try again later.";
       case "over_email_send_rate_limit":
       case "over_request_rate_limit":
         return "Too many signup attempts. Wait a while before trying again.";
       default:
         if (error?.name === "AuthRetryableFetchError") {
           if (error.status === 0) {
-            return "Couldn’t reach Donut’s account service. Check your connection and try again.";
+            return "Couldn’t reach Donut Studio’s account service. Check your connection and try again.";
           }
           if (/confirmation email/i.test(error.message || "")) {
-            return "Donut can’t send signup confirmations right now. Please try again later.";
+            return "Donut Studio can’t send signup confirmations right now. Please try again later.";
           }
-          return "Donut’s account service is temporarily unavailable. Please try again later.";
+          return "Donut Studio’s account service is temporarily unavailable. Please try again later.";
         }
-        return "Donut couldn’t create your account. Try again later, or sign in if you already have an account.";
+        return "Donut Studio couldn’t create your account. Try again later, or sign in if you already have an account.";
     }
   }
 
   function profileErrorMessage(error, kind) {
     if (error?.name === "AuthRetryableFetchError") {
       if (error.status === 0) {
-        return "Couldn’t reach Donut’s account service. Check your connection and try again.";
+        return "Couldn’t reach Donut Studio’s account service. Check your connection and try again.";
       }
       if (kind === "email" && /email/i.test(error.message || "")) {
-        return "Donut can’t send email-change confirmations right now. Check Supabase SMTP or try again later.";
+        return "Donut Studio can’t send email-change confirmations right now. Check Supabase SMTP or try again later.";
       }
-      return "Donut’s account service is temporarily unavailable. Please try again later.";
+      return "Donut Studio’s account service is temporarily unavailable. Please try again later.";
     }
     if (kind === "email") {
       switch (error?.code) {
         case "email_exists":
         case "email_conflict":
         case "user_already_exists":
-          return "That email address is already linked to another Donut account.";
+          return "That email address is already linked to another Donut Studio account.";
         case "email_address_invalid":
         case "validation_failed":
           return "Enter a valid email address.";
@@ -64,7 +64,7 @@
           return "Too many email change requests. Wait a while before trying again.";
         default:
           if (/already.*(registered|exists|used)/i.test(error?.message || "")) {
-            return "That email address is already linked to another Donut account.";
+            return "That email address is already linked to another Donut Studio account.";
           }
           return "Couldn’t update your email address. Please try again later.";
       }
@@ -78,7 +78,7 @@
   const welcomePrompt = document.body.hasAttribute("data-account-welcome");
   const accountCopy = welcomePrompt
     ? "Sign in or create an account to save your timetable and sync your attendance across devices."
-    : "Use your Donut account across all Donut pages.";
+    : "Use your Donut Studio account across all Donut Studio pages.";
   if (!header && !manualTrigger) return;
 
   if (!manualTrigger) {
@@ -86,7 +86,7 @@
     trigger.type = "button";
     trigger.className = "account-trigger";
     trigger.setAttribute("aria-haspopup", "dialog");
-    trigger.setAttribute("aria-label", "Open Donut account");
+    trigger.setAttribute("aria-label", "Open Donut Studio account");
     trigger.textContent = "Account";
     const host = header.querySelector(".nav-actions, .tools");
     let themeControl = null;
@@ -119,8 +119,8 @@
   layer.innerHTML = `
     <section class="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-title" aria-describedby="account-copy" tabindex="-1">
       <button class="account-close" type="button" aria-label="Close account dialog">×</button>
-      <p class="account-eyebrow">Your Donut account</p>
-      <h2 class="account-title" id="account-title">One account, every Donut.</h2>
+      <p class="account-eyebrow">Your Donut Studio account</p>
+      <h2 class="account-title" id="account-title">One account, every Donut Studio app.</h2>
       <p class="account-copy" id="account-copy">${accountCopy}</p>
       <p class="account-preview-note"></p>
       <div class="account-tabs" role="tablist" aria-label="Account options">
@@ -168,7 +168,7 @@
   let welcomeOpen = false;
   const tabs = [...layer.querySelectorAll("[role=tab]")];
   const panels = [...layer.querySelectorAll("[role=tabpanel]")];
-  const displayName = (user) => user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split("@")[0] || "Donut member";
+  const displayName = (user) => user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split("@")[0] || "Donut Studio member";
   const getSafeRedirect = () => {
     const allowedOrigins = new Set(["https://user-cariv.github.io", "http://127.0.0.1:4173", "http://localhost:4173"]);
     const origin = allowedOrigins.has(window.location.origin) ? window.location.origin : "https://user-cariv.github.io";
@@ -182,7 +182,7 @@
     [...buttons, ...accountLinks].forEach((button) => {
       button.textContent = user ? (user.name || user.email.split("@")[0]) : "Account";
       button.dataset.signedIn = String(Boolean(user));
-      button.setAttribute("aria-label", user ? `Account for ${user.email}` : (button.tagName === "A" ? "Account" : "Open Donut account"));
+      button.setAttribute("aria-label", user ? `Account for ${user.email}` : (button.tagName === "A" ? "Account" : "Open Donut Studio account"));
     });
   };
   const setTab = (name) => {
@@ -267,7 +267,7 @@
     const user = readAccount();
     if (!user) return;
     layer.querySelector(".account-title").textContent = `Welcome${user.name ? `, ${user.name.split(" ")[0]}` : " back"}.`;
-    layer.querySelector(".account-copy").textContent = "Your account is ready across the Donut website.";
+    layer.querySelector(".account-copy").textContent = "Your account is ready across the Donut Studio website.";
     if (!preserveStatus || !layer.querySelector(".account-preview-note").textContent) {
       layer.querySelector(".account-preview-note").textContent = `Signed in securely as ${user.email}.`;
     }
@@ -337,7 +337,7 @@
       dialog.append(signout);
     }
     card.querySelector(".account-avatar").textContent = user.name.slice(0, 1).toUpperCase();
-    card.querySelector("strong").textContent = user.name || "Donut member";
+    card.querySelector("strong").textContent = user.name || "Donut Studio member";
     card.querySelector("small").textContent = user.email;
     const nameEdit = layer.querySelector("#account-name-edit");
     const emailEdit = layer.querySelector("#account-email-edit");
@@ -354,7 +354,7 @@
     layer.querySelector(".account-user-card")?.remove();
     layer.querySelector(".account-profile-forms")?.remove();
     layer.querySelector(".account-secondary")?.remove();
-    layer.querySelector(".account-title").textContent = "One account, every Donut.";
+    layer.querySelector(".account-title").textContent = "One account, every Donut Studio app.";
     layer.querySelector(".account-copy").textContent = accountCopy;
     layer.querySelector(".account-preview-note").textContent = "";
     layer.querySelector(".account-tabs").hidden = false;
@@ -389,7 +389,7 @@
       const submit = form.querySelector('button[type="submit"]');
       message.dataset.kind = "";
       if (!supabaseClient) {
-        message.textContent = "Donut sign-in could not load. Refresh the page and try again.";
+        message.textContent = "Donut Studio sign-in could not load. Refresh the page and try again.";
         message.dataset.kind = "error";
         return;
       }
@@ -483,7 +483,7 @@
         layer.hidden = false;
         document.body.style.overflow = "hidden";
         layer.querySelector(".account-title").textContent = "Choose a new password.";
-        layer.querySelector(".account-copy").textContent = "Use a new password for your Donut account.";
+        layer.querySelector(".account-copy").textContent = "Use a new password for your Donut Studio account.";
         layer.querySelector(".account-preview-note").textContent = "Your reset link is verified. Set a new password to continue.";
         layer.querySelector(".account-tabs").hidden = true;
         panels.forEach((panel) => { panel.hidden = true; });

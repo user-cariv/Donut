@@ -52,7 +52,7 @@ if (!reduceMotion && "IntersectionObserver" in window) {
 document.querySelectorAll("img[data-fallback]").forEach((image) => {
   image.addEventListener("error", () => {
     image.src = image.dataset.fallback;
-    image.alt = "Donut logo";
+    image.alt = "Donut Converts logo";
   }, { once: true });
 });
 
