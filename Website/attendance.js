@@ -106,10 +106,33 @@ function acctCard(){
     '<p class="meta">Subjects, lecture times, and attendance sync. Attached files stay on this device.</p>'+
     '<button type="button" class="btn sm tint" data-act="syncnow"'+(syncStatus==='syncing'?' disabled':'')+'>Sync now</button>';
 }
+function acctProfile(){
+  if(!signedInUser)return '';
+  var name=(signedInUser.name||window.DonutAccount?.getUser?.()?.name||'').trim();
+  return '<div class="ghead">Profile</div><div class="group">'+
+    '<div class="li"><form class="attendance-profile-form" id="acct-name-form"><label class="lbl" for="acct-name-input">Full name</label>'+
+    '<div class="attendance-profile-row"><input id="acct-name-input" type="text" autocomplete="name" maxlength="80" value="'+esc(name)+'" placeholder="Your name" required><button class="btn primary sm" type="submit">Change name</button></div>'+
+    '<p class="meta attendance-profile-msg" id="acct-name-msg" aria-live="polite" hidden></p></form></div>'+
+    '<div class="li"><form class="attendance-profile-form" id="acct-email-form" novalidate><label class="lbl" for="acct-email-input">Email address</label>'+
+    '<div class="attendance-profile-row"><input id="acct-email-input" type="email" autocomplete="email" value="'+esc(signedInUser.email||'')+'" placeholder="you@example.com" required><button class="btn primary sm" type="submit">Change email</button></div>'+
+    '<p class="meta attendance-profile-msg" id="acct-email-msg" aria-live="polite" hidden></p></form></div></div>';
+}
 function refreshAcct(){
   var el=document.getElementById('acct');if(el)el.innerHTML=acctCard();
   var actions=document.getElementById('acct-actions'),mode=signedInUser?'signed-in':'guest';
   if(actions&&actions.dataset.mode!==mode){actions.dataset.mode=mode;actions.innerHTML=acctActions()}
+  var profile=document.getElementById('acct-profile');
+  if(profile){
+    if(!signedInUser){profile.hidden=true;profile.innerHTML='';return}
+    if(profile.hidden||!profile.querySelector('#acct-name-form')){
+      profile.innerHTML=acctProfile();profile.hidden=false;
+    }else{
+      var ni=profile.querySelector('#acct-name-input'),ei=profile.querySelector('#acct-email-input');
+      var nm=(signedInUser.name||window.DonutAccount?.getUser?.()?.name||'').trim();
+      if(ni&&document.activeElement!==ni)ni.value=nm;
+      if(ei&&document.activeElement!==ei)ei.value=signedInUser.email||'';
+    }
+  }
 }
 var cloudSync=window.createAttendanceSync({
   read:function(){return snapshot(S)},
@@ -146,6 +169,8 @@ var cloudSync=window.createAttendanceSync({
   storage:storage
 });
 window.addEventListener('donut-attendance-session',function(event){
+  var sameUser=signedInUser&&event.detail.user&&signedInUser.id===event.detail.user.id;
+  if(sameUser){signedInUser=event.detail.user;refreshAcct();}
   cloudSync.setUser(event.detail.client,event.detail.user);
 });
 
@@ -155,6 +180,7 @@ function viewAccount(){
   function row(l,v){return '<div class="li" style="display:flex;justify-content:space-between;gap:12px"><span>'+l+'</span><b style="font-variant-numeric:tabular-nums">'+v+'</b></div>'}
   return '<div><h1>Account</h1></div>'+
   '<section><div class="group"><div class="li seg-row" id="acct-actions" data-mode="'+(signedInUser?'signed-in':'guest')+'">'+acctActions()+'</div></div></section>'+
+  '<section id="acct-profile"'+(signedInUser?'':' hidden')+'>'+acctProfile()+'</section>'+
   '<section><div class="group"><div class="li" id="acct">'+acctCard()+'</div></div></section>'+
   '<section><div class="ghead">Your data</div><div class="group">'+row('Subjects',S.subjects.length)+row('Classes marked',rec)+row('Overall attendance',ov)+'</div></section>';
 }
@@ -676,6 +702,24 @@ document.addEventListener('click',function(e){
     if(el.getAttribute('data-sure')!=='1'){el.setAttribute('data-sure','1');el.textContent='Tap again to delete everything';return}
     S.subjects.forEach(function(x){x.files.forEach(function(f){fdel(f.id)})});
     S={subjects:[],defaultTarget:75,theme:S.theme,sample:false};save();render();toast('All data deleted');return}
+});
+document.addEventListener('submit',async function(e){
+  var form=e.target;if(!form||!form.classList||!form.classList.contains('attendance-profile-form'))return;
+  e.preventDefault();
+  var isName=form.id==='acct-name-form';
+  var input=form.querySelector('input'),btn=form.querySelector('button[type="submit"]'),msg=form.querySelector('.attendance-profile-msg');
+  var api=window.DonutAccount;
+  if(!api||typeof (isName?api.updateName:api.updateEmail)!=='function'){
+    msg.textContent='Account tools are still loading. Refresh and try again.';msg.setAttribute('data-kind','error');msg.hidden=false;return;
+  }
+  var orig=btn.textContent;btn.disabled=true;btn.textContent=isName?'Saving…':'Updating…';msg.hidden=true;msg.textContent='';msg.removeAttribute('data-kind');
+  try{
+    var res=await (isName?api.updateName(input.value):api.updateEmail(input.value));
+    msg.textContent=res.message;msg.setAttribute('data-kind',res.ok?'good':'error');msg.hidden=false;
+    if(res.ok)toast(isName?'Name updated':'Email update requested');
+  }finally{
+    btn.disabled=false;btn.textContent=orig;
+  }
 });
 document.addEventListener('input',function(e){
   var t=e.target;

@@ -40,6 +40,38 @@
     }
   }
 
+  function profileErrorMessage(error, kind) {
+    if (error?.name === "AuthRetryableFetchError") {
+      if (error.status === 0) {
+        return "Couldn’t reach Donut’s account service. Check your connection and try again.";
+      }
+      if (kind === "email" && /email/i.test(error.message || "")) {
+        return "Donut can’t send email-change confirmations right now. Check Supabase SMTP or try again later.";
+      }
+      return "Donut’s account service is temporarily unavailable. Please try again later.";
+    }
+    if (kind === "email") {
+      switch (error?.code) {
+        case "email_exists":
+        case "email_conflict":
+        case "user_already_exists":
+          return "That email address is already linked to another Donut account.";
+        case "email_address_invalid":
+        case "validation_failed":
+          return "Enter a valid email address.";
+        case "over_email_send_rate_limit":
+        case "over_request_rate_limit":
+          return "Too many email change requests. Wait a while before trying again.";
+        default:
+          if (/already.*(registered|exists|used)/i.test(error?.message || "")) {
+            return "That email address is already linked to another Donut account.";
+          }
+          return "Couldn’t update your email address. Please try again later.";
+      }
+    }
+    return "Couldn’t update your name. Please try again later.";
+  }
+
   const buttons = [];
   const header = document.querySelector("header");
   const manualTrigger = document.body.hasAttribute("data-account-manual");
@@ -167,8 +199,10 @@
     layer.hidden = false;
     document.body.style.overflow = "hidden";
     setTab(readAccount() ? "signin" : tab);
-    if (readAccount()) showProfile();
-    else if (automatic) dialog.focus({ preventScroll: true });
+    if (readAccount()) {
+      showProfile();
+      if (tab === "name" || tab === "email") layer.querySelector(`#account-${tab}-edit`)?.focus();
+    } else if (automatic) dialog.focus({ preventScroll: true });
     else layer.querySelector(`#account-panel-${tab} input`)?.focus();
   };
   const close = () => {
@@ -176,12 +210,61 @@
     layer.hidden = true;
     document.body.style.overflow = "";
   };
-  const showProfile = () => {
+  const notifyAttendanceSession = () => {
+    if (!manualTrigger) return;
+    const user = authUser ? { id: authUser.id, email: authUser.email || "", name: displayName(authUser) } : null;
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent("donut-attendance-session", {
+      detail: { client: supabaseClient, user },
+    })), 0);
+  };
+  const updateName = async (rawName) => {
+    const nextName = String(rawName || "").trim().slice(0, 80);
+    if (!supabaseClient || !authUser) return { ok: false, message: "Sign in to update your name." };
+    if (!nextName) return { ok: false, message: "Enter your full name." };
+    const storedName = authUser.user_metadata?.full_name || authUser.user_metadata?.name || "";
+    if (nextName === storedName) return { ok: true, message: "Name is already up to date.", user: readAccount() };
+    const { data, error } = await supabaseClient.auth.updateUser({ data: { full_name: nextName } });
+    if (error) return { ok: false, message: profileErrorMessage(error, "name") };
+    if (data?.user) {
+      authUser = data.user;
+      updateTriggers();
+      notifyAttendanceSession();
+      if (!layer.hidden && readAccount()) showProfile(true);
+    }
+    return { ok: true, message: "Name updated.", user: readAccount() };
+  };
+  const updateEmail = async (rawEmail) => {
+    const nextEmail = String(rawEmail || "").trim();
+    if (!supabaseClient || !authUser) return { ok: false, message: "Sign in to update your email." };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) return { ok: false, message: "Enter a valid email address." };
+    if (nextEmail.toLowerCase() === (authUser.email || "").toLowerCase()) {
+      return { ok: false, message: "Enter a different email address." };
+    }
+    const { data, error } = await supabaseClient.auth.updateUser({ email: nextEmail }, { emailRedirectTo: getSafeRedirect() });
+    if (error) return { ok: false, message: profileErrorMessage(error, "email") };
+    if (data?.user) {
+      authUser = data.user;
+      updateTriggers();
+      notifyAttendanceSession();
+      if (!layer.hidden && readAccount()) showProfile(true);
+    }
+    const changedImmediately = data?.user?.email?.toLowerCase() === nextEmail.toLowerCase();
+    return {
+      ok: true,
+      message: changedImmediately
+        ? "Email address updated."
+        : "Check your inbox to confirm your new email address (and your current email if required).",
+      user: readAccount(),
+    };
+  };
+  const showProfile = (preserveStatus = false) => {
     const user = readAccount();
     if (!user) return;
     layer.querySelector(".account-title").textContent = `Welcome${user.name ? `, ${user.name.split(" ")[0]}` : " back"}.`;
     layer.querySelector(".account-copy").textContent = "Your account is ready across the Donut website.";
-    layer.querySelector(".account-preview-note").textContent = `Signed in securely as ${user.email}.`;
+    if (!preserveStatus || !layer.querySelector(".account-preview-note").textContent) {
+      layer.querySelector(".account-preview-note").textContent = `Signed in securely as ${user.email}.`;
+    }
     layer.querySelector(".account-tabs").hidden = true;
     panels.forEach((panel) => { panel.hidden = true; });
     let card = layer.querySelector(".account-user-card");
@@ -190,6 +273,49 @@
       card.className = "account-user-card";
       card.innerHTML = '<span class="account-avatar" aria-hidden="true"></span><span><strong></strong><small></small></span>';
       dialog.append(card);
+      const formsWrap = document.createElement("div");
+      formsWrap.className = "account-profile-forms";
+      formsWrap.innerHTML = `
+        <form class="account-profile-form" data-profile-form="name">
+          <label class="account-label" for="account-name-edit">Full name</label>
+          <div class="account-inline-row">
+            <input class="account-input" id="account-name-edit" name="name" autocomplete="name" maxlength="80" placeholder="Your name" required>
+            <button class="account-inline-btn" type="submit">Save</button>
+          </div>
+          <p class="account-message" aria-live="polite"></p>
+        </form>
+        <form class="account-profile-form" data-profile-form="email" novalidate>
+          <label class="account-label" for="account-email-edit">Email address</label>
+          <div class="account-inline-row">
+            <input class="account-input" id="account-email-edit" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+            <button class="account-inline-btn" type="submit">Change</button>
+          </div>
+          <p class="account-message" aria-live="polite"></p>
+        </form>`;
+      const handlers = { name: { fn: updateName, busy: "Saving…", field: "name" }, email: { fn: updateEmail, busy: "Updating…", field: "email" } };
+      formsWrap.querySelectorAll("form[data-profile-form]").forEach((form) => {
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const cfg = handlers[form.dataset.profileForm];
+          const input = form.querySelector("input");
+          const button = form.querySelector('button[type="submit"]');
+          const message = form.querySelector(".account-message");
+          const original = button.textContent;
+          button.disabled = true;
+          button.textContent = cfg.busy;
+          message.textContent = "";
+          message.dataset.kind = "";
+          try {
+            const res = await cfg.fn(input?.value);
+            message.textContent = res.message;
+            message.dataset.kind = res.ok ? "" : "error";
+          } finally {
+            button.disabled = false;
+            button.textContent = original;
+          }
+        });
+      });
+      dialog.append(formsWrap);
       const signout = document.createElement("button");
       signout.type = "button";
       signout.className = "account-secondary";
@@ -207,9 +333,20 @@
     card.querySelector(".account-avatar").textContent = user.name.slice(0, 1).toUpperCase();
     card.querySelector("strong").textContent = user.name || "Donut member";
     card.querySelector("small").textContent = user.email;
+    const nameEdit = layer.querySelector("#account-name-edit");
+    const emailEdit = layer.querySelector("#account-email-edit");
+    if (nameEdit && (!preserveStatus || document.activeElement !== nameEdit)) nameEdit.value = user.name || "";
+    if (emailEdit && (!preserveStatus || document.activeElement !== emailEdit)) emailEdit.value = user.email || "";
+    if (!preserveStatus) {
+      layer.querySelectorAll(".account-profile-form .account-message").forEach((el) => {
+        el.textContent = "";
+        el.dataset.kind = "";
+      });
+    }
   };
   const resetProfile = () => {
     layer.querySelector(".account-user-card")?.remove();
+    layer.querySelector(".account-profile-forms")?.remove();
     layer.querySelector(".account-secondary")?.remove();
     layer.querySelector(".account-title").textContent = "One account, every Donut.";
     layer.querySelector(".account-copy").textContent = accountCopy;
@@ -218,11 +355,16 @@
     setTab("create");
   };
 
+  window.DonutAccount = { getUser: readAccount, open, updateName, updateEmail };
+
   buttons.forEach((button) => button.addEventListener("click", () => open()));
   if (manualTrigger) {
     document.addEventListener("click", (event) => {
       const trigger = event.target.closest("[data-donut-account]");
-      if (trigger) open(trigger.dataset.donutAccount === "signin" ? "signin" : "create");
+      if (trigger) {
+        const mode = trigger.dataset.donutAccount;
+        open(mode === "signin" || mode === "name" || mode === "email" ? mode : "create");
+      }
     });
   }
   closeButton.addEventListener("click", close);
@@ -325,16 +467,12 @@
     const callbackParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
     const returningFromAuthLink = callbackParams.has("code");
+    const authNotice = callbackParams.get("message");
     const authError = callbackParams.get("error_description") || hashParams.get("error_description");
     supabaseClient.auth.onAuthStateChange((event, session) => {
       authUser = session?.user || null;
       updateTriggers();
-      if (manualTrigger) {
-        const user = authUser ? { id: authUser.id, email: authUser.email || "" } : null;
-        window.setTimeout(() => window.dispatchEvent(new CustomEvent("donut-attendance-session", {
-          detail: { client: supabaseClient, user },
-        })), 0);
-      }
+      notifyAttendanceSession();
       if (event === "PASSWORD_RECOVERY") {
         layer.hidden = false;
         document.body.style.overflow = "hidden";
@@ -351,12 +489,19 @@
       } else if (event === "SIGNED_IN" && !layer.hidden) {
         if (welcomeOpen) close();
         else showProfile();
+      } else if (event === "USER_UPDATED" && !layer.hidden && authUser) {
+        showProfile(true);
       } else if (event === "SIGNED_OUT") {
         resetProfile();
       } else if (event === "INITIAL_SESSION" && welcomePrompt && !authUser && !returningFromAuthLink && !authError && layer.hidden) {
         open("create", true);
       }
     });
+    if (authNotice) {
+      open();
+      if (authUser) showProfile();
+      layer.querySelector(".account-preview-note").textContent = authNotice;
+    }
     if (authError) {
       open("signin");
       const message = layer.querySelector("#account-panel-signin .account-message");

@@ -103,7 +103,7 @@ main{min-width:0;display:flex;flex-direction:column;gap:22px}
 .fact span{font-size:.72rem;color:var(--muted)}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .field label,.lbl{font-weight:600;font-size:.86rem}
-input[type=text],input[type=url],textarea{font:inherit;color:var(--ink);background:var(--surface2);border:0;border-radius:10px;padding:11px 12px;width:100%;min-width:0}
+input[type=text],input[type=email],input[type=url],textarea{font:inherit;color:var(--ink);background:var(--surface2);border:0;border-radius:10px;padding:11px 12px;width:100%;min-width:0}
 textarea{min-height:90px;resize:vertical;font-size:.8rem}
 input[type=range]{width:100%;accent-color:var(--accent)}
 input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
@@ -124,6 +124,12 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .item{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .item .t{min-width:0;overflow-wrap:anywhere}
 .form-inline{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.attendance-profile-form{display:grid;gap:8px}
+.attendance-profile-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+@media (max-width:560px){.attendance-profile-row{grid-template-columns:minmax(0,1fr)}}
+.attendance-profile-msg{margin:0}
+.attendance-profile-msg[data-kind="error"]{color:var(--bad)}
+.attendance-profile-msg[data-kind="good"]{color:var(--good)}
 .lb{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:16px}
 .lb img{max-width:100%;max-height:100%;border-radius:12px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabbar-height) + var(--tabbar-bottom) + 12px);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-weight:600;z-index:70;font-size:.9rem;max-width:calc(100% - 32px)}
@@ -149,7 +155,7 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 /* Motion: spring easing, press feedback, sheet and page transitions */
 :scope{--ease:cubic-bezier(.32,.72,0,1);--spring:cubic-bezier(.34,1.45,.64,1);--snap:cubic-bezier(.3,1.14,.5,1)}
 :scope{transition:background-color .4s var(--ease),color .4s var(--ease)}
-.group,.fact,.modal .card,.segc,.chip,.btn,.segc button,.day,.sr,.thumb,.sw,.tabbar a,input[type=text],input[type=url],textarea{transition:background-color .3s var(--ease),color .3s var(--ease),transform .3s var(--ease),opacity .2s var(--ease),box-shadow .3s var(--ease)}
+.group,.fact,.modal .card,.segc,.chip,.btn,.segc button,.day,.sr,.thumb,.sw,.tabbar a,input[type=text],input[type=email],input[type=url],textarea{transition:background-color .3s var(--ease),color .3s var(--ease),transform .3s var(--ease),opacity .2s var(--ease),box-shadow .3s var(--ease)}
 .btn:active,.chip:active,.sw:active{transform:scale(.95)}
 .segc button:active,.day:not(:disabled):active,.thumb:active{transform:scale(.94)}
 .sr:active{transform:scale(.99)}
