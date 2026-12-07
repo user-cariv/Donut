@@ -203,7 +203,8 @@
   buttons.forEach((button) => button.addEventListener("click", () => open()));
   if (manualTrigger) {
     document.addEventListener("click", (event) => {
-      if (event.target.closest("[data-donut-account]")) open();
+      const trigger = event.target.closest("[data-donut-account]");
+      if (trigger) open(trigger.dataset.donutAccount === "signin" ? "signin" : "create");
     });
   }
   closeButton.addEventListener("click", close);

@@ -62,7 +62,10 @@ function viewAccount(){
   var ov=P+A?Math.round(P/(P+A)*100)+'%':'–';
   function row(l,v){return '<div class="li" style="display:flex;justify-content:space-between;gap:12px"><span>'+l+'</span><b style="font-variant-numeric:tabular-nums">'+v+'</b></div>'}
   return '<div><h1>Account</h1></div>'+
-  '<section><div class="group"><div class="li"><button type="button" class="btn primary" data-donut-account aria-haspopup="dialog">Open Donut account</button></div></div></section>'+
+  '<section><div class="group"><div class="li seg-row">'+
+  '<button type="button" class="btn primary" data-donut-account="create" aria-haspopup="dialog">Create account</button>'+
+  '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Log in</button>'+
+  '</div></div></section>'+
   '<section><div class="group"><div class="li" id="acct">'+acctCard()+'</div></div></section>'+
   '<section><div class="ghead">Your data</div><div class="group">'+row('Subjects',S.subjects.length)+row('Classes marked',rec)+row('Overall attendance',ov)+'</div></section>';
 }
