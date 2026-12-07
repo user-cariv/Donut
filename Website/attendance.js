@@ -101,9 +101,21 @@ function applySnapshot(data){
   draw();
 }
 function acctActions(){
-  if(signedInUser)return '<a class="btn tint" href="account-settings.html">Manage account</a>';
-  return '<button type="button" class="btn primary" data-donut-account="create" aria-haspopup="dialog">Create account</button>'+
-    '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Log in</button>';
+  var user=window.DonutAccount?.getUser();
+  if(user){
+    var fields=[['username','Username','text','username','Save username'],['name','Full name','text','name','Save name'],['email','Email address','email','email','Change email']];
+    return '<div class="group">'+fields.map(function(field){
+      var key=field[0],id='attendance-profile-'+key;
+      return '<form class="li attendance-profile-form" data-profile-field="'+key+'"><label class="lbl" for="'+id+'">'+field[1]+'</label>'+
+        '<div class="attendance-profile-row"><input id="'+id+'" name="value" type="'+field[2]+'" autocomplete="'+field[3]+'" value="'+esc(user[key])+'" required>'+
+        '<button class="btn tint sm" type="submit">'+field[4]+'</button></div><p class="meta attendance-profile-message" role="status"></p></form>';
+    }).join('')+'</div><div class="attendance-profile-footer"><a class="btn tint" href="account-settings.html#payments">Payments</a>'+
+      '<form data-profile-field="signout"><button class="btn" type="submit">Sign out</button><p class="meta attendance-profile-message" role="status"></p></form></div>';
+  }
+  return '<div class="attendance-account-intro"><img src="donut-attendance-icon-192.png" alt="" width="52" height="52">'+
+    '<div><h2>Your Donut account</h2><p class="meta">Save your timetable and sync attendance across devices.</p></div></div>'+
+    '<div class="attendance-account-buttons"><button type="button" class="btn primary" data-donut-account="create" aria-haspopup="dialog">Create account</button>'+
+    '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Log in</button></div>';
 }
 function acctCard(){
   if(!signedInUser)return '<p><b>Saved on this device</b></p><p class="meta">Log in to sync your subjects, lecture times, and attendance across devices.</p>';
@@ -128,8 +140,6 @@ function acctCard(){
 }
 function refreshAcct(){
   var el=document.getElementById('attendance-sync-settings');if(el)el.innerHTML=acctCard();
-  var actions=document.getElementById('acct-actions'),mode=signedInUser?'signed-in':'guest';
-  if(actions&&actions.dataset.mode!==mode){actions.dataset.mode=mode;actions.innerHTML=acctActions()}
 }
 var cloudSync=window.createAttendanceSync({
   read:function(){return snapshot(S)},
@@ -173,7 +183,33 @@ window.addEventListener('donut-attendance-session',function(event){
   var sameUser=signedInUser&&event.detail.user&&signedInUser.id===event.detail.user.id;
   if(sameUser){signedInUser=event.detail.user;refreshAcct();}
   cloudSync.setUser(event.detail.client,event.detail.user);
-  if(event.detail.user&&route().name==='account')location.replace('account-settings.html');
+});
+window.addEventListener('donut-account-change',function(){
+  var actions=document.getElementById('acct-actions');
+  if(!actions)return;
+  var user=window.DonutAccount.getUser(),mode=user?'signed-in':'guest';
+  if(user&&isDesktopDevice()){location.replace('account-settings.html');return}
+  if(actions.dataset.mode!==mode){actions.dataset.mode=mode;actions.innerHTML=acctActions();return}
+  if(user)actions.querySelectorAll('input').forEach(function(input){
+    if(input.value===input.defaultValue&&input!==document.activeElement)input.value=user[input.form.dataset.profileField]||'';
+    input.defaultValue=user[input.form.dataset.profileField]||'';
+  });
+});
+
+$main.addEventListener('submit',async function(event){
+  var form=event.target.closest('#acct-actions form[data-profile-field]');
+  if(!form)return;
+  event.preventDefault();
+  var api=window.DonutAccount;
+  var method={username:'updateUsername',name:'updateName',email:'updateEmail',signout:'signOut'}[form.dataset.profileField];
+  var button=form.querySelector('button'),message=form.querySelector('[role="status"]');
+  button.disabled=true;
+  message.textContent='';
+  try{
+    var result=await api[method](form.elements.value?.value);
+    message.textContent=result.message||'';
+  }catch(error){message.textContent='Could not connect. Try again.'}
+  finally{button.disabled=false}
 });
 
 function attendanceDataSummary(){
@@ -183,8 +219,9 @@ function attendanceDataSummary(){
   return '<section><div class="ghead">Your data</div><div class="group">'+row('Subjects',S.subjects.length)+row('Classes marked',rec)+row('Overall attendance',ov)+'</div></section>';
 }
 function viewAccount(){
+  var user=window.DonutAccount?.getUser();
   return '<div><h1>Account</h1></div>'+
-    '<section><div class="group"><div class="li seg-row" id="acct-actions" data-mode="'+(signedInUser?'signed-in':'guest')+'">'+acctActions()+'</div></div></section>';
+    '<section id="acct-actions" data-mode="'+(user?'signed-in':'guest')+'">'+acctActions()+'</section>';
 }
 
 /* ---------- maths ---------- */
@@ -601,6 +638,7 @@ function showLayer(h){
 }
 function draw(mode){
   var r=route();
+  if(r.name==='account'&&isDesktopDevice()&&window.DonutAccount?.getUser()){location.replace('account-settings.html');return}
   if(mode!=='morph'){$main.classList.toggle('enter',mode==='rise');$main.classList.toggle('enter-ring',mode==='ring')}
   $main.classList.toggle('today-view',r.name==='today');
   var current=r.name==='subject'?(homeTab==='all'?'subjects':'today'):r.name;

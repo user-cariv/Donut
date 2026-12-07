@@ -189,7 +189,7 @@
     [...buttons, ...accountLinks].forEach((button) => {
       const label = button.querySelector("[data-account-label]") || button;
       label.textContent = user ? (user.username || user.name) : "Account";
-      if (button.tagName === "A") button.href = user ? settingsUrl : "#account";
+      if (button.tagName === "A") button.href = user && !button.hasAttribute("data-account-local") ? settingsUrl : "#account";
       button.dataset.signedIn = String(Boolean(user));
       button.setAttribute("aria-label", user ? `Account for ${user.email}` : (button.tagName === "A" ? "Account" : "Open Donut Studio account"));
     });
