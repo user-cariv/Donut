@@ -221,7 +221,8 @@ function cleanItems(arr){
     if(!it||typeof it.name!=='string')return;
     var name=it.name.replace(/\s+/g,' ').trim().slice(0,60);if(!name)return;
     var key=name.toLowerCase(),o=map.get(key);
-    if(!o){o={name:name,slots:{},keep:true};map.set(key,o);out.push(o)}
+    if(!o){o={name:name,recognizedName:name,sourceLabels:[],slots:{},batch:it.batch===true,keep:it.batch!==true};map.set(key,o);out.push(o)}
+    if(typeof it.sourceLabel==='string'&&!o.sourceLabels.includes(it.sourceLabel))o.sourceLabels.push(it.sourceLabel);
     (Array.isArray(it.slots)?it.slots:[]).forEach(function(sl){
       if(!sl||!Number.isInteger(sl.day)||sl.day<0||sl.day>6)return;
       var d=sl.day;
@@ -237,7 +238,7 @@ async function readTimetable(){
   var request=new AbortController();
   imp.status='reading';imp.err='';imp.ctl=request;renderImport();
   try{
-    var reader=await import('./attendance-timetable.mjs?v=2');
+    var reader=await import('./attendance-timetable.mjs?v=3');
     var result=await reader.readTimetableFile(imp.file,request.signal);
     if(imp.ctl!==request||request.signal.aborted)return;
     imp.items=cleanItems(result);imp.status='review';
@@ -267,7 +268,9 @@ function renderImport(){
     if(!imp.items.length){
       h+='<div class="empty"><h2>No subjects found</h2><p class="meta">Try a clear copy of the full timetable with the day and time labels visible.</p><button class="btn primary" data-act="impreset">Try another file</button></div>';
     }else{
-      h+='<p class="meta" style="margin-bottom:12px">Found '+imp.items.length+' subject'+(imp.items.length===1?'':'s')+'. Open a schedule to edit its lecture times before adding it.</p><div class="group">';
+      h+='<p class="meta" style="margin-bottom:12px">'+(imp.items.some(function(item){return item.batch})?
+        'Lectures are selected. Tick the practicals for your batch. ':'Found '+imp.items.length+' subject'+(imp.items.length===1?'':'s')+'. ')+
+        'Open a schedule to edit its times before adding it.</p><div class="group">';
       imp.items.forEach(function(it,i){
         var days=Object.keys(it.slots).map(Number).sort(function(a,b){return a-b});
         h+='<div class="li" data-import-subject="'+i+'"><div class="imp-row"><input class="imp-keep" type="checkbox" data-i="'+i+'" aria-label="Include '+esc(it.name)+'"'+(it.keep?' checked':'')+'><div class="col"><input class="imp-name" type="text" data-i="'+i+'" value="'+esc(it.name)+'" maxlength="60" aria-label="Subject name"><details><summary class="meta">'+esc(scheduleText({days:days,slots:it.slots}))+'</summary>'+days.map(function(d){return lectureTimeField(d,it.slots[d],false)}).join('')+'</details></div></div></div>';
@@ -292,8 +295,14 @@ function addImported(){
   if(S.sample){S.subjects=[];S.sample=false}
   var added=0,merged=0;
   kept.forEach(function(it){
-    var ex=null,nm=it.name.trim().toLowerCase();
-    S.subjects.forEach(function(s){if(s.name.trim().toLowerCase()===nm)ex=s});
+    var nm=it.name.trim().toLowerCase();
+    var ex=S.subjects.find(function(s){return s.name.trim().toLowerCase()===nm});
+    if(!ex&&it.name.trim()===it.recognizedName){
+      var matchKey=function(name){return name.toLowerCase().replace(/0/g,'o').replace(/1/g,'i').replace(/[^a-z0-9]/g,'')};
+      var codes=new Set(it.sourceLabels.filter(function(label){return /^[a-z0-9 ]{2,12}$/i.test(label)}).map(matchKey));
+      var matches=S.subjects.filter(function(s){return codes.has(matchKey(s.name))});
+      if(matches.length===1)ex=matches[0];
+    }
     var days=Object.keys(it.slots).map(Number);
     if(ex){
       ex.slots=ex.slots||{};
