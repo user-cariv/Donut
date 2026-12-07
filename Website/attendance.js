@@ -154,63 +154,64 @@ function slotTimes(str){
   if(b&&sb==null){var c2=[toMin(b.h,b.m,'am'),toMin(b.h,b.m,'pm')].filter(function(x){return x-sa>0&&x-sa<=480});sb=c2.length?Math.min.apply(null,c2):guessMin(b.h,b.m)}
   return [sa,sb];
 }
-function startMin(t){var x=slotTimes(t);return x?x[0]:9999}
-function fmtSlot(t){var x=slotTimes(t);if(!x)return t||'';return x[1]!=null?fmt12(x[0])+' – '+fmt12(x[1]):fmt12(x[0])}
+function startMin(t){if(Array.isArray(t))return Math.min.apply(null,t.map(startMin).concat(9999));var x=slotTimes(t);return x?x[0]:9999}
+function fmtSlot(t){if(Array.isArray(t))return t.slice().sort(function(a,b){return startMin(a)-startMin(b)}).map(fmtSlot).join(", ");var x=slotTimes(t);if(!x)return t||'';return x[1]!=null?fmt12(x[0])+' – '+fmt12(x[1]):fmt12(x[0])}
 function slotOf(s,d){return (s.slots&&s.slots[d])||''}
 
-/* ---------- AI timetable import (Claude via the sample capability) ---------- */
-var AI=null;
-var imp={status:'idle',file:null,url:'',items:[],err:'',ctl:null};
-function initAI(){
-  try{
-    if(!window.claude||!window.claude.use)return;
-    window.claude.use('sample').then(function(fn){
-      if(!fn)return;
-      return fn.limits().then(function(l){if(l&&l.images){AI={fn:fn,accept:(l.images.mediaTypes||[]).join(','),max:l.images.maxCount||1};render()}});
-    }).catch(function(){});
-  }catch(e){}
-}
-var PROMPT='This is a screenshot or photo of a student’s weekly class timetable. Extract every distinct subject or course, and each weekday and time slot where it takes place. Ignore breaks, lunch, free periods, empty cells and room numbers. Use each subject’s name as written in the timetable. Keep labs and practicals as separate entries when the timetable lists them separately. Weekday numbers: Sunday 0, Monday 1, Tuesday 2, Wednesday 3, Thursday 4, Friday 5, Saturday 6. Reply with only a JSON array shaped like [{"name":"Physics","slots":[{"day":1,"time":"09:00-10:00"}]}]. "time" is the slot in 24-hour format such as "09:00-10:00" or "13:00-14:00" (use the AM/PM marks or the order of the periods to decide; a college day normally runs from morning to evening), or "" if it cannot be read. If the image is not a timetable, reply with [].';
+/* ---------- AI timetable import ---------- */
+var imp={status:'idle',file:null,items:[],err:'',ctl:null};
 function cleanItems(arr){
-  var out=[],map={};
+  var out=[],map=new Map();
   if(!Array.isArray(arr))return out;
   arr.forEach(function(it){
     if(!it||typeof it.name!=='string')return;
     var name=it.name.replace(/\s+/g,' ').trim().slice(0,60);if(!name)return;
-    var key=name.toLowerCase(),o=map[key];
-    if(!o){o={name:name,slots:{},keep:true};map[key]=o;out.push(o)}
+    var key=name.toLowerCase(),o=map.get(key);
+    if(!o){o={name:name,slots:{},keep:true};map.set(key,o);out.push(o)}
     (Array.isArray(it.slots)?it.slots:[]).forEach(function(sl){
-      var d=Number(sl&&sl.day);if(!(d>=0&&d<=6)||d%1!==0)return;
+      if(!sl||!Number.isInteger(sl.day)||sl.day<0||sl.day>6)return;
+      var d=sl.day;
       var tm=typeof sl.time==='string'?sl.time.trim().slice(0,24):'';
-      if(!(d in o.slots)||(!o.slots[d]&&tm))o.slots[d]=tm;
+      var slots=o.slots[d]||(o.slots[d]=[]);
+      if(tm&&!slots.includes(tm))slots.push(tm);
     });
   });
   return out.filter(function(o){return Object.keys(o.slots).length});
 }
-var ERR={not_granted:'Claude access was declined for this page. You can still add subjects by hand.',sampling_disabled:'Claude isn’t available on this account.',rate_limited:'Too many requests right now. Try again in a minute.',image_rejected:'That image can’t be read. Try a clearer PNG or JPG screenshot.',invalid_json:'Couldn’t read a timetable from that image. Try a sharper, fuller screenshot.',images_unavailable:'Image upload isn’t available here.',session_expired:'Please sign in again and retry.',refused:'Claude couldn’t use that image. Try another screenshot.'};
-function readTimetable(){
-  if(!AI||!imp.file)return;
-  imp.status='reading';imp.err='';imp.ctl=new AbortController();renderImport();
-  AI.fn.json(PROMPT,{images:imp.file,modelTier:'default',signal:imp.ctl.signal}).then(function(res){
-    imp.items=cleanItems(res);imp.status='review';renderImport();
-  },function(e){
-    if(e&&e.code==='cancelled'){imp.status='idle';renderImport();return}
-    imp.status='error';imp.err=(e&&ERR[e.code])||'Something went wrong while reading the timetable. Try again.';renderImport();
-  });
+async function readTimetable(){
+  if(!imp.file||imp.status==='reading')return;
+  var request=new AbortController();
+  imp.status='reading';imp.err='';imp.ctl=request;renderImport();
+  try{
+    var reader=await import('./attendance-timetable.mjs?v=1');
+    var result=await reader.readTimetableFile(imp.file,request.signal);
+    if(imp.ctl!==request||request.signal.aborted)return;
+    imp.items=cleanItems(result);imp.status='review';
+  }catch(error){
+    if(imp.ctl!==request||request.signal.aborted)return;
+    imp.status='error';
+    imp.err=/^(Choose a PDF|Unlock the PDF)/.test(error.message||'')?error.message:'Could not read this file. Check that it opens and try a clearer copy.';
+  }
+  imp.ctl=null;
+  renderImport();
+}
+function resetImport(){
+  if(imp.ctl)imp.ctl.abort();
+  imp={status:'idle',file:null,items:[],err:'',ctl:null};
 }
 function renderImport(){
   var h='<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Import timetable"><h2 style="margin-bottom:4px">Import timetable</h2>';
   if(imp.status==='idle'||imp.status==='error'){
     h+='<p class="meta" style="margin-bottom:14px">Upload a screenshot or photo of your weekly timetable. Claude reads it and creates your subjects with their days and times. You can review everything before it’s added.</p>';
     if(imp.status==='error')h+='<p class="tone-bad" style="margin-bottom:12px;font-weight:600">'+esc(imp.err)+'</p>';
-    h+='<div class="card"><label class="lbl" for="imp-file">Timetable image</label><div style="margin-top:8px"><input id="imp-file" type="file" accept="'+esc(AI?AI.accept:'image/*')+'"></div>'+(imp.url?'<img class="preview" src="'+imp.url+'" alt="Selected timetable">':'')+'</div>';
-    h+='<div class="acts" style="margin-top:14px"><button class="btn" data-act="closemodal">Cancel</button><button class="btn primary" data-act="readtt"'+(imp.file?'':' disabled')+'>Read timetable</button></div>';
+    h+='<div class="card"><label class="lbl" for="imp-file">Timetable file</label><div style="margin-top:8px"><input id="imp-file" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"></div></div>';
+    h+='<div class="acts" style="margin-top:14px"><button class="btn" data-act="closemodal">Cancel</button></div>';
   }else if(imp.status==='reading'){
-    h+='<div class="empty"><div class="spin" role="status" aria-label="Reading"></div><h2>Reading your timetable…</h2><p class="meta">This can take up to a minute.</p><button class="btn" data-act="stopread">Stop</button></div>';
+    h+='<div class="empty"><div class="spin" role="status" aria-label="Reading"></div><h2>Reading your timetable…</h2><p class="meta">Reading '+esc(imp.file.name)+'</p><button class="btn" data-act="stopread">Stop</button></div>';
   }else{
     var n=imp.items.filter(function(i){return i.keep}).length;
     if(!imp.items.length){
-      h+='<div class="empty"><h2>No subjects found</h2><p class="meta">That image didn’t look like a timetable. Try a clearer, full screenshot.</p><button class="btn primary" data-act="impreset">Try another image</button></div>';
+      h+='<div class="empty"><h2>No subjects found</h2><p class="meta">That image didn’t look like a timetable. Try a clearer, full screenshot.</p><button class="btn primary" data-act="impreset">Try another file</button></div>';
     }else{
       h+='<p class="meta" style="margin-bottom:12px">Found '+imp.items.length+' subject'+(imp.items.length===1?'':'s')+'. Fix names or untick anything that isn’t a class.</p><div class="group">';
       imp.items.forEach(function(it,i){
@@ -223,7 +224,7 @@ function renderImport(){
   h+='</div></div>';
   showLayer(h);
 }
-function openImport(){imp={status:'idle',file:null,url:'',items:[],err:'',ctl:null};renderImport()}
+function openImport(){resetImport();renderImport()}
 function addImported(){
   var kept=imp.items.filter(function(i){return i.keep&&i.name.trim()});
   if(!kept.length)return;
@@ -235,7 +236,7 @@ function addImported(){
     var days=Object.keys(it.slots).map(Number);
     if(ex){
       ex.slots=ex.slots||{};
-      days.forEach(function(d){if(ex.days.indexOf(d)<0)ex.days.push(d);if(it.slots[d])ex.slots[d]=it.slots[d]});
+      days.forEach(function(d){if(ex.days.indexOf(d)<0)ex.days.push(d);if(it.slots[d].length)ex.slots[d]=it.slots[d]});
       merged++;
     }else{
       var sl={};days.forEach(function(d){sl[d]=it.slots[d]});
@@ -244,13 +245,11 @@ function addImported(){
     }
   });
   save();closeLayer();
-  if(imp.url){try{URL.revokeObjectURL(imp.url)}catch(e){}}
   location.hash==='#subjects'?render():(location.hash='#subjects');
   toast(added+' added'+(merged?', '+merged+' updated':''));
 }
 function importCard(){
-  if(!AI)return '';
-  return '<div class="group"><button class="sr" data-act="import" style="align-items:center"><span class="ai" style="padding:0">'+SPARK+'<span class="tx"><b>Import timetable with AI</b><span class="meta">Upload a screenshot and your subjects are created for you.</span></span></span>'+CHEV+'</button></div>';
+  return '<div class="group"><button class="sr" data-act="import" style="align-items:center"><span class="ai" style="padding:0">'+SPARK+'<span class="tx"><b>Import timetable with AI</b><span class="meta">Detect subjects and class times from a JPG, PNG, or PDF.</span></span></span>'+CHEV+'</button></div>';
 }
 
 /* ---------- views ---------- */
@@ -335,7 +334,7 @@ function filesPane(s){
 function viewPrefs(){
   return '<div><h1>Settings</h1><p class="sub">Everything is stored in this browser on this device.</p></div>'+
 
-  (AI?'<section><div class="ghead">Timetable</div>'+importCard()+'<p class="gfoot">Replaces nothing: subjects with the same name are updated, new ones are added.</p></section>':'')+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Attendance goal for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label><input id="p-target" type="range" min="50" max="100" step="5" value="'+S.defaultTarget+'"></div></div>'+
+  '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Attendance goal for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label><input id="p-target" type="range" min="50" max="100" step="5" value="'+S.defaultTarget+'"></div></div>'+
   '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(S.theme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(S.theme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+
   '<section><div class="ghead">Backup</div><div class="group"><div class="li"><p class="meta" style="margin-bottom:12px">Copy your data as text to move it to another browser or phone. Attached files are not included.</p><div class="seg-row" style="margin-bottom:12px"><button class="btn tint" data-act="backup">Copy backup</button><button class="btn tint" data-act="restore">Restore from text</button></div><textarea id="p-text" placeholder="Backup text appears here. To restore, paste it here and press Restore from text." aria-label="Backup text"></textarea></div></div></section>'+
   '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Removes every subject, record, link and file from this browser.</p></section>';
@@ -365,6 +364,7 @@ function go(fn,mode){
 }
 function render(){go(function(){draw()},'fade')}
 function closeLayer(now){
+  resetImport();
   var o=$layer.firstElementChild;
   if(!o||now||reduced()){$layer.innerHTML='';return}
   if(o.classList.contains('out'))return;
@@ -457,7 +457,7 @@ function cycle(v){return v===undefined?'p':v==='p'?'a':v==='a'?'c':undefined}
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
   var act=el.getAttribute('data-act'),id=el.getAttribute('data-id'),s=id?byId(id):null;
-  if(act==='closemodal-bg'){if(e.target===el){if(imp.status==='reading'&&imp.ctl)imp.ctl.abort();closeLayer()}return}
+  if(act==='closemodal-bg'){if(e.target===el)closeLayer();return}
   if(act==='mark'){var k=ymd(new Date()),v=el.getAttribute('data-st');if(s.records[k]===v)delete s.records[k];else s.records[k]=v;save();refresh();return}
   if(act==='cal'){var d=el.getAttribute('data-date'),n=cycle(s.records[d]);if(n)s.records[d]=n;else delete s.records[d];save();refresh();return}
   if(act==='calprev'){cal.m--;if(cal.m<0){cal.m=11;cal.y--}refresh();calSlide('s-prev');return}
@@ -500,9 +500,8 @@ document.addEventListener('click',function(e){
   if(act==='cloud-use'){CL.hold=false;var pd=CL.pending;CL.pending=null;closeLayer();if(pd)adoptRemote(pd);return}
   if(act==='cloud-keep'){CL.hold=false;CL.pending=null;S.u=Date.now();closeLayer();pushNow();return}
   if(act==='import'){openImport();return}
-  if(act==='readtt'){readTimetable();return}
-  if(act==='stopread'){if(imp.ctl)imp.ctl.abort();return}
-  if(act==='impreset'){imp.status='idle';imp.items=[];imp.err='';renderImport();return}
+  if(act==='stopread'){resetImport();renderImport();return}
+  if(act==='impreset'){openImport();return}
   if(act==='impadd'){addImported();return}
   if(act==='backup'){
     var copy=JSON.parse(JSON.stringify(S));copy.subjects.forEach(function(x){x.files=[]});
@@ -533,8 +532,10 @@ document.addEventListener('change',function(e){
     return}
   if(t.id==='imp-file'){
     var f=t.files&&t.files[0];if(!f)return;
-    if(imp.url){try{URL.revokeObjectURL(imp.url)}catch(err){}}
-    imp.file=f;imp.url=URL.createObjectURL(f);imp.status='idle';renderImport();return}
+    if(!/\.(jpe?g|png|pdf)$/i.test(f.name)||!f.size||f.size>20*1048576){
+      imp.status='error';imp.err='Choose a JPG, PNG, or PDF file up to 20 MB.';renderImport();return;
+    }
+    imp.file=f;readTimetable();return}
   if(t.id!=='f-file')return;
   var s=byId(t.getAttribute('data-id')),files=[].slice.call(t.files||[]);if(!s||!files.length)return;
   var n=0;
@@ -543,7 +544,7 @@ document.addEventListener('change',function(e){
     var id=uid();return fput(id,f).then(function(){s.files.push({id:id,name:f.name,type:f.type||'application/octet-stream',size:f.size});n++},function(){toast('This browser can’t store files here')});
   })).then(function(){save();render();if(n)toast(n+' file'+(n===1?'':'s')+' added')});
 });
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&imp.status!=='reading')closeLayer()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLayer()});
 window.addEventListener('hashchange',function(){
   var r=route(),mode='rise';
   if(r.name==='subject'&&lastRoute.name!=='subject')mode='fwd';
@@ -559,5 +560,5 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)dayC
 window.addEventListener('focus',dayCheck);
 setInterval(dayCheck,30000);
 
-syncHome(route());applyTheme();draw('rise');initAI();initCloud();
+syncHome(route());applyTheme();draw('rise');initCloud();
 })();
