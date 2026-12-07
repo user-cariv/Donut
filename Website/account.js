@@ -37,6 +37,10 @@
   const buttons = [];
   const header = document.querySelector("header");
   const manualTrigger = document.body.hasAttribute("data-account-manual");
+  const welcomePrompt = document.body.hasAttribute("data-account-welcome");
+  const accountCopy = welcomePrompt
+    ? "Sign in or create an account to save your timetable and sync your attendance across devices."
+    : "Use your Donut account across all Donut pages.";
   if (!header && !manualTrigger) return;
 
   if (!manualTrigger) {
@@ -75,11 +79,11 @@
   layer.className = "account-layer";
   layer.hidden = true;
   layer.innerHTML = `
-    <section class="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-title">
+    <section class="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-title" aria-describedby="account-copy" tabindex="-1">
       <button class="account-close" type="button" aria-label="Close account dialog">×</button>
       <p class="account-eyebrow">Your Donut account</p>
       <h2 class="account-title" id="account-title">One account, every Donut.</h2>
-      <p class="account-copy">Use your Donut account across all Donut pages.</p>
+      <p class="account-copy" id="account-copy">${accountCopy}</p>
       <p class="account-preview-note"></p>
       <div class="account-tabs" role="tablist" aria-label="Account options">
         <button class="account-tab" id="account-tab-create" type="button" role="tab" aria-selected="true" aria-controls="account-panel-create">Create account</button>
@@ -116,11 +120,14 @@
           <p class="account-message" aria-live="polite"></p>
         </form>
       </div>
+      ${welcomePrompt ? '<button class="account-reset-link account-guest" type="button" hidden>Continue without signing in</button>' : ""}
     </section>`;
   document.body.append(layer);
 
   const dialog = layer.querySelector(".account-dialog");
   const closeButton = layer.querySelector(".account-close");
+  const guestButton = layer.querySelector(".account-guest");
+  let welcomeOpen = false;
   const tabs = [...layer.querySelectorAll("[role=tab]")];
   const panels = [...layer.querySelectorAll("[role=tabpanel]")];
   const displayName = (user) => user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split("@")[0] || "Donut member";
@@ -148,14 +155,18 @@
     });
     panels.forEach((panel) => { panel.hidden = panel.id !== `account-panel-${name}`; });
   };
-  const open = (tab = "create") => {
+  const open = (tab = "create", automatic = false) => {
+    welcomeOpen = automatic;
+    if (guestButton) guestButton.hidden = !automatic;
     layer.hidden = false;
     document.body.style.overflow = "hidden";
     setTab(readAccount() ? "signin" : tab);
     if (readAccount()) showProfile();
+    else if (automatic) dialog.focus({ preventScroll: true });
     else layer.querySelector(`#account-panel-${tab} input`)?.focus();
   };
   const close = () => {
+    welcomeOpen = false;
     layer.hidden = true;
     document.body.style.overflow = "";
   };
@@ -195,7 +206,7 @@
     layer.querySelector(".account-user-card")?.remove();
     layer.querySelector(".account-secondary")?.remove();
     layer.querySelector(".account-title").textContent = "One account, every Donut.";
-    layer.querySelector(".account-copy").textContent = "Use your Donut account across all Donut pages.";
+    layer.querySelector(".account-copy").textContent = accountCopy;
     layer.querySelector(".account-preview-note").textContent = "";
     layer.querySelector(".account-tabs").hidden = false;
     setTab("create");
@@ -209,6 +220,7 @@
     });
   }
   closeButton.addEventListener("click", close);
+  guestButton?.addEventListener("click", close);
   layer.addEventListener("click", (event) => { if (event.target === layer) close(); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !layer.hidden) close(); });
   tabs.forEach((tab) => tab.addEventListener("click", () => setTab(tab.id.replace("account-tab-", ""))));
@@ -307,6 +319,7 @@
     const callbackParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
     const returningFromAuthLink = callbackParams.has("code");
+    const authError = callbackParams.get("error_description") || hashParams.get("error_description");
     supabaseClient.auth.onAuthStateChange((event, session) => {
       authUser = session?.user || null;
       updateTriggers();
@@ -330,19 +343,21 @@
         open();
         showProfile();
       } else if (event === "SIGNED_IN" && !layer.hidden) {
-        showProfile();
+        if (welcomeOpen) close();
+        else showProfile();
       } else if (event === "SIGNED_OUT") {
         resetProfile();
+      } else if (event === "INITIAL_SESSION" && welcomePrompt && !authUser && !returningFromAuthLink && !authError && layer.hidden) {
+        open("create", true);
       }
     });
-    const authError = callbackParams.get("error_description") || hashParams.get("error_description");
     if (authError) {
       open("signin");
       const message = layer.querySelector("#account-panel-signin .account-message");
       message.textContent = "This account link could not be verified. Please try again.";
       message.dataset.kind = "error";
     }
-  }
+  } else if (welcomePrompt) open("create", true);
 
   const themeControls = [...document.querySelectorAll(".hub-theme-toggle, .theme-toggle, #theme")];
   const updateThemeLabels = () => {

@@ -33,6 +33,8 @@ body.dark-mode .account-close,:root[data-theme="dark"] .account-close{border-col
 .account-input:focus,.account-textarea:focus{border-color:#ec8950;box-shadow:0 0 0 3px rgba(236,137,80,.15)}
 .account-primary,.account-secondary{width:100%;min-height:47px;margin-top:14px;border:0;border-radius:13px;font:700 14px "DM Sans",sans-serif;cursor:pointer}
 .account-reset-link{display:block;margin:8px 0 0 auto;padding:4px 0;border:0;background:transparent;color:#a84c24;font:600 12px "DM Sans",sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.account-guest{margin:12px auto 0}
+.account-guest[hidden]{display:none}
 .account-primary{background:#211915;color:#fff}
 .account-secondary{border:1px solid #e6d9cd;background:#fff;color:#29211c}
 .account-primary:disabled{opacity:.65;cursor:wait}
