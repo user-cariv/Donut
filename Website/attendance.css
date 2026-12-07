@@ -11,6 +11,7 @@ html[data-theme="dark"]{--attendance-bg:#000;color-scheme:dark}
 /* The iOS home-screen status-bar blur extends below the reported safe area. */
 html.ios-standalone{--attendance-top-space:calc(max(28px,env(safe-area-inset-top,0px)) + 36px);scroll-padding-top:var(--attendance-top-space)}
 .ios-standalone .attendance-page::before{content:"";position:fixed;inset:0 0 auto;height:var(--attendance-top-space);z-index:80;background:linear-gradient(#000 0 env(safe-area-inset-top,0px),var(--attendance-bg) 100%);pointer-events:none}
+.ios-standalone .attendance-page .scroll-progress{top:var(--attendance-top-space);z-index:81}
 
 @scope (#attendance-app) {
 /* Layout: one centred column in the native-iOS manner: large title, grouped lists, segmented controls, translucent tab bar. Donut pink accent. */
