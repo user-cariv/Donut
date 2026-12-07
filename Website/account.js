@@ -131,12 +131,13 @@
     return `${origin}${path}`;
   };
   const readAccount = () => authUser ? { name: displayName(authUser), email: authUser.email || "" } : null;
+  const accountLinks = [...document.querySelectorAll("[data-account-link]")];
   const updateTriggers = () => {
     const user = readAccount();
-    buttons.forEach((button) => {
+    [...buttons, ...accountLinks].forEach((button) => {
       button.textContent = user ? (user.name || user.email.split("@")[0]) : "Account";
       button.dataset.signedIn = String(Boolean(user));
-      button.setAttribute("aria-label", user ? `Account for ${user.email}` : "Open Donut account");
+      button.setAttribute("aria-label", user ? `Account for ${user.email}` : (button.tagName === "A" ? "Account" : "Open Donut account"));
     });
   };
   const setTab = (name) => {

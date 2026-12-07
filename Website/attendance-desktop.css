@@ -33,10 +33,9 @@
     border-radius:22px;background:var(--attendance-panel);box-shadow:0 16px 36px #160e0933;
   }
   .attendance-brand,.attendance-desktop-header nav,.attendance-desktop-actions { display:flex;align-items:center }
-  .attendance-brand { gap:9px;font-size:clamp(.95rem,1.5vw,1.25rem);font-weight:800;text-transform:uppercase;white-space:nowrap }
-  .attendance-brand img { border-radius:9px }
+  .attendance-brand img { border-radius:7px;flex:none }
   .attendance-desktop-header a { color:var(--ink);text-decoration:none }
-  .attendance-desktop-header nav { gap:clamp(10px,1.7vw,26px);font-size:.88rem;font-weight:600;white-space:nowrap }
+  .attendance-desktop-header nav { gap:clamp(12px,2vw,28px);font:700 14px/1.2 "DM Sans",sans-serif;white-space:nowrap }
   .attendance-desktop-header nav a { position:relative;color:var(--muted);padding-block:8px }
   .attendance-desktop-header nav a:hover,.attendance-desktop-header nav a[aria-current="page"] { color:var(--ink) }
   .attendance-desktop-header nav a[aria-current="page"]::after {
@@ -45,12 +44,8 @@
   .attendance-first-tab { border-inline-start:1px solid var(--attendance-border);padding-inline-start:12px }
   .attendance-first-tab[aria-current="page"]::after { margin-left:6px }
   .attendance-desktop-actions { gap:8px }
-  .attendance-theme,.attendance-account-link { display:grid;place-items:center;height:38px;border-radius:999px }
-  .attendance-theme { width:38px;background:var(--surface2);border:1px solid var(--attendance-border);font-size:1.15rem }
-  .attendance-theme::before { content:"☾" }
-  :scope[data-theme="dark"] .attendance-theme::before { content:"☼" }
   .attendance-desktop-header .attendance-account-link {
-    padding-inline:15px;background:linear-gradient(135deg,#ffad75,#ff805c);color:#26140d;font-size:.85rem;font-weight:800;
+    display:block;color:#24150f;line-height:36px;max-width:115px;overflow:hidden;text-overflow:ellipsis;
   }
   .attendance-account-link[aria-current="page"] { box-shadow:0 0 0 3px var(--attendance-wash) }
 
@@ -60,6 +55,7 @@
     grid-template-areas:"heading rail" "import rail" "schedule rail";grid-template-rows:auto auto 1fr;gap:24px 28px;align-items:start;
   }
   .today-view .attendance-heading { grid-area:heading }
+  main h1,main h2,.today-schedule .ghead { font-family:Manrope,"DM Sans",sans-serif;letter-spacing:-.04em;font-weight:800 }
   .today-view h1 { font-size:clamp(2rem,3vw,2.65rem) }
   .today-view .attendance-heading .sub { font-size:1.1rem }
   .today-import { grid-area:import;border:1px solid #e78d687d;box-shadow:0 0 24px var(--attendance-wash) }

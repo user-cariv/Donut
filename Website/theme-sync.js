@@ -5,7 +5,7 @@
   const savedTheme = () => {
     try {
       const saved = localStorage.getItem(themeKey);
-      if (saved === "dark" || saved === "light") return saved;
+      if (saved === "dark" || saved === "light" || saved === "auto") return saved;
 
       // Carry forward the old Donut Island preference into the shared setting.
       const islandSaved = localStorage.getItem("di_theme");
@@ -28,27 +28,37 @@
     window.dispatchEvent(new Event("donut-theme-change"));
   };
 
-  const currentSavedTheme = savedTheme;
-  const syncFromPreference = () => applyTheme(currentSavedTheme() || (media.matches ? "dark" : "light"));
+  let preference = savedTheme();
+  const syncFromPreference = () => applyTheme(preference === "dark" || preference === "light"
+    ? preference : (media.matches ? "dark" : "light"));
+  const setPreference = (value) => {
+    if (value !== "dark" && value !== "light" && value !== "auto") return;
+    preference = value;
+    try { localStorage.setItem(themeKey, value); } catch (_) {}
+    syncFromPreference();
+  };
+  const syncFromStorage = () => {
+    preference = savedTheme();
+    syncFromPreference();
+  };
+  window.DonutTheme = { getPreference: () => preference || "auto", hasPreference: () => preference !== null, setPreference };
   syncFromPreference();
 
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".hub-theme-toggle, .theme-toggle, #theme")) return;
-    const nextTheme = document.body.classList.contains("dark-mode") ? "light" : "dark";
-    applyTheme(nextTheme);
-    try { localStorage.setItem(themeKey, nextTheme); } catch (_) {}
+    setPreference(document.body.classList.contains("dark-mode") ? "light" : "dark");
   });
 
   window.addEventListener("storage", (event) => {
-    if (event.key === themeKey || event.key === null) syncFromPreference();
+    if (event.key === themeKey || event.key === null) syncFromStorage();
   });
 
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) syncFromPreference();
+    if (event.persisted) syncFromStorage();
   });
 
   const handleSystemThemeChange = () => {
-    if (!currentSavedTheme()) syncFromPreference();
+    if (!preference || preference === "auto") syncFromPreference();
   };
   if (media.addEventListener) media.addEventListener("change", handleSystemThemeChange);
   else media.addListener?.(handleSystemThemeChange);

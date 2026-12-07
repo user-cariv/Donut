@@ -25,14 +25,24 @@ var storage={
 function load(key){var saved=storage.get(key);return saved&&!saved.sample&&Array.isArray(saved.subjects)?saved:null}
 var S=load(attendanceKey)||seed();
 function save(){persistAttendance();cloudSync.changed()}
-var appearance=window.matchMedia('(prefers-color-scheme: dark)');
-function applyTheme(){
-  var theme=S.theme==='dark'||S.theme==='light'?S.theme:(appearance.matches?'dark':'light');
+var themePreference=window.DonutTheme;
+function syncAttendanceTheme(){
+  var theme=document.documentElement.getAttribute('data-theme');
   document.getElementById('attendance-app').setAttribute('data-theme',theme);
-  document.documentElement.setAttribute('data-theme',theme);
-  document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#000000':'#F2F2F7';
+  var selected=themePreference.getPreference();
+  var control=$main.querySelector('[aria-label="Appearance"]');
+  if(control){
+    control.style.setProperty('--i',['auto','light','dark'].indexOf(selected));
+    control.querySelectorAll('[data-act="theme"]').forEach(function(button){
+      button.setAttribute('aria-selected',button.getAttribute('data-v')===selected);
+    });
+  }
 }
-appearance.addEventListener('change',applyTheme);
+function adoptAttendanceTheme(){
+  if(!themePreference.hasPreference()&&(S.theme==='dark'||S.theme==='light'))themePreference.setPreference(S.theme);
+  else syncAttendanceTheme();
+}
+window.addEventListener('donut-theme-change',syncAttendanceTheme);
 
 /* file store (IndexedDB) */
 var dbp;
@@ -108,7 +118,7 @@ var cloudSync=window.createAttendanceSync({
     closeLayer(true);
     attendanceKey=user?KEY+':'+user.id:KEY;
     S=load(attendanceKey)||seed();
-    applyTheme();draw();
+    adoptAttendanceTheme();draw();
   },
   readGuest:function(){return snapshot(load(KEY)||seed())},
   importGuestFiles:async function(transferred){
@@ -455,10 +465,11 @@ function filesPane(s){
 }
 
 function viewPrefs(){
+  var selectedTheme=themePreference.getPreference();
   return '<div><h1>Settings</h1><p class="sub">Everything is stored in this browser on this device.</p></div>'+
 
   '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Attendance goal for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label><input id="p-target" type="range" min="50" max="100" step="5" value="'+S.defaultTarget+'"></div></div>'+
-  '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(S.theme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(S.theme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+
+  '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(selectedTheme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(selectedTheme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+
   '<section><div class="ghead">Backup</div><div class="group"><div class="li"><p class="meta" style="margin-bottom:12px">Copy your data as text to move it to another browser or phone. Attached files are not included.</p><div class="seg-row" style="margin-bottom:12px"><button class="btn tint" data-act="backup">Copy backup</button><button class="btn tint" data-act="restore">Restore from text</button></div><textarea id="p-text" placeholder="Backup text appears here. To restore, paste it here and press Restore from text." aria-label="Backup text"></textarea></div></div></section>'+
   '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Removes every subject, record, link and file from this browser.</p></section>';
 }
@@ -626,8 +637,7 @@ document.addEventListener('click',function(e){
   if(act==='openimg'){furl(el.getAttribute('data-fid')).then(function(u){if(u)showLayer('<div class="lb" data-act="closelb" role="dialog" aria-label="Image preview"><img src="'+u+'" alt=""></div>')});return}
   if(act==='closelb'){closeLayer();return}
   if(act==='clearsample'){S.subjects=[];S.sample=false;save();render();return}
-  if(act==='theme'){S.theme=el.getAttribute('data-v');applyTheme();save();refresh();return}
-  if(act==='toggle-theme'){S.theme=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';applyTheme();save();refresh();return}
+  if(act==='theme'){themePreference.setPreference(el.getAttribute('data-v'));return}
   if(act==='syncnow'){cloudSync.sync();return}
   if(act==='sync-import'||act==='sync-separate'){cloudSync.chooseGuest(act==='sync-import');return}
   if(act==='sync-local'||act==='sync-cloud'){cloudSync.sync(act==='sync-local'?'local':'cloud');return}
@@ -657,7 +667,7 @@ document.addEventListener('click',function(e){
     return}
   if(act==='restore'){
     var raw=document.getElementById('p-text').value.trim();
-    try{var o=JSON.parse(raw);if(!o||!Array.isArray(o.subjects))throw 0;o.subjects.forEach(function(x){x.files=[];x.links=x.links||[];x.records=x.records||{};x.days=x.days||[];x.slots=x.slots||{}});o.sample=false;o.defaultTarget=o.defaultTarget||75;o.theme=o.theme||'auto';S=o;save();applyTheme();render();toast('Backup restored')}
+    try{var o=JSON.parse(raw);if(!o||!Array.isArray(o.subjects))throw 0;o.subjects.forEach(function(x){x.files=[];x.links=x.links||[];x.records=x.records||{};x.days=x.days||[];x.slots=x.slots||{}});o.sample=false;o.defaultTarget=o.defaultTarget||75;S=o;save();render();toast('Backup restored')}
     catch(err){toast('That text isn’t a valid backup')}return}
   if(act==='reset'){
     if(el.getAttribute('data-sure')!=='1'){el.setAttribute('data-sure','1');el.textContent='Tap again to delete everything';return}
@@ -711,5 +721,5 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)dayC
 window.addEventListener('focus',dayCheck);
 setInterval(dayCheck,30000);
 
-syncHome(route());applyTheme();draw('rise');
+syncHome(route());adoptAttendanceTheme();draw('rise');
 })();
