@@ -109,6 +109,7 @@
   .attendance-schedule-grid .top { display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px }
   .attendance-schedule-grid .top b { font-size:1.03rem }
   .attendance-schedule-grid .top .t { grid-column:2;margin:0;text-align:left }
+  .attendance-schedule-grid .segc { margin-top:auto }
   .attendance-schedule-grid .segc button { font-size:clamp(.59rem,.9vw,.76rem);padding-inline:2px }
   .attendance-schedule-grid .segc button.p.on { background:linear-gradient(135deg,#ffad75,#ff805c);color:#26140d }
   .attendance-schedule-grid .segc button { border-radius:8px }
