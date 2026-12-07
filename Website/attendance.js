@@ -238,7 +238,7 @@ async function readTimetable(){
   var request=new AbortController();
   imp.status='reading';imp.err='';imp.ctl=request;renderImport();
   try{
-    var reader=await import('./attendance-timetable.mjs?v=3');
+    var reader=await import('./attendance-timetable.mjs?v=4');
     var result=await reader.readTimetableFile(imp.file,request.signal);
     if(imp.ctl!==request||request.signal.aborted)return;
     imp.items=cleanItems(result);imp.status='review';
@@ -254,6 +254,27 @@ function resetImport(){
   if(imp.ctl)imp.ctl.abort();
   imp={status:'idle',file:null,items:[],err:'',ctl:null};
 }
+function importSubjectRow(it,i,expanded){
+  var days=Object.keys(it.slots).map(Number);
+  return '<div class="li" data-import-subject="'+i+'"><div class="imp-row"><input class="imp-keep" type="checkbox" data-i="'+i+'" aria-label="Include '+esc(it.name||'new subject')+'"'+(it.keep?' checked':'')+'><div class="col">'+
+    '<input class="imp-name" type="text" data-i="'+i+'" value="'+esc(it.name)+'" maxlength="60" placeholder="Subject name" aria-label="Subject name"><details'+(expanded?' open':'')+'><summary class="meta">'+esc(scheduleText({days:days,slots:it.slots})||'Set days and times')+'</summary>'+
+    '<div class="daychips lecture-time" role="group" aria-label="Class days">'+DAYN.map(function(name,d){
+      return '<button type="button" class="chip" data-act="impday" data-d="'+d+'" aria-pressed="'+days.includes(d)+'">'+name+'</button>';
+    }).join('')+'</div>'+DAYN.map(function(_,d){return lectureTimeField(d,it.slots[d],!days.includes(d))}).join('')+
+    '</details></div></div></div>';
+}
+function importCount(){return imp.items.filter(function(item){return item.keep&&item.name.trim()}).length}
+function importCountLabel(n){return 'Add '+n+' subject'+(n===1?'':'s')}
+function updateImportCount(){
+  var button=$layer.querySelector('#imp-add'),n=importCount();
+  if(button){button.textContent=importCountLabel(n);button.disabled=!n}
+}
+function updateImportSchedule(row){
+  var schedule=Array.from(row.querySelectorAll('.lecture-time:not([hidden]) [data-lecture-day]')).map(function(input){
+    return DAYN[+input.getAttribute('data-lecture-day')]+(input.value.trim()?' '+input.value.trim():'');
+  });
+  row.querySelector('summary').textContent=schedule.join(' · ')||'Set days and times';
+}
 function renderImport(){
   var h='<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Import timetable"><h2 style="margin-bottom:4px">Import timetable</h2>';
   if(imp.status==='idle'||imp.status==='error'){
@@ -264,19 +285,12 @@ function renderImport(){
   }else if(imp.status==='reading'){
     h+='<div class="empty"><div class="spin" role="status" aria-label="Reading"></div><h2>Reading your timetable…</h2><p class="meta">Reading '+esc(imp.file.name)+'</p><button class="btn" data-act="stopread">Stop</button></div>';
   }else{
-    var n=imp.items.filter(function(i){return i.keep}).length;
-    if(!imp.items.length){
-      h+='<div class="empty"><h2>No subjects found</h2><p class="meta">Try a clear copy of the full timetable with the day and time labels visible.</p><button class="btn primary" data-act="impreset">Try another file</button></div>';
-    }else{
-      h+='<p class="meta" style="margin-bottom:12px">'+(imp.items.some(function(item){return item.batch})?
-        'Lectures are selected. Tick the practicals for your batch. ':'Found '+imp.items.length+' subject'+(imp.items.length===1?'':'s')+'. ')+
-        'Open a schedule to edit its times before adding it.</p><div class="group">';
-      imp.items.forEach(function(it,i){
-        var days=Object.keys(it.slots).map(Number).sort(function(a,b){return a-b});
-        h+='<div class="li" data-import-subject="'+i+'"><div class="imp-row"><input class="imp-keep" type="checkbox" data-i="'+i+'" aria-label="Include '+esc(it.name)+'"'+(it.keep?' checked':'')+'><div class="col"><input class="imp-name" type="text" data-i="'+i+'" value="'+esc(it.name)+'" maxlength="60" aria-label="Subject name"><details><summary class="meta">'+esc(scheduleText({days:days,slots:it.slots}))+'</summary>'+days.map(function(d){return lectureTimeField(d,it.slots[d],false)}).join('')+'</details></div></div></div>';
-      });
-      h+='</div><div class="acts" style="margin-top:14px"><button class="btn" data-act="impreset">Start over</button><button class="btn primary" id="imp-add" data-act="impadd"'+(n?'':' disabled')+'>Add '+n+' subject'+(n===1?'':'s')+'</button></div>';
-    }
+    var n=importCount();
+    h+='<p class="meta" style="margin-bottom:12px">'+(!imp.items.length?'No subjects detected. Try a clearer file or enter the subjects below.':
+      (imp.items.some(function(item){return item.batch})?'Tick the practicals for your batch. ':'')+'Open a schedule to correct its days and times.')+'</p>'+
+      '<div class="group" id="imp-subjects">'+imp.items.map(function(item,i){return importSubjectRow(item,i,false)}).join('')+'</div>'+
+      '<div class="acts" style="margin-top:14px"><div class="seg-row"><button class="btn" data-act="impreset">Try another file</button>'+
+      '<button class="btn tint" data-act="impnew">Add missing subject</button></div><button class="btn primary" id="imp-add" data-act="impadd"'+(n?'':' disabled')+'>'+importCountLabel(n)+'</button></div>';
   }
   h+='</div></div>';
   showLayer(h);
@@ -620,6 +634,21 @@ document.addEventListener('click',function(e){
   if(act==='import'){openImport();return}
   if(act==='stopread'){resetImport();renderImport();return}
   if(act==='impreset'){openImport();return}
+  if(act==='impnew'){
+    var added={name:'',recognizedName:'',sourceLabels:[],slots:{},keep:true};
+    var list=$layer.querySelector('#imp-subjects');
+    list.insertAdjacentHTML('beforeend',importSubjectRow(added,imp.items.length,true));
+    imp.items.push(added);
+    list.lastElementChild.querySelector('.imp-name').focus();
+    return;
+  }
+  if(act==='impday'){
+    var importRow=el.closest('[data-import-subject]'),d=el.getAttribute('data-d'),on=el.getAttribute('aria-pressed')!=='true';
+    el.setAttribute('aria-pressed',on);
+    importRow.querySelector('[data-lecture-day="'+d+'"]').parentElement.hidden=!on;
+    updateImportSchedule(importRow);
+    return;
+  }
   if(act==='impadd'){addImported();return}
   if(act==='backup'){
     var copy=JSON.parse(JSON.stringify(S));copy.subjects.forEach(function(x){x.files=[]});
@@ -639,14 +668,18 @@ document.addEventListener('input',function(e){
   var t=e.target;
   if(t.id==='f-target')document.getElementById('f-tv').textContent=t.value;
   if(t.id==='p-target'){S.defaultTarget=parseInt(t.value,10);document.getElementById('p-tv').textContent=t.value;save()}
-  if(t.classList&&t.classList.contains('imp-name')){var it=imp.items[+t.getAttribute('data-i')];if(it)it.name=t.value}
+  if(t.classList&&t.classList.contains('imp-name')){
+    var it=imp.items[+t.getAttribute('data-i')];if(it)it.name=t.value;
+    t.closest('[data-import-subject]').querySelector('.imp-keep').setAttribute('aria-label','Include '+(t.value.trim()||'new subject'));
+    updateImportCount();
+  }
+  if(t.hasAttribute('data-lecture-day')&&t.closest('[data-import-subject]'))updateImportSchedule(t.closest('[data-import-subject]'));
 });
 document.addEventListener('change',function(e){
   var t=e.target;
   if(t.classList&&t.classList.contains('imp-keep')){
     var it=imp.items[+t.getAttribute('data-i')];if(it)it.keep=t.checked;
-    var n=imp.items.filter(function(i){return i.keep}).length,b=document.getElementById('imp-add');
-    if(b){b.textContent='Add '+n+' subject'+(n===1?'':'s');b.disabled=!n}
+    updateImportCount();
     return}
   if(t.id==='imp-file'){
     var f=t.files&&t.files[0];if(!f)return;

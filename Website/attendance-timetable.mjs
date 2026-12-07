@@ -2,8 +2,14 @@ const cdn = 'https://cdn.jsdelivr.net/npm';
 const pdfBase = cdn + '/pdfjs-dist@5.4.624/build/';
 const ocrBase = cdn + '/tesseract.js@6.0.1/dist/';
 const weekdays = /^(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)$/i;
-const clock = '(?:[01]?\\d|2[0-3])(?:[:.]\\s*[0-5]\\d)(?:\\s*[ap]\\.?m\\.?)?|(?:1[0-2]|[1-9])\\s*[ap]\\.?m\\.?';
-const clockRange = new RegExp('(' + clock + ')(?:\\s*(?:[-–—]|to)\\s*(' + clock + '))?', 'gi');
+const hours = '(?:[01]?\\d|2[0-3])';
+const suffix = '[ap]\\.?\\s*m\\.?';
+const preciseClock = hours + '(?:[:.]\\s*)[0-5]\\d(?:\\s*' + suffix + ')?';
+const compactClock = '(?:[01]\\d|2[0-3])[0-5]\\d';
+const markedClock = hours + '\\s*' + suffix;
+const rangeClock = '(?:' + [preciseClock, compactClock, markedClock, hours].join('|') + ')';
+const singleClock = '(?:' + [preciseClock, markedClock].join('|') + ')';
+const clockRange = new RegExp('(?:(?<start>' + rangeClock + ')\\s*(?:[-–—−]|to)\\s*(?<end>' + rangeClock + ')|(?<single>' + singleClock + '))', 'gi');
 const nonClass = /^(?:[-–—/]+|(?:lunch|break|recess|free|free period)(?:\s+break)?|(?:room|hall|venue)\s*[:#-]?\s*[\w-]+|[\d\s]+)$/i;
 const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -79,40 +85,102 @@ function readGlossary(words, height) {
 
 function extractRuledTimetable(words, grid, height) {
   const columnOf = x => grid.columns.findIndex((line, i) => i > 0 && x >= grid.columns[i - 1].at && x < line.at) - 1;
-  const rows = grid.rows.slice(1).map((bottom, i) => words.filter(word =>
-    middle(word, 'y') >= grid.rows[i].at && middle(word, 'y') < bottom.at && columnOf(middle(word, 'x')) >= 0));
-  const headers = rows.map(row => row.filter(word => weekdays.test(word.text.replace(/[.:]$/, ''))));
+  const rows = grid.rows.slice(1).map(() => grid.columns.slice(1).map(() => []));
+  for (const word of words) {
+    const y = middle(word, 'y');
+    const row = grid.rows.findIndex((line, i) => i > 0 && y >= grid.rows[i - 1].at && y < line.at) - 1;
+    const col = columnOf(middle(word, 'x'));
+    if (row >= 0 && col >= 0) rows[row][col].push(word);
+  }
+  const isDay = word => weekdays.test(word.text.replace(/[.:]$/, ''));
+  const headers = rows.map(row => row.flat().filter(isDay));
   const headerIndex = headers.reduce((best, row, i) => row.length > headers[best].length ? i : best, 0);
-  if (headers[headerIndex].length < 2) return [];
+  const resolveName = readGlossary(words.filter(word => middle(word, 'y') > grid.rows.at(-1).at), height);
+  if (headers[headerIndex].length < 2) return extractDayRows(rows, grid, height, isDay, resolveName);
   const weekdaysByColumn = new Map();
   for (const word of fillWeekdayGaps(headers[headerIndex].sort((a, b) => a.x0 - b.x0), 'x')) {
     weekdaysByColumn.set(columnOf(middle(word, 'x')), dayNumber(word));
   }
   const firstDayColumn = Math.min(...weekdaysByColumn.keys());
-  if (firstDayColumn <= 0) return [];
-  const resolveName = readGlossary(words.filter(word => middle(word, 'y') > grid.rows.at(-1).at), height);
+  if (firstDayColumn < 0) return [];
+  const scheduleRows = rows.slice(headerIndex + 1);
+  const clocks = scheduleRows.map(row => collectTimes(row.slice(0, firstDayColumn).flat(), height * 0.65, height * 2.5)
+    .sort((a, b) => b.clocks.length - a.clocks.length || a.x0 - b.x0)[0]);
+  const labels = labelTimes(clocks.filter(Boolean));
+  let nextLabel = 0;
   const classes = [];
-  let previousClock = -1;
-  for (const row of rows.slice(headerIndex + 1)) {
-    const timeWords = row.filter(word => columnOf(middle(word, 'x')) < firstDayColumn);
-    const clocks = collectTimes(timeWords, height * 0.65, height * 2.5)
-      .sort((a, b) => b.clocks.length - a.clocks.length || a.x0 - b.x0)[0];
-    if (!clocks) continue;
-    const [time] = labelTimes([clocks], previousClock);
-    previousClock = clockMinutes(clocks.clocks[0], previousClock, /^(?:00|1[3-9]|2[0-3])[:.]/.test(clocks.clocks[0]));
+  for (const [i, row] of scheduleRows.entries()) {
+    const time = clocks[i] ? labels[nextLabel++] : '';
+    const isPeriod = /^(?:(?:period|session|slot|lecture)\s*|p)\d+\b/i.test(linesOf(row.slice(0, firstDayColumn).flat(), height).join(' '));
     for (const [column, day] of weekdaysByColumn) {
-      const lines = linesOf(row.filter(word => columnOf(middle(word, 'x')) === column), height)
-        .map(line => line.replace(/^\s*[|¦]+\s*|\s*[|¦]+\s*$/g, '').trim()).filter(Boolean);
-      const batches = lines.flatMap(line => {
-        const match = line.match(/^(.+?)\s*batch\s*[-:]?\s*([0-9a-z]+)\b/i);
-        return match ? [{ name: resolveName(match[1].trim()) + ' Practical (Batch ' + match[2].toUpperCase().replace(/^[IL]$/, '1') + ')', batch: true }] : [];
-      });
-      const lecture = lines.filter(line => !nonClass.test(line) && !/^\(?lab\s*\d/i.test(line)).join(' ');
-      const entries = batches.length ? batches : lecture ? [{ name: resolveName(lecture), sourceLabel: lecture }] : [];
-      for (const entry of entries) classes.push({ ...entry, slots: [{ day, time }] });
+      if (time || isPeriod) classes.push(...timedCell(row[column], height, resolveName, day, time));
+      else classes.push(...readInlineSessions(row[column], height).map(({ name, time }) => ({
+        name: resolveName(name), sourceLabel: name, slots: [{ day, time }]
+      })));
     }
   }
   return classes;
+}
+
+function timedCell(words, height, resolveName, day, time) {
+  const lines = linesOf(words, height).map(line => line.replace(/^\s*[|¦]+\s*|\s*[|¦]+\s*$/g, '').trim()).filter(Boolean);
+  const batches = lines.flatMap(line => {
+    const match = line.match(/^(.+?)\s*batch\s*[-:]?\s*([0-9a-z]+)\b/i);
+    return match ? [{ name: resolveName(match[1].trim()) + ' Practical (Batch ' + match[2].toUpperCase().replace(/^[IL]$/, '1') + ')', batch: true }] : [];
+  });
+  const lecture = lines.filter(line => !nonClass.test(line) && !/^\(?lab\s*\d/i.test(line)).join(' ');
+  const subjects = batches.length ? batches : lecture ? [{ name: resolveName(lecture), sourceLabel: lecture }] : [];
+  return subjects.map(subject => ({ ...subject, slots: [{ day, time }] }));
+}
+
+function extractDayRows(rows, grid, height, isDay, resolveName) {
+  const dayColumn = rows[0].map((_, col) => rows.filter(row => row[col].some(isDay)).length)
+    .reduce((best, count, col, counts) => count > counts[best] ? col : best, 0);
+  const dayLabels = rows.map(row => row[dayColumn].find(isDay));
+  for (const [i, label] of dayLabels.entries()) {
+    if (!label) continue;
+    const x = middle(label, 'x');
+    let row = i;
+    while (row > 0 && !rows[row - 1][dayColumn].length && !dayLabels[row - 1]) {
+      const divider = grid.rows[row];
+      if (divider.start === undefined || (x >= divider.start && x <= divider.end)) break;
+      dayLabels[--row] = label;
+    }
+  }
+  const firstDay = dayLabels.findIndex(Boolean);
+  if (firstDay < 0) return [];
+  const headings = rows.slice(0, firstDay).map(row => row.map(cell => {
+    const clock = collectTimes(cell, height * 0.65, height * 2.5)[0];
+    return clock || (/^(?:(?:period|session|slot|lecture)\s*|p)\d+$/i.test(linesOf(cell, height).join(' ')) ? {} : null);
+  }));
+  const periods = headings.reduce((best, row) => row.filter(Boolean).length > best.filter(Boolean).length ? row : best, []);
+  const labels = labelTimes(periods.filter(period => period?.clocks));
+  let nextLabel = 0;
+  const names = periods.map(period => period?.clocks ? labels[nextLabel++] : '');
+  const classes = [];
+  let day = -1;
+  for (const [i, row] of rows.slice(firstDay).entries()) {
+    const heading = dayLabels[firstDay + i];
+    if (heading) day = dayNumber(heading);
+    row.forEach((cell, column) => {
+      if (column === dayColumn || day < 0) return;
+      if (periods[column]) classes.push(...timedCell(cell, height, resolveName, day, names[column]));
+      else classes.push(...readInlineSessions(cell, height).map(({ name, time }) => ({
+        name: resolveName(name), sourceLabel: name, slots: [{ day, time }]
+      })));
+    });
+  }
+  return classes;
+}
+
+function timetableScore(classes) {
+  const slots = new Map();
+  for (const subject of classes) {
+    for (const { day, time } of subject.slots) {
+      slots.set(subject.name.toLowerCase() + ':' + day + ':' + time, time.includes(' - ') ? 3 : time ? 2 : 1);
+    }
+  }
+  return [...slots.values()].reduce((total, weight) => total + weight, 0);
 }
 
 function collectTimes(words, tolerance, gap) {
@@ -126,35 +194,83 @@ function collectTimes(words, tolerance, gap) {
     });
     for (const match of text.matchAll(clockRange)) {
       if (/[\w:]/.test(text[match.index - 1] || '') || /[\w:]/.test(text[match.index + match[0].length] || '')) continue;
+      const { start, end, single } = match.groups;
+      if (end && /^\d{1,2}$/.test(start) && /^\d{1,2}$/.test(end)) continue;
       const matched = offsets.filter(part => part.end > match.index && part.start < match.index + match[0].length);
       const first = matched[0].word;
       const last = matched.at(-1).word;
-      times.push({ x0: first.x0, x1: last.x1, y0: first.y0, y1: first.y1, clocks: match.slice(1, 3).filter(Boolean) });
+      times.push({ x0: first.x0, x1: last.x1, y0: first.y0, y1: first.y1, clocks: single ? [single] : [start, end] });
     }
   }
   return times;
 }
 
-function clockMinutes(text, after, uses24Hours) {
-  const [, hour, minute = '0', suffix] = text.toLowerCase().replace(/[.](?=[mp]|$)/g, '').match(/^(\d{1,2})(?:[:.]\s*(\d{2}))?\s*([ap]m)?$/) || [];
-  const h = Number(hour);
-  const minutes = h * 60 + Number(minute);
-  if (suffix) return (h % 12) * 60 + Number(minute) + (suffix === 'pm' ? 720 : 0);
-  if (uses24Hours || h >= 12 || h === 0) return minutes;
-  return minutes + (minutes < after || (after < 0 && h < 7) ? 720 : 0);
+function readClock(text) {
+  const normalized = text.toLowerCase().replace(/\s+/g, '').replace(/([ap])\.?m\.?$/, '$1m');
+  const [, digits, minute = '0', meridiem] = normalized.match(/^(\d{1,4})(?:[:.](\d{2}))?([ap]m)?$/);
+  const compact = digits.length === 4;
+  const hour = Number(compact ? digits.slice(0, 2) : digits);
+  const min = Number(compact ? digits.slice(2) : minute);
+  const fixed = compact || hour >= 13 || hour === 0 || /^0\d$/.test(digits);
+  const minutes = meridiem ? (hour % 12) * 60 + min + (meridiem === 'pm' ? 720 : 0) : hour * 60 + min;
+  return { hour, minutes, fixed, compact, meridiem };
 }
 
-function labelTimes(anchors, previous = -1) {
-  const uses24Hours = anchors.some(anchor => anchor.clocks.some(clock => /^(?:00|1[3-9]|2[0-3])[:.]/.test(clock)));
+function labelTimes(anchors) {
+  const uses24Hours = anchors.some(anchor => anchor.clocks.some(text => {
+    const value = readClock(text);
+    return value.compact || value.hour === 0 || value.hour > 12;
+  }));
+  let previous = -1;
   const format = minutes => {
     const hour = Math.floor(minutes / 60) % 24;
     return (hour % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
   };
   return anchors.map(anchor => {
-    const start = clockMinutes(anchor.clocks[0], previous, uses24Hours);
-    const end = anchor.clocks[1] && clockMinutes(anchor.clocks[1], start, uses24Hours);
+    const startClock = readClock(anchor.clocks[0]);
+    const endClock = anchor.clocks[1] ? readClock(anchor.clocks[1]) : null;
+    const candidates = entry => entry.fixed || entry.meridiem || uses24Hours ? [entry.minutes] : [
+      entry.minutes % 720, entry.minutes % 720 + 720
+    ];
+    const startValues = candidates(startClock);
+    const knownEnd = endClock && (endClock.fixed || endClock.meridiem || uses24Hours);
+    const latestBeforeEnd = knownEnd ? [...startValues].reverse().find(value => value < endClock.minutes) : undefined;
+    const earliest = previous < 0 ? (startClock.hour < 7 ? 720 : 420) : previous;
+    const start = latestBeforeEnd ?? startValues.find(value => value >= earliest) ?? startValues.at(-1);
+    const end = endClock && (candidates(endClock).find(value => value > start) ?? candidates(endClock).at(-1));
     previous = start;
-    return end ? format(start) + ' - ' + format(end) : format(start);
+    return end !== null ? format(start) + ' - ' + format(end) : format(start);
+  });
+}
+
+function wordsWithoutTimes(words, anchors, height) {
+  return words.filter(word => !anchors.some(time => {
+    const x = middle(word, 'x');
+    return x >= time.x0 && x <= time.x1 && Math.abs(middle(word, 'y') - middle(time, 'y')) <= height * 0.65;
+  }));
+}
+
+function readInlineSessions(words, height) {
+  const anchors = groupByPosition(words, 'y', height * 0.65).flatMap(row => {
+    const found = collectTimes(row.words, height * 0.65, height * 2.2);
+    if (found.length !== 2 || found.some(anchor => anchor.clocks.length !== 1)) return found;
+    const [start, end] = found;
+    if (row.words.some(word => middle(word, 'x') > start.x1 && middle(word, 'x') < end.x0 && /[a-z\d]/i.test(word.text))) return found;
+    return [{ ...start, x1: end.x1, clocks: [start.clocks[0], end.clocks[0]] }];
+  });
+  if (!anchors.length) return [];
+  const labels = labelTimes(anchors);
+  const subjectWords = wordsWithoutTimes(words, anchors, height);
+  const cells = anchors.map(() => []);
+  for (const word of subjectWords) {
+    const sameLine = anchors.findIndex(time => Math.abs(middle(word, 'y') - middle(time, 'y')) <= height * 0.65);
+    const nearest = sameLine >= 0 ? sameLine : closest(anchors, middle(word, 'y'), 'y');
+    cells[nearest].push(word);
+  }
+  return cells.flatMap((cell, i) => {
+    const name = linesOf(cell, height).filter(line => !nonClass.test(line)).join(' ')
+      .replace(/^[\s\u2022|:–—-]+|[\s|:–—-]+$/g, '');
+    return name && !nonClass.test(name) ? [{ name, time: labels[i] }] : [];
   });
 }
 
@@ -214,6 +330,17 @@ export function extractTimetable(words, grid) {
     const firstDay = middle(days[0], dayAxis);
     const timeCandidates = times.filter(item => middle(item, dayAxis) < firstDay - height / 2 && middle(item, timeAxis) > dayHeader + height / 2);
     const timeGroup = groupByPosition(timeCandidates, dayAxis, height * 3).sort((a, b) => b.words.length - a.words.length)[0];
+    if (!timeGroup && dayAxis === 'x') {
+      const columns = days.map(() => []);
+      for (const run of wordRuns(words.filter(word => middle(word, 'y') > dayHeader + height), height * 0.65, height * 0.8)) {
+        const x = (run[0].x0 + run.at(-1).x1) / 2;
+        if (withinSchedule(days, x, 'x', height * 3)) columns[closest(days, x, 'x')].push(...run);
+      }
+      const cards = columns.flatMap((column, i) => readInlineSessions(column, height).map(({ name, time }) => ({
+        name, slots: [{ day: dayNumber(days[i]), time }]
+      })));
+      if (cards.length) return cards;
+    }
     if (!timeGroup) continue;
     const periods = groupByPosition(timeGroup.words, timeAxis, height).map(group => group.words[0]);
     const labels = labelTimes(periods);
@@ -245,18 +372,22 @@ export function extractTimetable(words, grid) {
     }
     if (classes.length) return classes;
   }
-  let currentDay;
-  return groupByPosition(words, 'y', height * 0.6).flatMap(row => {
-    const days = dayWords.filter(word => Math.abs(middle(word, 'y') - row.position) <= height * 0.6);
-    const rowTimes = times.filter(time => Math.abs(middle(time, 'y') - row.position) <= height * 0.6);
-    if (days.length === 1) currentDay = days[0];
-    if (!currentDay || days.length > 1 || rowTimes.length !== 1) return [];
-    const [time] = rowTimes;
-    const name = row.words.filter(word => word !== currentDay && (word.x1 <= time.x0 || word.x0 >= time.x1))
-      .sort((a, b) => a.x0 - b.x0).map(word => word.text).join(' ').trim();
-    if (!name || nonClass.test(name)) return [];
-    return [{ name, slots: [{ day: dayNumber(currentDay), time: labelTimes([time])[0] }] }];
-  });
+  const sections = [];
+  for (const row of groupByPosition(words, 'y', height * 0.6)) {
+    const days = new Set();
+    const text = [];
+    for (const word of row.words) {
+      const parts = word.text.replace(/[.:,]$/, '').split(/[/,–—-]/).filter(Boolean);
+      if (parts.length && parts.every(part => weekdays.test(part))) {
+        parts.forEach(part => days.add(dayNumber({ text: part })));
+      } else text.push(word);
+    }
+    if (days.size) sections.push({ days: [...days], words: [] });
+    sections.at(-1)?.words.push(...text);
+  }
+  return sections.flatMap(section => readInlineSessions(section.words, height).map(({ name, time }) => ({
+    name, slots: section.days.map(day => ({ day, time }))
+  })));
 }
 
 async function pdfWords(page, viewport) {
@@ -436,7 +567,7 @@ export async function readTimetableFile(file, signal) {
           .flatMap(paragraph => paragraph.lines).flatMap(line => line.words)
           .map(word => ({ text: word.text, ...word.bbox }));
         const detected = extractTimetable(words, grid);
-        if (detected.length > best.length) best = detected;
+        if (timetableScore(detected) > timetableScore(best)) best = detected;
       }
       results.push(...best);
       clean.width = clean.height = image.width = image.height = 0;
