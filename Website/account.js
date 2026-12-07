@@ -11,6 +11,8 @@
     })
     : null;
   let authUser = null;
+  let authReady = !supabaseClient;
+  let recovering = false;
 
   function signupErrorMessage(error) {
     switch (error?.code) {
@@ -75,13 +77,15 @@
   const buttons = [];
   const header = document.querySelector("header");
   const manualTrigger = document.body.hasAttribute("data-account-manual");
+  const settingsPage = document.body.hasAttribute("data-account-settings");
+  const settingsUrl = "account-settings.html";
   const welcomePrompt = document.body.hasAttribute("data-account-welcome");
   const accountCopy = welcomePrompt
     ? "Sign in or create an account to save your timetable and sync your attendance across devices."
     : "Use your Donut Studio account across all Donut Studio pages.";
-  if (!header && !manualTrigger) return;
+  if (!header && !manualTrigger && !settingsPage) return;
 
-  if (!manualTrigger) {
+  if (!manualTrigger && !settingsPage) {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "account-trigger";
@@ -165,22 +169,27 @@
   const dialog = layer.querySelector(".account-dialog");
   const closeButton = layer.querySelector(".account-close");
   const guestButton = layer.querySelector(".account-guest");
-  let welcomeOpen = false;
   const tabs = [...layer.querySelectorAll("[role=tab]")];
   const panels = [...layer.querySelectorAll("[role=tabpanel]")];
   const displayName = (user) => user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split("@")[0] || "Donut Studio member";
   const getSafeRedirect = () => {
     const allowedOrigins = new Set(["https://user-cariv.github.io", "http://127.0.0.1:4173", "http://localhost:4173"]);
     const origin = allowedOrigins.has(window.location.origin) ? window.location.origin : "https://user-cariv.github.io";
-    const path = origin === "https://user-cariv.github.io" ? "/Donut/" : "/";
+    const path = origin === "https://user-cariv.github.io" ? "/Donut-Studio/" : "/";
     return `${origin}${path}`;
   };
-  const readAccount = () => authUser ? { name: displayName(authUser), email: authUser.email || "" } : null;
+  const username = (user) => {
+    const value = user?.user_metadata?.username;
+    return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{2,23}$/.test(value) ? value : "";
+  };
+  const readAccount = () => authUser ? { name: displayName(authUser), username: username(authUser), email: authUser.email || "" } : null;
   const accountLinks = [...document.querySelectorAll("[data-account-link]")];
   const updateTriggers = () => {
     const user = readAccount();
     [...buttons, ...accountLinks].forEach((button) => {
-      button.textContent = user ? (user.name || user.email.split("@")[0]) : "Account";
+      const label = button.querySelector("[data-account-label]") || button;
+      label.textContent = user ? (user.username || user.name) : "Account";
+      if (button.tagName === "A") button.href = user ? settingsUrl : "#account";
       button.dataset.signedIn = String(Boolean(user));
       button.setAttribute("aria-label", user ? `Account for ${user.email}` : (button.tagName === "A" ? "Account" : "Open Donut Studio account"));
     });
@@ -194,25 +203,25 @@
     panels.forEach((panel) => { panel.hidden = panel.id !== `account-panel-${name}`; });
   };
   const open = (tab = "create", automatic = false) => {
-    welcomeOpen = automatic;
+    if (readAccount()) {
+      if (!settingsPage) window.location.assign(settingsUrl);
+      return;
+    }
     if (guestButton) guestButton.hidden = !automatic;
     layer.hidden = false;
     document.body.style.overflow = "hidden";
-    setTab(readAccount() ? "signin" : tab);
-    if (readAccount()) {
-      showProfile();
-      if (tab === "name" || tab === "email") layer.querySelector(`#account-${tab}-edit`)?.focus();
-    } else if (automatic) dialog.focus({ preventScroll: true });
+    setTab(tab);
+    if (automatic) dialog.focus({ preventScroll: true });
     else layer.querySelector(`#account-panel-${tab} input`)?.focus();
   };
   const close = () => {
-    welcomeOpen = false;
     layer.hidden = true;
     document.body.style.overflow = "";
   };
   const notifyAttendanceSession = () => {
+    window.dispatchEvent(new Event("donut-account-change"));
     if (!manualTrigger) return;
-    const user = authUser ? { id: authUser.id, email: authUser.email || "", name: displayName(authUser) } : null;
+    const user = authUser ? { id: authUser.id, ...readAccount() } : null;
     window.setTimeout(() => window.dispatchEvent(new CustomEvent("donut-attendance-session", {
       detail: { client: supabaseClient, user },
     })), 0);
@@ -229,7 +238,6 @@
       authUser = data.user;
       updateTriggers();
       notifyAttendanceSession();
-      if (!layer.hidden && readAccount()) showProfile(true);
     }
     return { ok: true, message: "Name updated.", user: readAccount() };
   };
@@ -246,7 +254,6 @@
       authUser = data.user;
       updateTriggers();
       notifyAttendanceSession();
-      if (!layer.hidden && readAccount()) showProfile(true);
     }
     const changedImmediately = data?.user?.email?.toLowerCase() === nextEmail.toLowerCase();
     return {
@@ -263,97 +270,23 @@
     if (error) return { ok: false, message: error.message || "Couldn’t sign out. Try again." };
     return { ok: true };
   };
-  const showProfile = (preserveStatus = false) => {
-    const user = readAccount();
-    if (!user) return;
-    layer.querySelector(".account-title").textContent = `Welcome${user.name ? `, ${user.name.split(" ")[0]}` : " back"}.`;
-    layer.querySelector(".account-copy").textContent = "Your account is ready across the Donut Studio website.";
-    if (!preserveStatus || !layer.querySelector(".account-preview-note").textContent) {
-      layer.querySelector(".account-preview-note").textContent = `Signed in securely as ${user.email}.`;
+  const updateUsername = async (rawUsername) => {
+    const next = String(rawUsername || "").trim();
+    if (!supabaseClient || !authUser) return { ok: false, message: "Sign in to update your username." };
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,23}$/.test(next)) {
+      return { ok: false, message: "Use 3–24 characters. Start with a letter or number. You can also use periods, underscores, and hyphens." };
     }
-    layer.querySelector(".account-tabs").hidden = true;
-    panels.forEach((panel) => { panel.hidden = true; });
-    let card = layer.querySelector(".account-user-card");
-    if (!card) {
-      card = document.createElement("div");
-      card.className = "account-user-card";
-      card.innerHTML = '<span class="account-avatar" aria-hidden="true"></span><span><strong></strong><small></small></span>';
-      dialog.append(card);
-      const formsWrap = document.createElement("div");
-      formsWrap.className = "account-profile-forms";
-      formsWrap.innerHTML = `
-        <form class="account-profile-form" data-profile-form="name">
-          <label class="account-label" for="account-name-edit">Full name</label>
-          <div class="account-inline-row">
-            <input class="account-input" id="account-name-edit" name="name" autocomplete="name" maxlength="80" placeholder="Your name" required>
-            <button class="account-inline-btn" type="submit">Save</button>
-          </div>
-          <p class="account-message" aria-live="polite"></p>
-        </form>
-        <form class="account-profile-form" data-profile-form="email" novalidate>
-          <label class="account-label" for="account-email-edit">Email address</label>
-          <div class="account-inline-row">
-            <input class="account-input" id="account-email-edit" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-            <button class="account-inline-btn" type="submit">Change</button>
-          </div>
-          <p class="account-message" aria-live="polite"></p>
-        </form>`;
-      const handlers = { name: { fn: updateName, busy: "Saving…", field: "name" }, email: { fn: updateEmail, busy: "Updating…", field: "email" } };
-      formsWrap.querySelectorAll("form[data-profile-form]").forEach((form) => {
-        form.addEventListener("submit", async (event) => {
-          event.preventDefault();
-          const cfg = handlers[form.dataset.profileForm];
-          const input = form.querySelector("input");
-          const button = form.querySelector('button[type="submit"]');
-          const message = form.querySelector(".account-message");
-          const original = button.textContent;
-          button.disabled = true;
-          button.textContent = cfg.busy;
-          message.textContent = "";
-          message.dataset.kind = "";
-          try {
-            const res = await cfg.fn(input?.value);
-            message.textContent = res.message;
-            message.dataset.kind = res.ok ? "" : "error";
-          } finally {
-            button.disabled = false;
-            button.textContent = original;
-          }
-        });
-      });
-      dialog.append(formsWrap);
-      const signout = document.createElement("button");
-      signout.type = "button";
-      signout.className = "account-secondary";
-      signout.textContent = "Sign out";
-      signout.addEventListener("click", async () => {
-        signout.disabled = true;
-        const res = await signOut();
-        if (!res.ok) {
-          layer.querySelector(".account-preview-note").textContent = res.message;
-          signout.disabled = false;
-        }
-      });
-      dialog.append(signout);
+    if (next === username(authUser)) return { ok: true, message: "Username is already up to date." };
+    const { data, error } = await supabaseClient.auth.updateUser({ data: { username: next } });
+    if (error) return { ok: false, message: "Could not update your username. Try again." };
+    if (data?.user) {
+      authUser = data.user;
+      updateTriggers();
+      notifyAttendanceSession();
     }
-    card.querySelector(".account-avatar").textContent = user.name.slice(0, 1).toUpperCase();
-    card.querySelector("strong").textContent = user.name || "Donut Studio member";
-    card.querySelector("small").textContent = user.email;
-    const nameEdit = layer.querySelector("#account-name-edit");
-    const emailEdit = layer.querySelector("#account-email-edit");
-    if (nameEdit && (!preserveStatus || document.activeElement !== nameEdit)) nameEdit.value = user.name || "";
-    if (emailEdit && (!preserveStatus || document.activeElement !== emailEdit)) emailEdit.value = user.email || "";
-    if (!preserveStatus) {
-      layer.querySelectorAll(".account-profile-form .account-message").forEach((el) => {
-        el.textContent = "";
-        el.dataset.kind = "";
-      });
-    }
+    return { ok: true, message: "Username updated." };
   };
   const resetProfile = () => {
-    layer.querySelector(".account-user-card")?.remove();
-    layer.querySelector(".account-profile-forms")?.remove();
-    layer.querySelector(".account-secondary")?.remove();
     layer.querySelector(".account-title").textContent = "One account, every Donut Studio app.";
     layer.querySelector(".account-copy").textContent = accountCopy;
     layer.querySelector(".account-preview-note").textContent = "";
@@ -361,15 +294,15 @@
     setTab("create");
   };
 
-  window.DonutAccount = { getUser: readAccount, open, updateName, updateEmail, signOut };
+  window.DonutAccount = { getUser: readAccount, isReady: () => authReady, open, updateName, updateUsername, updateEmail, signOut };
 
   buttons.forEach((button) => button.addEventListener("click", () => open()));
-  if (manualTrigger) {
+  if (manualTrigger || settingsPage) {
     document.addEventListener("click", (event) => {
       const trigger = event.target.closest("[data-donut-account]");
       if (trigger) {
         const mode = trigger.dataset.donutAccount;
-        open(mode === "signin" || mode === "name" || mode === "email" ? mode : "create");
+        open(mode === "signin" ? "signin" : "create");
       }
     });
   }
@@ -412,7 +345,7 @@
         } else {
           message.textContent = "You’re signed in.";
           updateTriggers();
-          showProfile();
+          close();
         }
       } catch (error) {
         message.textContent = form.dataset.accountForm === "create"
@@ -476,10 +409,12 @@
     const authNotice = callbackParams.get("message");
     const authError = callbackParams.get("error_description") || hashParams.get("error_description");
     supabaseClient.auth.onAuthStateChange((event, session) => {
+      authReady = true;
       authUser = session?.user || null;
       updateTriggers();
       notifyAttendanceSession();
       if (event === "PASSWORD_RECOVERY") {
+        recovering = true;
         layer.hidden = false;
         document.body.style.overflow = "hidden";
         layer.querySelector(".account-title").textContent = "Choose a new password.";
@@ -489,15 +424,12 @@
         panels.forEach((panel) => { panel.hidden = true; });
         layer.querySelector("#account-panel-reset").hidden = false;
         layer.querySelector("#account-password-new")?.focus();
-      } else if (authUser && returningFromAuthLink) {
-        open();
-        showProfile();
-      } else if (event === "SIGNED_IN" && !layer.hidden) {
-        if (welcomeOpen) close();
-        else showProfile();
-      } else if (event === "USER_UPDATED" && !layer.hidden && authUser) {
-        showProfile(true);
+      } else if (authUser && returningFromAuthLink && !recovering && !settingsPage) {
+        window.location.replace(settingsUrl);
+      } else if (authUser && !layer.hidden && !recovering && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
+        close();
       } else if (event === "SIGNED_OUT") {
+        recovering = false;
         resetProfile();
       } else if (event === "INITIAL_SESSION" && welcomePrompt && !authUser && !returningFromAuthLink && !authError && layer.hidden) {
         open("create", true);
@@ -505,7 +437,6 @@
     });
     if (authNotice) {
       open();
-      if (authUser) showProfile();
       layer.querySelector(".account-preview-note").textContent = authNotice;
     }
     if (authError) {

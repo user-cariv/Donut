@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://qigzqfntaokxnsfcejiy.supabase.co">
+  <title>Account Settings · Donut Studio</title>
+  <link rel="icon" href="donut-home-logo.svg?v=1">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="hub.css">
+  <link rel="stylesheet" href="account.css?v=profile-edit-2">
+  <link rel="stylesheet" href="account-settings.css?v=1">
+</head>
+<body data-account-settings>
+  <script src="theme-sync.js?v=3"></script>
+  <header class="hub-nav">
+    <a class="hub-brand" href="index.html"><span class="hub-mark"><img src="donut-home-logo.svg?v=1" alt=""></span>Donut Studio</a>
+    <nav aria-label="Donut Studio"><a href="index.html">Home</a><a href="index.html#apps">Other Apps</a><a href="index.html#support">Support</a></nav>
+    <button class="hub-theme-toggle" type="button" aria-label="Toggle appearance">◐</button>
+  </header>
+  <main class="account-settings">
+    <h1>Account Settings</h1>
+    <p class="account-settings-intro">Your Donut Studio profile and sign-in details.</p>
+    <p id="account-settings-status" role="status">Checking your account…</p>
+    <section id="account-settings-guest" class="account-dialog account-settings-card" hidden>
+      <p>Sign in to manage your Donut Studio account.</p>
+      <div class="account-settings-actions">
+        <button class="account-inline-btn" type="button" data-donut-account="signin">Sign in</button>
+        <button class="account-inline-btn" type="button" data-donut-account="create">Create account</button>
+      </div>
+    </section>
+    <section id="account-settings-profile" class="account-dialog account-settings-card" aria-labelledby="profile-title" hidden>
+      <h2 id="profile-title">Profile</h2>
+      <div class="account-profile-forms">
+        <form class="account-profile-form" data-profile-field="name">
+          <label class="account-label" for="profile-name">Full name</label>
+          <div class="account-inline-row">
+            <input class="account-input" id="profile-name" name="name" autocomplete="name" maxlength="80" required>
+            <button class="account-inline-btn" type="submit">Save name</button>
+          </div>
+          <p class="account-message" aria-live="polite"></p>
+        </form>
+        <form class="account-profile-form" data-profile-field="username">
+          <label class="account-label" for="profile-username">Username</label>
+          <div class="account-inline-row">
+            <input class="account-input" id="profile-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="24" aria-describedby="profile-username-help" required>
+            <button class="account-inline-btn" type="submit">Save username</button>
+          </div>
+          <p class="account-settings-help" id="profile-username-help">Shown in the Account button across Donut Studio. Keep using your email to sign in.</p>
+          <p class="account-message" aria-live="polite"></p>
+        </form>
+        <form class="account-profile-form" data-profile-field="email">
+          <label class="account-label" for="profile-email">Email address</label>
+          <div class="account-inline-row">
+            <input class="account-input" id="profile-email" name="email" type="email" autocomplete="email" required>
+            <button class="account-inline-btn" type="submit">Change email</button>
+          </div>
+          <p class="account-message" aria-live="polite"></p>
+        </form>
+      </div>
+      <button class="account-secondary" id="profile-sign-out" type="button">Sign out</button>
+      <p class="account-message" id="profile-sign-out-message" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="supabase-config.js?v=auth-1"></script>
+  <script src="vendor/supabase-js-2.119.2.js"></script>
+  <script src="account.js?v=shared-settings-1"></script>
+  <script src="account-settings.js?v=1"></script>
+</body>
+</html>

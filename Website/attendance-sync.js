@@ -65,7 +65,8 @@
 
     function setUser(client, user) {
       if (active?.user.id === user?.id) {
-        if (!active) report(null, "off");
+        if (active) active.user = user;
+        else report(null, "off");
         return;
       }
       clearTimeout(timer);

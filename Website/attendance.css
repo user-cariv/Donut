@@ -137,12 +137,6 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .item{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .item .t{min-width:0;overflow-wrap:anywhere}
 .form-inline{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-.attendance-profile-form{display:grid;gap:8px}
-.attendance-profile-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
-@media (max-width:560px){.attendance-profile-row{grid-template-columns:minmax(0,1fr)}}
-.attendance-profile-msg{margin:0}
-.attendance-profile-msg[data-kind="error"]{color:var(--bad)}
-.attendance-profile-msg[data-kind="good"]{color:var(--good)}
 .attendance-install{position:relative;display:flex;align-items:center;gap:10px;padding:13px 30px 13px 13px}
 .attendance-install-icon{width:40px;height:40px;border-radius:10px;flex:none;display:block;object-fit:cover;box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .attendance-install-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
@@ -165,6 +159,8 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .tabbar{position:fixed;z-index:20;bottom:var(--tabbar-bottom);left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));max-width:680px;min-height:var(--tabbar-height);margin-inline:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px}
 .tabbar .in{max-width:680px;margin:0 auto;display:flex}
 .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;text-decoration:none;color:var(--muted);font-size:.68rem;font-weight:600}
+.tabbar a[data-account-link]{min-width:0}
+.tabbar [data-account-label]{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabbar a svg{width:26px;height:26px}
 .tabbar a[aria-current="page"]{color:var(--accent)}
 .ai{display:flex;gap:12px;align-items:center;padding:14px 16px}

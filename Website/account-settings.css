@@ -1,0 +1,13 @@
+.account-settings{width:min(100% - 32px,680px);margin:clamp(32px,6vw,80px) auto 64px}
+.account-settings h1{font:800 clamp(34px,6vw,54px)/1.05 Manrope,"DM Sans",sans-serif;letter-spacing:-.055em;margin:0}
+.account-settings-intro,.account-settings-help{color:var(--hub-muted)}
+.account-settings-intro{margin:10px 0 23px}
+.account-settings-help{margin:7px 0 0;font-size:.8rem}
+.account-settings .account-settings-card{width:100%;animation:none}
+.account-settings-card[hidden],#account-settings-status[hidden]{display:none}
+.account-settings-card h2{font:800 23px/1.2 Manrope,"DM Sans",sans-serif;letter-spacing:-.03em;margin:0 0 14px}
+.account-settings-actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:480px){
+  .account-settings .account-inline-row{grid-template-columns:minmax(0,1fr)}
+  .account-settings .account-inline-row .account-inline-btn{justify-self:start}
+}
