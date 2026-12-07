@@ -28,7 +28,13 @@
         return "Too many signup attempts. Wait a while before trying again.";
       default:
         if (error?.name === "AuthRetryableFetchError") {
-          return "Couldn’t reach Donut’s account service. Check your connection and try again.";
+          if (error.status === 0) {
+            return "Couldn’t reach Donut’s account service. Check your connection and try again.";
+          }
+          if (/confirmation email/i.test(error.message || "")) {
+            return "Donut can’t send signup confirmations right now. Please try again later.";
+          }
+          return "Donut’s account service is temporarily unavailable. Please try again later.";
         }
         return "Donut couldn’t create your account. Try again later, or sign in if you already have an account.";
     }
