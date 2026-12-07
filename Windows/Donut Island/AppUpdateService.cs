@@ -8,8 +8,8 @@ namespace WinIsland;
 internal sealed class AppUpdateService : IDisposable
 {
     private static readonly Uri ManifestUri = new(
-        "https://github.com/user-cariv/Donut/releases/download/v1.0.16/Donut-Island-Windows-Update.json");
-    private const string InstallerPathPrefix = "/user-cariv/Donut/releases/download/";
+        "https://github.com/user-cariv/Donut-Studio/releases/download/v1.0.16/Donut-Island-Windows-Update.json");
+    private const string InstallerPathPrefix = "/user-cariv/Donut-Studio/releases/download/";
     private const long MaximumInstallerSize = 300L * 1024 * 1024;
     private static readonly JsonSerializerOptions ManifestOptions = new()
     {

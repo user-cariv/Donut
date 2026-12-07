@@ -40,7 +40,7 @@
   async function releaseDownloads(id) {
     try {
       const totals = new Map();
-      for (const repo of ["Donut", "Donut-Convert"]) {
+      for (const repo of ["Donut-Studio", "Donut-Convert"]) {
         const query = "https://api.github.com/repos/user-cariv/" + repo + "/releases?per_page=100&page=";
         for (let page = 1; ; page++) {
           if (id !== loadId) return;

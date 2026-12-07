@@ -87,7 +87,7 @@
                     </Button>
 
                     <!-- Eye-Catching Official Website CTA Button (Next to License Status) -->
-                    <Button x:Name="TitleBarWebsiteButton" Click="OpenWebsiteButton_Click" Cursor="Hand" Margin="10,0,0,0" AutomationProperties.Name="Website" ToolTip="Visit Official Donut Website (https://user-cariv.github.io/Donut/)">
+                    <Button x:Name="TitleBarWebsiteButton" Click="OpenWebsiteButton_Click" Cursor="Hand" Margin="10,0,0,0" AutomationProperties.Name="Website" ToolTip="Visit Official Donut Studio Website (https://user-cariv.github.io/Donut-Studio/)">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="WebBadgeBorder" CornerRadius="15" Padding="13,5" BorderThickness="1" SnapsToDevicePixels="True">
@@ -861,7 +861,7 @@
                             </Button>
 
                             <!-- Official Website Link Button -->
-                            <Button Click="OpenWebsiteButton_Click" Background="Transparent" BorderThickness="0" Cursor="Hand" Margin="0,0,0,12" ToolTip="Visit https://user-cariv.github.io/Donut/">
+                            <Button Click="OpenWebsiteButton_Click" Background="Transparent" BorderThickness="0" Cursor="Hand" Margin="0,0,0,12" ToolTip="Visit https://user-cariv.github.io/Donut-Studio/">
                                 <Border Background="#25252E" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="12,5">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                         <TextBlock Text="🌐" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>

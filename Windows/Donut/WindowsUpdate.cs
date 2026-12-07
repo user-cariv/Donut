@@ -10,7 +10,7 @@ namespace Donut;
 
 internal sealed record WindowsUpdate(Version Version, Uri DownloadUrl, string Digest)
 {
-    private const string Repository = "user-cariv/Donut";
+    private const string Repository = "user-cariv/Donut-Studio";
     private static readonly string[] AssetNames = ["Install-Donut-Convert.exe", "Install-Donut-Convert-win-x64.exe"];
     private const int PageSize = 100;
     private static readonly HttpClient Client = new();

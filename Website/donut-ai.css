@@ -1,0 +1,725 @@
+/* Donut AI — Bottom-right fixed, cross-page synced assistant for Donut Studio */
+
+@supports (overflow: clip) {
+  html:has(.hub-nav),
+  body:has(.hub-nav) {
+    overflow-x: clip;
+  }
+}
+
+.hub-nav {
+  position: sticky;
+  top: 18px;
+  z-index: 40;
+  transition: top .38s cubic-bezier(.32, .72, 0, 1), box-shadow .38s cubic-bezier(.32, .72, 0, 1), background-color .38s ease, border-color .38s ease;
+}
+
+.hub-nav.is-scrolled {
+  top: 10px;
+  background: rgba(255, 250, 244, .88);
+  border-color: rgba(255, 255, 255, .95);
+  box-shadow: 0 14px 36px rgba(111, 62, 36, .16);
+}
+
+body.dark-mode .hub-nav.is-scrolled,
+:root[data-theme="dark"] .hub-nav.is-scrolled {
+  background: rgba(33, 27, 23, .94);
+  border-color: rgba(255, 255, 255, .16);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, .48);
+}
+
+#donut-ai-root,
+#donut-ai-root * {
+  box-sizing: border-box;
+}
+
+#donut-ai-root {
+  --ai-ease: cubic-bezier(.32, .72, 0, 1);
+  --ai-spring: cubic-bezier(.22, 1.06, .36, 1);
+  --ai-surface: rgba(255, 250, 244, .92);
+  --ai-surface-solid: #fffaf4;
+  --ai-surface-soft: rgba(240, 233, 226, .74);
+  --ai-surface-chip: rgba(255, 255, 255, .86);
+  --ai-border: rgba(235, 198, 174, .65);
+  --ai-border-strong: rgba(244, 123, 50, .35);
+  --ai-ink: #211915;
+  --ai-muted: #74675f;
+  --ai-shadow: 0 22px 56px rgba(87, 42, 22, .22), 0 4px 16px rgba(87, 42, 22, .1);
+  --ai-shadow-fab: 0 12px 30px rgba(87, 42, 22, .2), 0 2px 10px rgba(244, 123, 50, .18);
+  --ai-user-bg: linear-gradient(135deg, #ffa63d, #ff7552);
+  --ai-user-ink: #24150f;
+  --ai-bot-bg: rgba(255, 255, 255, .82);
+  --ai-accent: #f47b32;
+  --ai-green: #4fb874;
+  --ai-right: 24px;
+  --ai-bottom: 24px;
+  --ai-top-clearance: 106px;
+  position: fixed;
+  right: var(--ai-right);
+  bottom: var(--ai-bottom);
+  z-index: 9500;
+  margin: 0;
+  padding: 0;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  color: var(--ai-ink);
+  pointer-events: none;
+  contain: layout style;
+}
+
+body.dark-mode #donut-ai-root,
+:root[data-theme="dark"] #donut-ai-root {
+  --ai-surface: rgba(33, 27, 23, .92);
+  --ai-surface-solid: #211b17;
+  --ai-surface-soft: rgba(52, 42, 36, .78);
+  --ai-surface-chip: rgba(48, 38, 31, .9);
+  --ai-border: rgba(255, 200, 165, .15);
+  --ai-border-strong: rgba(255, 166, 61, .35);
+  --ai-ink: #f7f0ea;
+  --ai-muted: #c4b5aa;
+  --ai-shadow: 0 26px 64px rgba(0, 0, 0, .58), 0 4px 18px rgba(0, 0, 0, .35);
+  --ai-shadow-fab: 0 14px 34px rgba(0, 0, 0, .5), 0 2px 12px rgba(255, 138, 61, .2);
+  --ai-bot-bg: rgba(48, 38, 31, .9);
+  --ai-accent: #ff9f5a;
+}
+
+body.attendance-page #donut-ai-root {
+  --ai-bottom: calc(var(--tabbar-height, 68px) + var(--tabbar-bottom, 12px) + 16px);
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  body.attendance-page #donut-ai-root {
+    --ai-bottom: 24px;
+  }
+}
+
+/* Smooth GPU-composited launcher & panel transitions */
+#donut-ai-root .donut-ai-launcher {
+  position: fixed;
+  right: var(--ai-right);
+  bottom: var(--ai-bottom);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  margin: 0;
+  padding: 0 18px 0 10px;
+  border: 1px solid var(--ai-border);
+  border-radius: 999px;
+  background: var(--ai-surface);
+  color: var(--ai-ink);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: var(--ai-shadow-fab);
+  font: 700 14px/1 "Manrope", "DM Sans", sans-serif;
+  letter-spacing: -.02em;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scale(1);
+  transform-origin: bottom right;
+  will-change: transform, opacity;
+  transition: transform .42s var(--ai-spring), opacity .24s var(--ai-ease), visibility 0s linear 0s, box-shadow .28s var(--ai-ease), border-color .24s ease;
+}
+
+#donut-ai-root.is-open .donut-ai-launcher {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, 6px, 0) scale(.86);
+  transition: transform .26s var(--ai-ease), opacity .18s var(--ai-ease), visibility 0s linear .26s;
+}
+
+#donut-ai-root:not(.is-open) .donut-ai-launcher:hover {
+  transform: translate3d(0, -3px, 0) scale(1.015);
+  border-color: var(--ai-border-strong);
+  box-shadow: 0 18px 40px rgba(244, 123, 50, .28), 0 4px 12px rgba(0, 0, 0, .14);
+}
+
+#donut-ai-root:not(.is-open) .donut-ai-launcher:active {
+  transform: translate3d(0, -1px, 0) scale(.97);
+}
+
+#donut-ai-root .donut-ai-launcher:focus-visible,
+#donut-ai-root .donut-ai-icon-btn:focus-visible,
+#donut-ai-root .donut-ai-chip:focus-visible,
+#donut-ai-root .donut-ai-send:focus-visible,
+#donut-ai-root .donut-ai-action:focus-visible {
+  outline: 2px solid var(--ai-accent) !important;
+  outline-offset: 2px !important;
+}
+
+.donut-ai-orb {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #ffa63d, #ff614d);
+  color: #24150f;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 6px 14px rgba(255, 97, 77, .3);
+}
+
+.donut-ai-orb svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.donut-ai-launcher-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.05;
+}
+
+.donut-ai-launcher-title {
+  font-family: "Manrope", "DM Sans", sans-serif;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: -.03em;
+}
+
+.donut-ai-launcher-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font: 600 10.5px/1 "DM Sans", sans-serif;
+  letter-spacing: 0;
+  color: var(--ai-muted);
+}
+
+.donut-ai-sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ai-green);
+  box-shadow: 0 0 0 3px rgba(79, 184, 116, .22);
+}
+
+.donut-ai-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ai-user-bg);
+  color: var(--ai-user-ink);
+  font: 800 11px/1 "DM Sans", sans-serif;
+}
+
+.donut-ai-count[hidden] {
+  display: none;
+}
+
+/* Expandable docked panel — isolated from page section/form rules */
+#donut-ai-root .donut-ai-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(392px, calc(100vw - (var(--ai-right) * 2)));
+  height: min(520px, calc(100dvh - var(--ai-bottom) - var(--ai-top-clearance)));
+  max-height: calc(100vh - var(--ai-bottom) - var(--ai-top-clearance));
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ai-border);
+  border-radius: 26px;
+  background: var(--ai-surface);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: var(--ai-shadow);
+  overflow: hidden;
+  contain: layout style paint;
+  transform-origin: bottom right;
+  will-change: transform, opacity;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, 14px, 0) scale(.92);
+  transition: transform .34s var(--ai-ease), opacity .22s var(--ai-ease), visibility 0s linear .34s;
+}
+
+#donut-ai-root.is-open .donut-ai-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform .46s var(--ai-spring), opacity .26s var(--ai-ease), visibility 0s linear 0s;
+}
+
+#donut-ai-root.donut-ai-instant .donut-ai-launcher,
+#donut-ai-root.donut-ai-instant .donut-ai-panel {
+  transition: none !important;
+}
+
+.donut-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 14px 12px 16px;
+  border-bottom: 1px solid var(--ai-border);
+  background: linear-gradient(180deg, rgba(255, 166, 61, .08), transparent);
+  flex: none;
+}
+
+.donut-ai-head-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.donut-ai-head-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#donut-ai-root .donut-ai-head-title {
+  margin: 0;
+  padding: 0;
+  font: 800 16px/1.1 "Manrope", "DM Sans", sans-serif;
+  letter-spacing: -.04em;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ai-ink);
+}
+
+.donut-ai-page-badge {
+  font: 700 10.5px/1 "DM Sans", sans-serif;
+  letter-spacing: .02em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--ai-surface-soft);
+  color: var(--ai-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 132px;
+}
+
+#donut-ai-root .donut-ai-head-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ai-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.donut-ai-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.donut-ai-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ai-border);
+  border-radius: 11px;
+  background: var(--ai-surface-chip);
+  color: var(--ai-muted);
+  cursor: pointer;
+  transition: transform .22s var(--ai-ease), color .18s ease, border-color .18s ease, background-color .18s ease;
+}
+
+.donut-ai-icon-btn:hover {
+  color: var(--ai-ink);
+  border-color: var(--ai-border-strong);
+  transform: translate3d(0, -1px, 0);
+}
+
+.donut-ai-icon-btn:active {
+  transform: scale(.93);
+}
+
+.donut-ai-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.donut-ai-close {
+  border-color: rgba(231, 172, 137, .75);
+  background: linear-gradient(145deg, #fff3e5, #ffd4bb);
+  color: #713b27;
+}
+
+body.dark-mode .donut-ai-close,
+:root[data-theme="dark"] .donut-ai-close {
+  border-color: #8d5a42;
+  background: linear-gradient(145deg, #57382c, #33221c);
+  color: #ffba90;
+}
+
+.donut-ai-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 14px 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+}
+
+.donut-ai-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 88%;
+  animation: donut-ai-msg-in .28s var(--ai-ease) both;
+}
+
+@keyframes donut-ai-msg-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.donut-ai-msg.is-user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.donut-ai-msg.is-assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.donut-ai-bubble {
+  margin: 0;
+  padding: 10px 13px;
+  border-radius: 17px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.donut-ai-msg.is-user .donut-ai-bubble {
+  background: var(--ai-user-bg);
+  color: var(--ai-user-ink);
+  font-weight: 600;
+  border-bottom-right-radius: 5px;
+  box-shadow: 0 6px 18px rgba(244, 123, 50, .2);
+}
+
+.donut-ai-msg.is-assistant .donut-ai-bubble {
+  background: var(--ai-bot-bg);
+  border: 1px solid var(--ai-border);
+  color: var(--ai-ink);
+  border-bottom-left-radius: 5px;
+}
+
+#donut-ai-root .donut-ai-bubble p {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+#donut-ai-root .donut-ai-bubble p + p,
+#donut-ai-root .donut-ai-bubble ul + p,
+#donut-ai-root .donut-ai-bubble p + ul {
+  margin-top: 7px;
+}
+
+#donut-ai-root .donut-ai-bubble ul {
+  margin: 6px 0 0;
+  padding: 0 0 0 17px;
+  list-style: disc;
+}
+
+#donut-ai-root .donut-ai-bubble li {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+#donut-ai-root .donut-ai-bubble li::before {
+  content: none;
+}
+
+#donut-ai-root .donut-ai-bubble li + li {
+  margin-top: 3px;
+}
+
+.donut-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.donut-ai-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ai-border-strong);
+  background: var(--ai-surface-chip);
+  color: var(--ai-ink);
+  font: 700 11.5px/1.2 "DM Sans", sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform .22s var(--ai-ease), border-color .18s ease, background-color .18s ease;
+}
+
+.donut-ai-action:hover {
+  transform: translate3d(0, -1px, 0);
+  border-color: var(--ai-accent);
+}
+
+.donut-ai-action:active {
+  transform: scale(.96);
+}
+
+.donut-ai-meta-tag {
+  font-size: 10.5px;
+  color: var(--ai-muted);
+  padding: 0 4px;
+}
+
+.donut-ai-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 2px;
+}
+
+.donut-ai-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ai-accent);
+  opacity: .35;
+  animation: donut-ai-dot 1s infinite ease-in-out;
+}
+
+.donut-ai-typing span:nth-child(2) {
+  animation-delay: .15s;
+}
+
+.donut-ai-typing span:nth-child(3) {
+  animation-delay: .3s;
+}
+
+@keyframes donut-ai-dot {
+  0%, 80%, 100% {
+    opacity: .3;
+    transform: scale(.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.donut-ai-chips {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 24px 8px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent);
+}
+
+.donut-ai-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.donut-ai-chip {
+  flex: none;
+  margin: 0;
+  border: 1px solid var(--ai-border);
+  border-radius: 999px;
+  padding: 6px 11px;
+  background: var(--ai-surface-chip);
+  color: var(--ai-ink);
+  font: 600 11.5px/1.1 "DM Sans", sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .18s ease, transform .22s var(--ai-ease);
+}
+
+.donut-ai-chip:hover {
+  border-color: var(--ai-accent);
+  transform: translate3d(0, -1px, 0);
+}
+
+.donut-ai-chip:active {
+  transform: scale(.96);
+}
+
+#donut-ai-root form.donut-ai-composer {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--ai-border);
+  background: var(--ai-surface-solid);
+  flex: none;
+}
+
+.donut-ai-input-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--ai-border);
+  border-radius: 16px;
+  background: var(--ai-surface-chip);
+  transition: border-color .2s var(--ai-ease), box-shadow .2s var(--ai-ease);
+}
+
+.donut-ai-input-wrap:focus-within {
+  border-color: var(--ai-accent);
+  box-shadow: 0 0 0 3px rgba(244, 123, 50, .14);
+}
+
+#donut-ai-root textarea.donut-ai-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 34px;
+  min-height: 34px;
+  max-height: 92px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 7px 0;
+  background: transparent;
+  color: var(--ai-ink);
+  font: 500 13.5px/20px "DM Sans", sans-serif;
+  resize: none;
+  outline: 0;
+  box-shadow: none;
+  overflow-y: hidden;
+  display: block;
+}
+
+#donut-ai-root textarea.donut-ai-input::placeholder {
+  color: var(--ai-muted);
+}
+
+#donut-ai-root textarea.donut-ai-input:focus,
+#donut-ai-root textarea.donut-ai-input:focus-visible,
+body.dark-mode #donut-ai-root textarea.donut-ai-input:focus,
+body.dark-mode #donut-ai-root textarea.donut-ai-input:focus-visible,
+:root[data-theme="dark"] #donut-ai-root textarea.donut-ai-input:focus,
+:root[data-theme="dark"] #donut-ai-root textarea.donut-ai-input:focus-visible {
+  outline: 0 !important;
+  outline-width: 0 !important;
+  outline-offset: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+#donut-ai-root button.donut-ai-send {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ai-user-bg);
+  color: var(--ai-user-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform .22s var(--ai-ease), opacity .18s ease;
+}
+
+#donut-ai-root button.donut-ai-send:disabled {
+  opacity: .42;
+  cursor: default;
+}
+
+#donut-ai-root button.donut-ai-send:not(:disabled):hover {
+  transform: translate3d(0, -1px, 0) scale(1.03);
+}
+
+#donut-ai-root button.donut-ai-send:not(:disabled):active {
+  transform: scale(.94);
+}
+
+.donut-ai-send svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.donut-ai-foot {
+  margin: 6px 2px 0;
+  padding: 0;
+  font-size: 10.5px;
+  color: var(--ai-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  #donut-ai-root {
+    --ai-right: 16px;
+    --ai-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    --ai-top-clearance: 76px;
+  }
+
+  #donut-ai-root .donut-ai-launcher {
+    height: 46px;
+    padding: 0 15px 0 9px;
+  }
+
+  #donut-ai-root .donut-ai-panel {
+    width: min(392px, calc(100vw - 24px));
+    height: min(500px, calc(100dvh - var(--ai-bottom) - var(--ai-top-clearance)));
+    border-radius: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #donut-ai-root .donut-ai-launcher,
+  #donut-ai-root .donut-ai-panel,
+  #donut-ai-root .donut-ai-msg,
+  #donut-ai-root .donut-ai-icon-btn,
+  #donut-ai-root .donut-ai-chip,
+  #donut-ai-root .donut-ai-action,
+  #donut-ai-root button.donut-ai-send,
+  .donut-ai-typing span,
+  .hub-nav {
+    animation: none !important;
+    transition: none !important;
+  }
+}

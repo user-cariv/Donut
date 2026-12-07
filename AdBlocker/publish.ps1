@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $site = (Resolve-Path -LiteralPath $SiteDirectory).Path
 $appRoot = Join-Path $site 'ad-blocker'
-$releaseBase = 'https://user-cariv.github.io/Donut/ad-blocker'
+$releaseBase = 'https://user-cariv.github.io/Donut-Studio/ad-blocker'
 
 function Publish-Package([string]$Platform, [string]$Version, [string]$Source, [string]$Extension) {
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid $Platform release version: $Version" }

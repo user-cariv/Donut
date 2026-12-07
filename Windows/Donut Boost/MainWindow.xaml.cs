@@ -367,7 +367,7 @@ public partial class MainWindow : Window
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = "https://user-cariv.github.io/Donut/",
+                FileName = "https://user-cariv.github.io/Donut-Studio/",
                 UseShellExecute = true
             });
         }

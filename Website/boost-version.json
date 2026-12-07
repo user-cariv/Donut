@@ -3,6 +3,6 @@
   "minRequiredVersion": "1.0.0",
   "releaseDate": "2026-11-30",
   "releaseNotes": "System Merge now reroutes eligible TCP connections when a destination fails on one link and works on another. System Log shows the receive speed of each link carrying merged traffic. This update also improves download recovery, Steam progress reporting, and speed tests when a connection is unreliable.",
-  "downloadUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe",
-  "fallbackUrl": "https://user-cariv.github.io/Donut/Install%20Donut%20Boost.exe"
+  "downloadUrl": "https://user-cariv.github.io/Donut-Studio/Install%20Donut%20Boost.exe",
+  "fallbackUrl": "https://user-cariv.github.io/Donut-Studio/Install%20Donut%20Boost.exe"
 }

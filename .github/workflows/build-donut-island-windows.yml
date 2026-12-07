@@ -75,7 +75,7 @@ jobs:
           $sha256 = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
           $manifest = [ordered]@{
             version = $version
-            downloadUrl = "https://github.com/user-cariv/Donut/releases/download/$channelTag/$versionedName"
+            downloadUrl = "https://github.com/user-cariv/Donut-Studio/releases/download/$channelTag/$versionedName"
             sha256 = $sha256
           }
           $manifestPath = Join-Path $env:RUNNER_TEMP 'Donut-Island-Windows-Update.json'

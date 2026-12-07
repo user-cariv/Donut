@@ -3,7 +3,7 @@ import CryptoKit
 import SwiftUI
 
 private let product = "Donut AdBlocker"
-private let releaseRoot = "https://user-cariv.github.io/Donut/ad-blocker/macos/"
+private let releaseRoot = "https://user-cariv.github.io/Donut-Studio/ad-blocker/macos/"
 private let hostsMarker = "# BEGIN Donut AdBlocker (com.donut.adblocker)"
 
 private struct Release: Decodable {

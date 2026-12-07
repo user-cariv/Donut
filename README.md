@@ -1,21 +1,21 @@
 <div align="center">
 
-<a href="https://user-cariv.github.io/Donut/"><img src="assets/hero.svg?v=3" width="100%" alt="Donut. Small apps. Big relief." /></a>
+<a href="https://user-cariv.github.io/Donut-Studio/"><img src="assets/hero.svg?v=3" width="100%" alt="Donut Studio. Small apps. Big relief." /></a>
 
 <br/>
 
-<a href="https://user-cariv.github.io/Donut/"><b>Website</b></a> &nbsp;·&nbsp;
+<a href="https://user-cariv.github.io/Donut-Studio/"><b>Website</b></a> &nbsp;·&nbsp;
 <a href="#the-lineup"><b>Apps</b></a> &nbsp;·&nbsp;
 <a href="#compare"><b>Compare</b></a> &nbsp;·&nbsp;
 <a href="#tech-specs"><b>Tech Specs</b></a> &nbsp;·&nbsp;
-<a href="https://user-cariv.github.io/Donut/#support"><b>Support</b></a> &nbsp;·&nbsp;
+<a href="https://user-cariv.github.io/Donut-Studio/#support"><b>Support</b></a> &nbsp;·&nbsp;
 <a href="https://www.youtube.com/@Meet_Donut"><b>YouTube</b></a>
 
 <br/><br/>
 
-![Last commit](https://img.shields.io/github/last-commit/user-cariv/Donut?style=flat-square&color=ff8a3d&labelColor=111)
-![Stars](https://img.shields.io/github/stars/user-cariv/Donut?style=flat-square&color=ff5e8a&labelColor=111)
-![Repo size](https://img.shields.io/github/repo-size/user-cariv/Donut?style=flat-square&color=8a5cf6&labelColor=111)
+![Last commit](https://img.shields.io/github/last-commit/user-cariv/Donut-Studio?style=flat-square&color=ff8a3d&labelColor=111)
+![Stars](https://img.shields.io/github/stars/user-cariv/Donut-Studio?style=flat-square&color=ff5e8a&labelColor=111)
+![Repo size](https://img.shields.io/github/repo-size/user-cariv/Donut-Studio?style=flat-square&color=8a5cf6&labelColor=111)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-2997ff?style=flat-square&labelColor=111)
 
 </div>
@@ -48,11 +48,11 @@
 
 <br/><br/>
 
-<a href="https://user-cariv.github.io/Donut/convert.html"><img src="assets/convert.svg?v=2" width="100%" alt="Donut Convert" /></a>
+<a href="https://user-cariv.github.io/Donut-Studio/convert.html"><img src="assets/convert.svg?v=2" width="100%" alt="Donut Converts" /></a>
 
-<a href="https://user-cariv.github.io/Donut/island.html"><img src="assets/island.svg?v=2" width="100%" alt="Donut Island" /></a>
+<a href="https://user-cariv.github.io/Donut-Studio/island.html"><img src="assets/island.svg?v=2" width="100%" alt="Donut Island" /></a>
 
-<a href="https://user-cariv.github.io/Donut/boost.html"><img src="assets/boost.svg?v=2" width="100%" alt="Donut Boost" /></a>
+<a href="https://user-cariv.github.io/Donut-Studio/boost.html"><img src="assets/boost.svg?v=2" width="100%" alt="Donut Boosts" /></a>
 
 </div>
 
@@ -215,8 +215,8 @@ Donut/
 <br/>
 
 ```bash
-git clone https://github.com/user-cariv/Donut.git
-cd Donut
+git clone https://github.com/user-cariv/Donut-Studio.git
+cd Donut-Studio
 cp .env.example .env
 ```
 
@@ -229,7 +229,7 @@ Each app lives in its own folder. Open the one you want for its build steps.
 
 <br/>
 
-Head to the [support page](https://user-cariv.github.io/Donut/#support) or [open an issue](https://github.com/user-cariv/Donut/issues). Tell us what happened and the best email to reach you.
+Head to the [support page](https://user-cariv.github.io/Donut-Studio/#support) or [open an issue](https://github.com/user-cariv/Donut-Studio/issues). Tell us what happened and the best email to reach you.
 
 </details>
 
@@ -252,16 +252,16 @@ Head to the [support page](https://user-cariv.github.io/Donut/#support) or [open
 
 <div align="center">
 
-<img src="assets/footer-logo.svg" width="130" alt="Donut" />
+<img src="assets/footer-logo.svg" width="130" alt="Donut Studio" />
 
 ### Small apps. Big relief.
 
-<sub>Designed and built by <a href="https://github.com/user-cariv">Ariv R Choudhary</a> &nbsp;·&nbsp; © 2026 Donut</sub>
+<sub>Designed and built by <a href="https://github.com/user-cariv">Ariv R Choudhary</a> &nbsp;·&nbsp; © 2026 Donut Studio</sub>
 
 <br/>
 
-<a href="https://user-cariv.github.io/Donut/">Website</a> &nbsp;·&nbsp;
+<a href="https://user-cariv.github.io/Donut-Studio/">Website</a> &nbsp;·&nbsp;
 <a href="https://www.youtube.com/@Meet_Donut">YouTube</a> &nbsp;·&nbsp;
-<a href="https://user-cariv.github.io/Donut/#support">Support</a>
+<a href="https://user-cariv.github.io/Donut-Studio/#support">Support</a>
 
 </div>

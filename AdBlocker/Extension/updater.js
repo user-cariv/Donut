@@ -13,7 +13,7 @@
 //     "download": "https://example.com/donut-blocker.zip"
 //   }
 
-const RELEASE_ROOT = "https://user-cariv.github.io/Donut/ad-blocker/extension/";
+const RELEASE_ROOT = "https://user-cariv.github.io/Donut-Studio/ad-blocker/extension/";
 const UPDATE_URL = RELEASE_ROOT + "update.json";
 const CHECK_EVERY_MINUTES = 360; // 6 hours
 

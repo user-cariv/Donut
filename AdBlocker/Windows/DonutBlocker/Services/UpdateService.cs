@@ -23,7 +23,7 @@ public sealed record UpdateInfo(Version Version, string Notes, string Url, strin
 /// </summary>
 public static class UpdateService
 {
-    private const string ReleaseRoot = "https://user-cariv.github.io/Donut/ad-blocker/windows/";
+    private const string ReleaseRoot = "https://user-cariv.github.io/Donut-Studio/ad-blocker/windows/";
     public const string UpdateUrl = ReleaseRoot + "update.json";
 
     private const long MaxInstallerBytes = 300L * 1024 * 1024;

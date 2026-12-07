@@ -127,7 +127,7 @@ private struct Dashboard: View {
                 Label("Chrome extension", systemImage: "puzzlepiece.extension")
             }
             .modifier(GlassControl())
-            Link(destination: URL(string: "https://user-cariv.github.io/Donut/boost.html")!) {
+            Link(destination: URL(string: "https://user-cariv.github.io/Donut-Studio/boost.html")!) {
                 Label("Website", systemImage: "arrow.up.right")
             }
             .modifier(GlassControl())

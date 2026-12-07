@@ -39,7 +39,7 @@ public class UpdateManifest
 /// </summary>
 public class UpdateManager
 {
-    private const string ReleaseBaseUrl = "https://user-cariv.github.io/Donut";
+    private const string ReleaseBaseUrl = "https://user-cariv.github.io/Donut-Studio";
     private const long MaxInstallerBytes = 128L * 1024 * 1024;
     private static readonly HttpClient _httpClient = new(new SocketsHttpHandler { AllowAutoRedirect = false })
     {

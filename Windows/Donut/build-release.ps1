@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [ValidateSet("win-x64", "win-arm64", "win-x86")]
     [string]$Runtime = "win-x64",
-    [string]$Repo = "user-cariv/Donut",
+    [string]$Repo = "user-cariv/Donut-Studio",
     [string]$CertificateThumbprint = $env:DONUT_SIGNING_CERTIFICATE_THUMBPRINT
 )
 

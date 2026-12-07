@@ -88,7 +88,7 @@ jobs:
           $buildSource = $source -join '.'
           "DONUT_BOOST_BUILD_SOURCE=$buildSource" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-          $baseUrl = 'https://user-cariv.github.io/Donut'
+          $baseUrl = 'https://user-cariv.github.io/Donut-Studio'
           $cachedInstaller = Join-Path $env:RUNNER_TEMP 'DonutBoost-live-installer.exe'
           $buildVersion = "$baseVersion.$env:GITHUB_RUN_NUMBER"
           $reuse = $false
@@ -171,12 +171,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path _site -Force | Out-Null
           Copy-Item -Path "Website\*" -Destination _site -Recurse -Force
-          $islandManifest = Invoke-RestMethod "https://github.com/user-cariv/Donut/releases/download/v1.0.16/Donut-Island-Windows-Update.json?run=$env:GITHUB_RUN_ID" -TimeoutSec 30
+          $islandManifest = Invoke-RestMethod "https://github.com/user-cariv/Donut-Studio/releases/download/v1.0.16/Donut-Island-Windows-Update.json?run=$env:GITHUB_RUN_ID" -TimeoutSec 30
           if ($islandManifest.version -notmatch '^\d+\.\d+\.\d+$' -or
               $islandManifest.sha256 -notmatch '^[a-fA-F0-9]{64}$') {
             throw 'Invalid Donut Island Windows update manifest.'
           }
-          $expectedIslandUrl = '^https://github\.com/user-cariv/Donut/releases/download/[^/]+/Install\.Donut\.Island-v' +
+          $expectedIslandUrl = '^https://github\.com/user-cariv/Donut(?:-Studio)?/releases/download/[^/]+/Install\.Donut\.Island-v' +
             [regex]::Escape($islandManifest.version) + '\.exe$'
           if ($islandManifest.downloadUrl -notmatch $expectedIslandUrl) {
             throw 'Donut Island Windows installer URL does not match its version.'
@@ -241,7 +241,7 @@ jobs:
           $manifestPath = "_site/boost-version.json"
           $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
           $manifest.latestVersion = $env:DONUT_BOOST_BUILD_VERSION
-          $manifest.downloadUrl = "https://user-cariv.github.io/Donut/$updatePath/Install%20Donut%20Boost.exe"
+          $manifest.downloadUrl = "https://user-cariv.github.io/Donut-Studio/$updatePath/Install%20Donut%20Boost.exe"
           $manifest.fallbackUrl = $manifest.downloadUrl
           $manifest | Add-Member -NotePropertyName buildSource -NotePropertyValue $env:DONUT_BOOST_BUILD_SOURCE -Force
           $manifest | Add-Member -NotePropertyName installerSha256 -NotePropertyValue (Get-FileHash "_site/$updatePath/Install Donut Boost.exe" -Algorithm SHA256).Hash -Force
