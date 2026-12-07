@@ -81,7 +81,8 @@ function applySnapshot(data){
   draw();
 }
 function acctActions(){
-  if(signedInUser)return '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Manage account</button>';
+  if(signedInUser)return '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Manage account</button>'+
+    '<button type="button" class="btn danger tint" data-act="signout">Log out</button>';
   return '<button type="button" class="btn primary" data-donut-account="create" aria-haspopup="dialog">Create account</button>'+
     '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Log in</button>';
 }
@@ -668,6 +669,17 @@ document.addEventListener('click',function(e){
   if(act==='clearsample'){S.subjects=[];S.sample=false;save();render();return}
   if(act==='theme'){themePreference.setPreference(el.getAttribute('data-v'));return}
   if(act==='syncnow'){cloudSync.sync();return}
+  if(act==='signout'){
+    var origText=el.textContent;el.disabled=true;el.textContent='Logging out…';
+    var signOutFn=window.DonutAccount?.signOut;
+    if(typeof signOutFn!=='function'){el.disabled=false;el.textContent=origText;toast('Account tools are still loading. Refresh and try again.');return}
+    signOutFn().then(function(res){
+      if(!res?.ok){el.disabled=false;el.textContent=origText;toast(res?.message||'Couldn’t log out. Try again.')}
+    },function(){
+      el.disabled=false;el.textContent=origText;toast('Couldn’t log out. Try again.');
+    });
+    return;
+  }
   if(act==='sync-import'||act==='sync-separate'){cloudSync.chooseGuest(act==='sync-import');return}
   if(act==='sync-local'||act==='sync-cloud'){cloudSync.sync(act==='sync-local'?'local':'cloud');return}
   if(act==='import'){openImport();return}

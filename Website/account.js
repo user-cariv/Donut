@@ -257,6 +257,12 @@
       user: readAccount(),
     };
   };
+  const signOut = async () => {
+    if (!supabaseClient) return { ok: false, message: "Sign-out is unavailable." };
+    const { error } = await supabaseClient.auth.signOut({ scope: "global" });
+    if (error) return { ok: false, message: error.message || "Couldn’t sign out. Try again." };
+    return { ok: true };
+  };
   const showProfile = (preserveStatus = false) => {
     const user = readAccount();
     if (!user) return;
@@ -322,9 +328,9 @@
       signout.textContent = "Sign out";
       signout.addEventListener("click", async () => {
         signout.disabled = true;
-        const { error } = await supabaseClient.auth.signOut({ scope: "global" });
-        if (error) {
-          layer.querySelector(".account-preview-note").textContent = error.message;
+        const res = await signOut();
+        if (!res.ok) {
+          layer.querySelector(".account-preview-note").textContent = res.message;
           signout.disabled = false;
         }
       });
@@ -355,7 +361,7 @@
     setTab("create");
   };
 
-  window.DonutAccount = { getUser: readAccount, open, updateName, updateEmail };
+  window.DonutAccount = { getUser: readAccount, open, updateName, updateEmail, signOut };
 
   buttons.forEach((button) => button.addEventListener("click", () => open()));
   if (manualTrigger) {
