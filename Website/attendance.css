@@ -37,6 +37,7 @@ a{color:var(--accent)}
 .attendance-heading .sub{grid-column:1 / -1}
 .attendance-website{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--surface);font-size:.875rem;font-weight:600;text-decoration:none}
 main{min-width:0;display:flex;flex-direction:column;gap:22px}
+.desktop-only{display:none}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .sub{color:var(--muted);margin-top:2px}
 .meta{font-size:.84rem;color:var(--muted)}

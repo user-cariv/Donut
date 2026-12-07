@@ -150,8 +150,8 @@ function viewAccount(){
 }
 /* ---------- maths ---------- */
 function stats(s){var p=0,a=0,c=0;for(var k in s.records){var v=s.records[k];if(v==='p')p++;else if(v==='a')a++;else if(v==='c')c++}var t=p+a;return {p:p,a:a,c:c,total:t,pct:t?p/t*100:null}}
-function advice(s){
-  var x=stats(s),T=s.target;
+function advice(s){return attendanceAdvice(stats(s),s.target)}
+function attendanceAdvice(x,T){
   if(x.pct==null)return {text:'No classes marked yet',tone:'none'};
   if(x.pct>=T){var skip=Math.floor(x.p*100/T-x.total+1e-9);return {text:skip>0?'On track. You can miss '+skip+' more class'+(skip===1?'':'es'):'On track. Don’t miss the next one',tone:'good'}}
   if(T>=100)return {text:'Goal can’t be reached',tone:'bad'};
@@ -309,8 +309,8 @@ function addImported(){
   location.hash==='#subjects'?render():(location.hash='#subjects');
   toast(added+' added'+(merged?', '+merged+' updated':''));
 }
-function importCard(){
-  return '<div class="group"><button class="sr" data-act="import" style="align-items:center"><span class="ai" style="padding:0">'+SPARK+'<span class="tx"><b>Import timetable with AI</b><span class="meta">Detect subjects and class times from a JPG, PNG, or PDF.</span></span></span>'+CHEV+'</button></div>';
+function importCard(onToday){
+  return '<div class="group'+(onToday?' today-import':'')+'"><button class="sr" data-act="import" style="align-items:center"><span class="ai" style="padding:0">'+SPARK+'<span class="tx"><b>Import timetable with AI</b><span class="meta">Detect subjects and class times from a JPG, PNG, or PDF.</span></span></span><span class="desktop-only attendance-import-formats" aria-hidden="true"><span>PDF</span><span>JPG</span><span>PNG</span></span>'+CHEV+'</button></div>';
 }
 
 /* ---------- views ---------- */
@@ -330,19 +330,54 @@ function subjectList(){
   }).join('')+'</div>';
 }
 
+function overallAttendance(){
+  var p=0,a=0;
+  S.subjects.forEach(function(s){var x=stats(s);p+=x.p;a+=x.a});
+  return {p:p,a:a,total:p+a,pct:p+a?p/(p+a)*100:null};
+}
+function attendanceGauge(total){
+  var pct=total.pct,target=S.defaultTarget;
+  var label=pct==null?'No attendance recorded':pct>=target?'At or above your '+target+'% goal':'Below your '+target+'% goal';
+  var note=pct==null?'Mark a class to see your progress.':attendanceAdvice(total,target).text;
+  return '<section class="group attendance-dashboard-card"><h2>Overall Attendance</h2>'+
+    '<p class="tone-'+tone(pct,target)+' attendance-gauge-status">'+label+'</p>'+
+    '<div class="attendance-gauge"><svg viewBox="0 0 160 92" aria-hidden="true">'+
+    '<path class="attendance-gauge-track" d="M 15 80 A 65 65 0 0 1 145 80" pathLength="100"/>'+
+    (pct===null?'':'<path class="attendance-gauge-value" d="M 15 80 A 65 65 0 0 1 145 80" pathLength="100" stroke-dasharray="'+pct+' 100"/>')+
+    '</svg><strong>'+(pct==null?'–':Math.round(pct)+'%')+'</strong></div>'+
+    '<p class="meta">'+note+'</p>'+(pct==null?'':'<p class="meta">'+total.p+' present · '+total.a+' absent</p>')+'</section>';
+}
+function attendanceWeek(now){
+  var today=ymd(now),monday=new Date(now);
+  monday.setDate(now.getDate()-(now.getDay()+6)%7);
+  var days=Array.from({length:7},function(_,i){
+    var date=new Date(monday);date.setDate(monday.getDate()+i);
+    var key=ymd(date),p=0,a=0;
+    S.subjects.forEach(function(s){if(s.records[key]==='p')p++;if(s.records[key]==='a')a++});
+    var label=DAYN[date.getDay()]+' '+date.getDate()+' '+MONTHS[date.getMonth()]+': '+p+' present, '+a+' absent';
+    return '<li title="'+label+'" aria-label="'+label+'"'+(key===today?' aria-current="date"':'')+'><span aria-hidden="true">'+DAYN[date.getDay()][0]+'</span>'+
+      '<span class="attendance-week-dots" aria-hidden="true">'+(p?'<i class="present"></i>':'')+(a?'<i class="absent"></i>':'')+'</span></li>';
+  });
+  return '<section class="group attendance-dashboard-card"><h2>Weekly Overview</h2><ol class="attendance-week">'+days.join('')+
+    '</ol><p class="meta attendance-week-legend"><span><i class="present"></i> Present</span><span><i class="absent"></i> Absent</span></p></section>';
+}
+function viewAnalytics(){
+  return '<h1>Analytics</h1><div class="attendance-analytics-grid">'+attendanceGauge(overallAttendance())+attendanceWeek(new Date())+'</div>'+
+    '<section><div class="ghead">Attendance by subject</div>'+(S.subjects.length?subjectList():'<div class="group empty"><p>No subjects yet.</p><button class="btn primary" data-act="addsub">Add subject</button></div>')+'</section>';
+}
+
 function viewHome(){
-  var now=new Date(),t=ymd(now),wd=now.getDay(),P=0,A=0;
-  S.subjects.forEach(function(s){var x=stats(s);P+=x.p;A+=x.a});
-  var ov=P+A?P/(P+A)*100:null,T=S.defaultTarget,ot=tone(ov,T);
+  var now=new Date(),t=ymd(now),wd=now.getDay(),total=overallAttendance();
+  var P=total.p,A=total.a,ov=total.pct,T=S.defaultTarget,ot=tone(ov,T),isToday=homeTab==='today';
   var date='<p class="sub">'+DAYN[wd]+', '+now.getDate()+' '+MONTHS[now.getMonth()]+' '+now.getFullYear()+'</p>';
-  var heading=homeTab==='all'?'<div><h1>Subjects</h1>'+date+'</div>':
-    '<div class="attendance-heading"><h1>Donut Attendance</h1>'+
+  var heading=!isToday?'<div><h1>Subjects</h1>'+date+'</div>':
+    '<div class="attendance-heading"><h1><span class="attendance-mobile-title">Donut Attendance</span><span class="desktop-only attendance-desktop-title">Today’s Class</span></h1>'+
     '<a class="attendance-website" href="index.html">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
-  var h=heading+banner();
-  if(!S.subjects.length){return h+importCard()+'<div class="group"><div class="empty"><h2>No subjects yet</h2><p>Add your first subject to start tracking attendance.</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'}
+  var h=heading+banner()+(isToday?'<aside class="desktop-only attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'');
+  if(!S.subjects.length){return h+importCard(isToday)+'<div class="group today-schedule"><div class="empty"><h2>No subjects yet</h2><p>Add your first subject to start tracking attendance.</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'}
   var sch=S.subjects.filter(function(s){return s.days.indexOf(wd)>=0}).sort(function(a,b){return startMin(slotOf(a,wd))-startMin(slotOf(b,wd))});
   var marked=sch.filter(function(s){return s.records[t]}).length;
-  h+='<div class="group hero">'+ring(ov,124,9,ot,'overall')+'<div class="stats"><h2>'+(ov==null?'Nothing marked yet':Math.round(ov)+'% attendance')+'</h2><p class="meta">Across '+S.subjects.length+' subject'+(S.subjects.length===1?'':'s')+'. Goal '+T+'%.</p><div class="pills"><span class="pill"><span class="dot" style="background:var(--good)"></span>'+P+' present</span><span class="pill"><span class="dot" style="background:var(--bad)"></span>'+A+' absent</span>'+(sch.length?'<span class="pill">'+marked+' of '+sch.length+' marked today</span>':'')+'</div></div></div>';
+  h+='<div class="group hero'+(isToday?' today-summary':'')+'">'+ring(ov,124,9,ot,'overall')+'<div class="stats"><h2>'+(ov==null?'Nothing marked yet':Math.round(ov)+'% attendance')+'</h2><p class="meta">Across '+S.subjects.length+' subject'+(S.subjects.length===1?'':'s')+'. Goal '+T+'%.</p><div class="pills"><span class="pill"><span class="dot" style="background:var(--good)"></span>'+P+' present</span><span class="pill"><span class="dot" style="background:var(--bad)"></span>'+A+' absent</span>'+(sch.length?'<span class="pill">'+marked+' of '+sch.length+' marked today</span>':'')+'</div></div></div>';
   function row(s){
       var st=s.records[t],x=stats(s),tm=slotOf(s,wd);
       return '<div class="li cls"><div class="top"><span class="dot" style="background:'+s.color+'"></span><b>'+esc(s.name)+'</b>'+(tm?'<span class="t">'+esc(fmtSlot(tm))+'</span>':'')+'</div>'+
@@ -350,9 +385,9 @@ function viewHome(){
         ['p','a','c'].map(function(k){return '<button class="'+k+(st===k?' on':'')+'" aria-pressed="'+(st===k)+'" data-act="mark" data-id="'+s.id+'" data-st="'+k+'">'+{p:'Present',a:'Absent',c:'Cancelled'}[k]+'</button>'}).join('')+'</div>'+
         '<span class="meta">'+(x.pct==null?'No classes marked':Math.round(x.pct)+'% · '+x.p+' of '+x.total+' attended')+'</span></div>';
   }
-  if(homeTab==='today'){
-    h+=sch.length?'<section><div class="ghead">Today’s Class</div><div class="group">'+sch.map(row).join('')+'</div><p class="gfoot">Had an extra class? Open the subject and tap today’s date.</p></section>':'<div class="group"><div class="empty"><h2>No classes today</h2><p>Nothing is scheduled for '+DAYN[wd]+'. Open Subjects to see your attendance.</p></div></div>';
-    h+=importCard();
+  if(isToday){
+    h+=sch.length?'<section class="today-schedule"><div class="ghead"><span class="attendance-mobile-title">Today’s Class</span><span class="desktop-only attendance-desktop-title">Subject Schedule</span></div><div class="group attendance-schedule-grid">'+sch.map(row).join('')+'<button class="desktop-only attendance-add-card" data-act="addsub">+ Add subject</button></div><p class="gfoot">Had an extra class? Open the subject and tap today’s date.</p></section>':'<div class="group today-schedule"><div class="empty"><h2>No classes today</h2><p>Nothing is scheduled for '+DAYN[wd]+'. Open Subjects to see your attendance.</p><button class="desktop-only btn primary" data-act="addsub">Add subject</button></div></div>';
+    h+=importCard(true);
   }else{
     h+=importCard()+'<section><div class="head" style="margin:0 0 7px 16px;align-items:center"><div class="ghead" style="margin:0">All subjects</div><button class="btn sm" data-act="addsub">Add</button></div>'+subjectList()+'</section>';
   }
@@ -417,7 +452,7 @@ function subjectForm(s){
 }
 
 /* ---------- render / routing ---------- */
-function route(){var h=location.hash.replace('#','');if(h.indexOf('subject-')===0)return {name:'subject',id:h.slice(8)};if(h==='subjects'||h==='prefs'||h==='account')return {name:h};return {name:'today'}}
+function route(){var h=location.hash.replace('#','');if(h.indexOf('subject-')===0)return {name:'subject',id:h.slice(8)};if(['subjects','analytics','prefs','account'].includes(h))return {name:h};return {name:'today'}}
 var lastRoute=route();
 function reduced(){try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}}
 var vtSeq=0;
@@ -446,8 +481,10 @@ function showLayer(h){
 function draw(mode){
   var r=route();
   if(mode!=='morph'){$main.classList.toggle('enter',mode==='rise');$main.classList.toggle('enter-ring',mode==='ring')}
-  document.querySelectorAll('.tabbar a').forEach(function(a){var cur=r.name==='account'?'account':r.name==='prefs'?'prefs':r.name==='subjects'?'subjects':r.name==='subject'?(homeTab==='all'?'subjects':'today'):'today';var on=a.getAttribute('data-tab')===cur;if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  var html=r.name==='subject'?viewSubject(r.id):r.name==='prefs'?viewPrefs():r.name==='account'?viewAccount():viewHome();
+  $main.classList.toggle('today-view',r.name==='today');
+  var current=r.name==='subject'?(homeTab==='all'?'subjects':'today'):r.name;
+  document.querySelectorAll('a[data-tab]').forEach(function(a){if(a.getAttribute('data-tab')===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  var html=r.name==='subject'?viewSubject(r.id):r.name==='prefs'?viewPrefs():r.name==='account'?viewAccount():r.name==='analytics'?viewAnalytics():viewHome();
   if(mode==='morph'){var tmp=document.createElement('main');tmp.innerHTML=html;morph($main,tmp);hydrate();return}
   $main.innerHTML=html;
   hydrate();
@@ -567,6 +604,7 @@ document.addEventListener('click',function(e){
   if(act==='closelb'){closeLayer();return}
   if(act==='clearsample'){S.subjects=[];S.sample=false;save();render();return}
   if(act==='theme'){S.theme=el.getAttribute('data-v');applyTheme();save();refresh();return}
+  if(act==='toggle-theme'){S.theme=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';applyTheme();save();refresh();return}
   if(act==='syncnow'){cloudSync.sync();return}
   if(act==='sync-import'||act==='sync-separate'){cloudSync.chooseGuest(act==='sync-import');return}
   if(act==='sync-local'||act==='sync-cloud'){cloudSync.sync(act==='sync-local'?'local':'cloud');return}
