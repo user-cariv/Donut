@@ -17,10 +17,14 @@ function uid(){return 's'+Math.random().toString(36).slice(2,9)}
 
 /* ---------- storage ---------- */
 function seed(){return {subjects:[],defaultTarget:75,theme:'auto',sample:false}}
-function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.subjects)return o}}catch(e){}return null}
-var S=load()||seed();
-if(S.sample){S={subjects:[],defaultTarget:S.defaultTarget||75,theme:S.theme||'auto',sample:false,u:S.u,cloud:S.cloud}}
-function save(){S.u=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}schedulePush()}
+var attendanceKey=KEY;
+var storage={
+  get:function(key){try{return JSON.parse(localStorage.getItem(key))}catch(e){return null}},
+  set:function(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(e){}}
+};
+function load(key){var saved=storage.get(key);return saved&&!saved.sample&&Array.isArray(saved.subjects)?saved:null}
+var S=load(attendanceKey)||seed();
+function save(){persistAttendance();cloudSync.changed()}
 var appearance=window.matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
   var theme=S.theme==='dark'||S.theme==='light'?S.theme:(appearance.matches?'dark':'light');
@@ -39,93 +43,111 @@ function fdel(id){return idb().then(function(db){return new Promise(function(res
 var urls={};
 function furl(id){if(urls[id])return Promise.resolve(urls[id]);return fget(id).then(function(b){if(!b)return null;urls[id]=URL.createObjectURL(b);return urls[id]})}
 
-/* ---------- account sync (Claude account via the db and user capabilities) ---------- */
-var CL={state:'checking',name:'',ref:null,last:0,err:'',ready:false,hold:false,pending:null};
-var pushT=null;
-function pack(){var c=JSON.parse(JSON.stringify(S));c.subjects.forEach(function(x){x.files=[]});return JSON.stringify(c)}
-function ago(t){var s=Math.round((Date.now()-t)/1000);return s<10?'just now':s<60?s+' seconds ago':s<3600?Math.round(s/60)+' min ago':'earlier'}
-function acctHtml(){
-  var st=CL.state;
-  if(st==='checking')return '<p class="meta">Checking your Claude sign-in…</p>';
-  if(st==='off')return '<p class="meta">Attendance is saved in this browser. You can export or import a backup in Settings.</p>';
-  if(CL.hold)return '<p class="meta" style="margin-bottom:10px">Your account already has saved attendance. Choose which data to keep before syncing.</p><button class="btn sm tint" data-act="cloud-ask">Choose</button>';
-  var line=st==='synced'?'Synced '+ago(CL.last):st==='syncing'?'Syncing…':esc(CL.err||'Sync failed');
-  return '<div class="item"><span class="t"><b>Sync</b><br><span class="meta'+(st==='error'?' tone-bad':'')+'">'+line+'</span></span><button class="btn sm tint" data-act="syncnow">Sync now</button></div><p class="meta" style="margin-top:10px">Open this page signed in to the same Claude account on any device to see your subjects and attendance. Attached files stay on the device where you added them.</p>';
+/* ---------- Donut account sync ---------- */
+var syncStatus='off',signedInUser=null,syncConflicts=[];
+function persistAttendance(){storage.set(attendanceKey,S)}
+function snapshot(state){
+  return JSON.parse(JSON.stringify({
+    subjects:Object.fromEntries(state.subjects.map(function(s){
+      return [s.id,{id:s.id,name:s.name,color:s.color,target:s.target,days:s.days,slots:s.slots,records:s.records,links:s.links}];
+    })),
+    defaultTarget:state.defaultTarget
+  }));
+}
+function applySnapshot(data){
+  var files=new Map(S.subjects.map(function(subject){return [subject.id,subject.files||[]]}));
+  S.subjects=Object.entries(data.subjects).flatMap(function(entry){
+    var id=entry[0],subject=entry[1];
+    if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||typeof subject?.name!=='string')return [];
+    return [{
+      id:id,name:subject.name.slice(0,60),color:/^#[0-9a-f]{6}$/i.test(subject.color)?subject.color:COLORS[0],
+      target:Number(subject.target)||75,days:Array.isArray(subject.days)?subject.days.filter(function(d){return Number.isInteger(d)&&d>=0&&d<=6}):[],
+      slots:subject.slots||{},records:subject.records||{},files:files.get(id)||[],
+      links:Array.isArray(subject.links)?subject.links.filter(function(link){return /^https?:\/\//i.test(link?.url)&&/^[a-zA-Z0-9_-]{1,80}$/.test(link?.id)}):[]
+    }];
+  });
+  S.defaultTarget=Number(data.defaultTarget)||75;
+  persistAttendance();
+  draw();
+}
+function acctActions(){
+  if(signedInUser)return '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Manage account</button>';
+  return '<button type="button" class="btn primary" data-donut-account="create" aria-haspopup="dialog">Create account</button>'+
+    '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Log in</button>';
 }
 function acctCard(){
-  var on=CL.state!=='off'&&CL.state!=='checking',nm=(CL.name||'').trim();
-  var av=on&&nm?esc(nm.charAt(0).toUpperCase()):'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/></svg>';
-  return '<div class="acct-head"><div class="avatar" aria-hidden="true">'+av+'</div><div class="acct-t"><b>'+(on?(nm?esc(nm):'Claude account'):(CL.state==='checking'?'Checking…':'Saved on this device'))+'</b><span class="meta">'+(on?'Signed in with Claude':'Browser storage')+'</span></div></div>'+acctHtml();
+  if(!signedInUser)return '<p><b>Saved on this device</b></p><p class="meta">Log in to sync your subjects, lecture times, and attendance across devices.</p>';
+  var messages={pending:'Pending sync',syncing:'Syncing?',synced:'Synced',offline:'Offline ? changes are saved on this device',error:'Couldn?t sync. Your changes are saved on this device.'};
+  var content='<p><b>'+esc(signedInUser.email||'Donut account')+'</b></p>';
+  if(syncStatus==='import')return content+
+    '<p class="meta">This browser has attendance saved before sign-in. Add it to this account?</p>'+
+    '<div class="seg-row"><button type="button" class="btn primary sm" data-act="sync-import">Merge records</button>'+
+    '<button type="button" class="btn tint sm" data-act="sync-separate">Keep separate</button></div>';
+  if(syncStatus==='conflict'){
+    var dates=syncConflicts.filter(function(path){return path[2]==='records'&&path[3]}).map(function(path){
+      var subject=byId(path[1]);return '<li>'+esc((subject?subject.name+' ? ':'')+path[3])+'</li>';
+    });
+    return content+'<p class="meta">Some entries were edited on both devices. Choose which version to use for those entries.</p>'+
+      (dates.length?'<ul class="meta">'+dates.join('')+'</ul>':'')+
+      '<div class="seg-row"><button type="button" class="btn primary sm" data-act="sync-local">Use this device?s changes</button>'+
+      '<button type="button" class="btn tint sm" data-act="sync-cloud">Use cloud changes</button></div>';
+  }
+  return content+'<p class="meta" role="status">'+esc(messages[syncStatus]||messages.pending)+'</p>'+
+    '<p class="meta">Subjects, lecture times, and attendance sync. Attached files stay on this device.</p>'+
+    '<button type="button" class="btn sm tint" data-act="syncnow"'+(syncStatus==='syncing'?' disabled':'')+'>Sync now</button>';
 }
-function refreshAcct(){var el=document.getElementById('acct');if(el)el.innerHTML=acctCard()}
+function refreshAcct(){
+  var el=document.getElementById('acct');if(el)el.innerHTML=acctCard();
+  var actions=document.getElementById('acct-actions'),mode=signedInUser?'signed-in':'guest';
+  if(actions&&actions.dataset.mode!==mode){actions.dataset.mode=mode;actions.innerHTML=acctActions()}
+}
+var cloudSync=window.createAttendanceSync({
+  read:function(){return snapshot(S)},
+  apply:applySnapshot,
+  switchUser:function(user){
+    closeLayer(true);
+    attendanceKey=user?KEY+':'+user.id:KEY;
+    S=load(attendanceKey)||seed();
+    applyTheme();draw();
+  },
+  readGuest:function(){return snapshot(load(KEY)||seed())},
+  importGuestFiles:async function(transferred){
+    var guest=load(KEY);
+    if(!guest)return;
+    var destination=attendanceKey;
+    var files=new Map(guest.subjects.map(function(subject){return [subject.id,subject.files||[]]}));
+    for(var pair of transferred){
+      for(var file of files.get(pair[0])||[]){
+        if(attendanceKey!==destination||!byId(pair[1]))return;
+        var blob=await fget(file.id);
+        if(!blob)continue;
+        var id=uid();
+        await fput(id,blob);
+        var subject=attendanceKey===destination?byId(pair[1]):null;
+        if(!subject){await fdel(id);return}
+        subject.files.push(Object.assign({},file,{id:id}));
+        persistAttendance();
+      }
+    }
+  },
+  onStatus:function(status,user,conflicts){
+    syncStatus=status;signedInUser=user;syncConflicts=conflicts;refreshAcct();
+  },
+  storage:storage
+});
+window.addEventListener('donut-attendance-session',function(event){
+  cloudSync.setUser(event.detail.client,event.detail.user);
+});
+
 function viewAccount(){
   var rec=0,P=0,A=0;S.subjects.forEach(function(x){var t=stats(x);P+=t.p;A+=t.a;rec+=t.p+t.a+t.c});
   var ov=P+A?Math.round(P/(P+A)*100)+'%':'–';
   function row(l,v){return '<div class="li" style="display:flex;justify-content:space-between;gap:12px"><span>'+l+'</span><b style="font-variant-numeric:tabular-nums">'+v+'</b></div>'}
   return '<div><h1>Account</h1></div>'+
-  '<section><div class="group"><div class="li seg-row">'+
-  '<button type="button" class="btn primary" data-donut-account="create" aria-haspopup="dialog">Create account</button>'+
-  '<button type="button" class="btn tint" data-donut-account="signin" aria-haspopup="dialog">Log in</button>'+
-  '</div></div></section>'+
+  '<section><div class="group"><div class="li seg-row" id="acct-actions" data-mode="'+(signedInUser?'signed-in':'guest')+'">'+acctActions()+'</div></div></section>'+
   '<section><div class="group"><div class="li" id="acct">'+acctCard()+'</div></div></section>'+
   '<section><div class="ghead">Your data</div><div class="group">'+row('Subjects',S.subjects.length)+row('Classes marked',rec)+row('Overall attendance',ov)+'</div></section>';
 }
-function schedulePush(){if(!CL.ref||!CL.ready||CL.hold)return;clearTimeout(pushT);pushT=setTimeout(pushNow,800)}
-function pushNow(){
-  if(!CL.ref||CL.hold)return Promise.resolve();
-  var j=pack();
-  if(j.length>240000){CL.state='error';CL.err='Your data is too large to sync.';refreshAcct();return Promise.resolve()}
-  if(!S.u)S.u=Date.now();
-  CL.state='syncing';refreshAcct();
-  return CL.ref.set({u:S.u,json:j}).then(function(){S.cloud=true;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}CL.state='synced';CL.last=Date.now();CL.ready=true;refreshAcct()},function(){CL.state='error';CL.err='Couldn’t reach your account. Press Sync now to try again.';refreshAcct()});
-}
-function adoptRemote(d){
-  try{
-    var o=JSON.parse(d.json);if(!o||!Array.isArray(o.subjects))return;
-    if(o.sample){o.subjects=[];o.sample=false}
-    var local={};S.subjects.forEach(function(x){local[x.id]=x.files||[]});
-    o.subjects.forEach(function(x){x.files=local[x.id]||[];x.links=x.links||[];x.records=x.records||{};x.days=x.days||[];x.slots=x.slots||{}});
-    o.theme=o.theme||'auto';o.defaultTarget=o.defaultTarget||75;o.cloud=true;o.u=+d.u||0;
-    S=o;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-    applyTheme();CL.state='synced';CL.last=Date.now();render();refreshAcct();
-  }catch(e){}
-}
-function askChoice(){
-  showLayer('<div class="overlay"><div class="modal" role="dialog" aria-modal="true" aria-label="Account data found"><h2 style="margin-bottom:6px">Data found in your account</h2><p class="meta" style="margin-bottom:14px">This device already has subjects, and your Claude account has attendance saved from another device. Which should you keep?</p><div class="acts" style="flex-direction:column"><button class="btn primary" data-act="cloud-use">Use account data</button><button class="btn" data-act="cloud-keep">Keep this device’s data</button></div></div></div>');
-}
-function onRemote(snap){
-  var meta=snap.metadata||{};
-  if(!snap.exists){
-    if(meta.fromCache)return;
-    if(!CL.ready){CL.ready=true;if(S.sample&&!S.u){CL.state='synced';CL.last=Date.now();refreshAcct()}else pushNow()}
-    return;
-  }
-  if(meta.hasPendingWrites)return;
-  var d=snap.data()||{};if(typeof d.json!=='string')return;
-  var ru=+d.u||0,lu=S.u||0,first=!CL.ready;CL.ready=true;
-  if(CL.hold){CL.pending=d;return}
-  if(ru===lu){CL.state='synced';CL.last=Date.now();refreshAcct();return}
-  if(first&&!S.cloud&&!S.sample&&S.subjects.length){CL.hold=true;CL.pending=d;askChoice();refreshAcct();return}
-  if(ru>lu||(first&&!S.cloud&&S.sample))adoptRemote(d);
-  else pushNow();
-}
-function initCloud(){
-  try{
-    if(!window.claude||!window.claude.use){CL.state='off';return}
-    Promise.all([window.claude.use('db'),window.claude.use('user')]).then(function(r){
-      var db=r[0],user=r[1];
-      if(!db||!user){CL.state='off';refreshAcct();return}
-      return user.me().then(function(me){
-        if(!me||!me.id){CL.state='off';refreshAcct();return}
-        CL.name=me.name||'';
-        CL.ref=db.doc('data/users/'+me.id+'/profile');
-        CL.state='syncing';refreshAcct();
-        CL.ref.onSnapshot(onRemote,function(){CL.state='error';CL.err='Sync stopped. Reload the page to try again.';refreshAcct()});
-      });
-    }).catch(function(){CL.state='off';refreshAcct()});
-  }catch(e){CL.state='off'}
-}
-
 /* ---------- maths ---------- */
 function stats(s){var p=0,a=0,c=0;for(var k in s.records){var v=s.records[k];if(v==='p')p++;else if(v==='a')a++;else if(v==='c')c++}var t=p+a;return {p:p,a:a,c:c,total:t,pct:t?p/t*100:null}}
 function advice(s){
@@ -234,7 +256,7 @@ function resetImport(){
 function renderImport(){
   var h='<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Import timetable"><h2 style="margin-bottom:4px">Import timetable</h2>';
   if(imp.status==='idle'||imp.status==='error'){
-    h+='<p class="meta" style="margin-bottom:14px">Upload a screenshot or photo of your weekly timetable. Claude reads it and creates your subjects with their days and times. You can review everything before it’s added.</p>';
+    h+='<p class="meta" style="margin-bottom:14px">Upload a JPG, PNG, or PDF of your weekly timetable. Review the detected subjects, days, and times before adding them.</p>';
     if(imp.status==='error')h+='<p class="tone-bad" style="margin-bottom:12px;font-weight:600">'+esc(imp.err)+'</p>';
     h+='<div class="card"><label class="lbl" for="imp-file">Timetable file</label><div style="margin-top:8px"><input id="imp-file" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"></div></div>';
     h+='<div class="acts" style="margin-top:14px"><button class="btn" data-act="closemodal">Cancel</button></div>';
@@ -545,10 +567,9 @@ document.addEventListener('click',function(e){
   if(act==='closelb'){closeLayer();return}
   if(act==='clearsample'){S.subjects=[];S.sample=false;save();render();return}
   if(act==='theme'){S.theme=el.getAttribute('data-v');applyTheme();save();refresh();return}
-  if(act==='syncnow'){if(!CL.ref)return;if(CL.hold){askChoice();return}pushNow().then(function(){toast(CL.state==='synced'?'Synced':'Sync failed')});return}
-  if(act==='cloud-ask'){askChoice();return}
-  if(act==='cloud-use'){CL.hold=false;var pd=CL.pending;CL.pending=null;closeLayer();if(pd)adoptRemote(pd);return}
-  if(act==='cloud-keep'){CL.hold=false;CL.pending=null;S.u=Date.now();closeLayer();pushNow();return}
+  if(act==='syncnow'){cloudSync.sync();return}
+  if(act==='sync-import'||act==='sync-separate'){cloudSync.chooseGuest(act==='sync-import');return}
+  if(act==='sync-local'||act==='sync-cloud'){cloudSync.sync(act==='sync-local'?'local':'cloud');return}
   if(act==='import'){openImport();return}
   if(act==='stopread'){resetImport();renderImport();return}
   if(act==='impreset'){openImport();return}
@@ -560,12 +581,12 @@ document.addEventListener('click',function(e){
     return}
   if(act==='restore'){
     var raw=document.getElementById('p-text').value.trim();
-    try{var o=JSON.parse(raw);if(!o||!Array.isArray(o.subjects))throw 0;o.subjects.forEach(function(x){x.files=[];x.links=x.links||[];x.records=x.records||{};x.days=x.days||[];x.slots=x.slots||{}});o.sample=false;o.cloud=S.cloud;o.defaultTarget=o.defaultTarget||75;o.theme=o.theme||'auto';S=o;save();applyTheme();render();toast('Backup restored')}
+    try{var o=JSON.parse(raw);if(!o||!Array.isArray(o.subjects))throw 0;o.subjects.forEach(function(x){x.files=[];x.links=x.links||[];x.records=x.records||{};x.days=x.days||[];x.slots=x.slots||{}});o.sample=false;o.defaultTarget=o.defaultTarget||75;o.theme=o.theme||'auto';S=o;save();applyTheme();render();toast('Backup restored')}
     catch(err){toast('That text isn’t a valid backup')}return}
   if(act==='reset'){
     if(el.getAttribute('data-sure')!=='1'){el.setAttribute('data-sure','1');el.textContent='Tap again to delete everything';return}
     S.subjects.forEach(function(x){x.files.forEach(function(f){fdel(f.id)})});
-    S={subjects:[],defaultTarget:75,theme:S.theme,sample:false,cloud:S.cloud};save();render();toast('All data deleted');return}
+    S={subjects:[],defaultTarget:75,theme:S.theme,sample:false};save();render();toast('All data deleted');return}
 });
 document.addEventListener('input',function(e){
   var t=e.target;
@@ -610,5 +631,5 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)dayC
 window.addEventListener('focus',dayCheck);
 setInterval(dayCheck,30000);
 
-syncHome(route());applyTheme();draw('rise');initCloud();
+syncHome(route());applyTheme();draw('rise');
 })();

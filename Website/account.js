@@ -309,6 +309,12 @@
     supabaseClient.auth.onAuthStateChange((event, session) => {
       authUser = session?.user || null;
       updateTriggers();
+      if (manualTrigger) {
+        const user = authUser ? { id: authUser.id, email: authUser.email || "" } : null;
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent("donut-attendance-session", {
+          detail: { client: supabaseClient, user },
+        })), 0);
+      }
       if (event === "PASSWORD_RECOVERY") {
         layer.hidden = false;
         document.body.style.overflow = "hidden";
