@@ -314,7 +314,7 @@ function viewHome(){
   var ov=P+A?P/(P+A)*100:null,T=S.defaultTarget,ot=tone(ov,T);
   var date='<p class="sub">'+DAYN[wd]+', '+now.getDate()+' '+MONTHS[now.getMonth()]+' '+now.getFullYear()+'</p>';
   var heading=homeTab==='all'?'<div><h1>Subjects</h1>'+date+'</div>':
-    '<div class="attendance-heading"><h1>Today’s Class</h1>'+
+    '<div class="attendance-heading"><h1>Donut Attendance</h1>'+
     '<a class="attendance-website" href="index.html">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
   var h=heading+banner();
   if(!S.subjects.length){return h+importCard()+'<div class="group"><div class="empty"><h2>No subjects yet</h2><p>Add your first subject to start tracking attendance.</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'}
