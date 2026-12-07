@@ -1,4 +1,5 @@
-html:has(.attendance-page){--ease:cubic-bezier(.32,.72,0,1)}
+html{--ease:cubic-bezier(.32,.72,0,1)}
+.attendance-page{margin:0}
 .attendance-page [hidden]:not([hidden=until-found i]){display:none!important}
 
 @scope (#attendance-app) {
@@ -12,7 +13,7 @@ html:has(.attendance-page){--ease:cubic-bezier(.32,.72,0,1)}
   --bg:#000000; --surface:#1C1C1E; --surface2:#2C2C2E; --ink:#F5F5F7; --muted:#98989F; --line:#38383A;
   --accent:#FF4577; --accent-ink:#1A0008; --good:#32D74B; --warn:#FF9F0A; --bad:#FF453A; --track:#2C2C2E; --on:#0A0A0C; --bar:rgba(28,28,30,.88); color-scheme:dark}
 *{box-sizing:border-box}
-:scope{color:var(--ink);font:16px/1.4 var(--font);-webkit-font-smoothing:antialiased;
+:scope{min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);-webkit-font-smoothing:antialiased;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1,h2,h3,p{margin:0}
 h1{font-size:2.1rem;line-height:1.1;font-weight:700;letter-spacing:-.02em}
@@ -20,7 +21,7 @@ h2{font-size:1.15rem;font-weight:600}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.shell{max-width:680px;margin:0 auto;padding-block:28px 52px}
+.shell{max-width:680px;margin:0 auto;padding-block:max(28px,env(safe-area-inset-top,0px)) max(32px,env(safe-area-inset-bottom,0px))}
 main{min-width:0;display:flex;flex-direction:column;gap:22px}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .sub{color:var(--muted);margin-top:2px}

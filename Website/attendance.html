@@ -2,37 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://qigzqfntaokxnsfcejiy.supabase.co; upgrade-insecure-requests">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="Track classes, subjects, and attendance goals in your browser.">
   <title>Donut Attendance</title>
-  <link rel="stylesheet" href="hub.css?v=donut-boost-3">
-  <link rel="stylesheet" href="attendance.css?v=1">
-  <link rel="stylesheet" href="account.css?v=sticky-header-1">
+  <link rel="stylesheet" href="attendance.css?v=2">
   <link rel="icon" type="image/svg+xml" href="donut-home-logo.svg?v=1">
   <link rel="shortcut icon" type="image/svg+xml" href="donut-home-logo.svg?v=1">
-  <link rel="apple-touch-icon" sizes="180x180" href="donut-home-icon-light-180.png?v=2" data-theme-light="donut-home-icon-light-180.png?v=2" data-theme-dark="donut-home-icon-dark-180.png?v=2">
-  <link rel="manifest" href="site-light.webmanifest?v=2" data-theme-light="site-light.webmanifest?v=2" data-theme-dark="site-dark.webmanifest?v=2">
-  <meta name="theme-color" content="#ffffff" data-theme-light="#ffffff" data-theme-dark="#080808">
-  <meta name="apple-mobile-web-app-title" content="Donut">
-  <script src="home-screen-icon.js?v=2"></script>
+  <link rel="apple-touch-icon" sizes="180x180" href="donut-home-icon-light-180.png?v=2">
+  <meta name="theme-color" content="#F2F2F7">
+  <meta name="apple-mobile-web-app-title" content="Donut Attendance">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="footer-brand.css?v=2">
-  <link rel="stylesheet" href="scroll-progress.css?v=1">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body class="attendance-page">
-  <script src="theme-sync.js?v=2"></script>
-  <div class="hub-ambient hub-ambient-one" aria-hidden="true"></div>
-  <div class="hub-ambient hub-ambient-two" aria-hidden="true"></div>
-  <header class="hub-nav">
-    <a class="hub-brand" href="index.html" aria-label="Donut home"><span class="hub-mark"><img src="donut-home-logo.svg?v=1" alt=""></span><span>Donut Attendance</span></a>
-    <nav aria-label="Main navigation"><a href="index.html">Home</a><a href="index.html#apps">Other Apps</a><a href="index.html#support">Support</a></nav>
-    <button class="hub-theme-toggle" type="button" aria-label="Toggle appearance">◐</button>
-  </header>
-
   <div id="attendance-app">
     <div class="shell">
       <nav class="tabbar" aria-label="Attendance views"><div class="in">
@@ -46,14 +31,6 @@
     <div id="layer"></div>
     <div id="toast" class="toast" hidden></div>
   </div>
-
-  <footer class="donut-footer">
-    <a class="donut-footer-brand" href="index.html"><img src="donut-home-logo.svg?v=1" alt=""><span>Donut Attendance</span></a><span>Made for a calmer workflow.</span><span>Donut Attendance is a product of <a href="index.html">Donut</a>.</span><a href="index.html#apps">Explore all Donut apps</a><a class="donut-footer-youtube" href="https://www.youtube.com/@Meet_Donut" target="_blank" rel="noopener noreferrer" aria-label="Visit Donut on YouTube"><svg viewBox="0 0 24 18" aria-hidden="true"><path fill="currentColor" d="M23.5 2.8a3 3 0 0 0-2.1-2.1C19.5.2 12 .2 12 .2s-7.5 0-9.4.5A3 3 0 0 0 .5 2.8 31 31 0 0 0 0 9s0 3.8.5 6.2a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 9s0-3.8-.5-6.2ZM9.6 12.8V5.2L16 9l-6.4 3.8Z"/></svg>YouTube</a>
-  </footer>
-  <script src="attendance.js?v=1"></script>
-  <script src="supabase-config.js?v=auth-1"></script>
-  <script src="vendor/supabase-js-2.119.2.js"></script>
-  <script src="account.js?v=signup-errors-1"></script>
-  <script src="scroll-progress.js?v=1" defer></script>
+  <script src="attendance.js?v=2"></script>
 </body>
 </html>

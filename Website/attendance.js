@@ -20,11 +20,13 @@ function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if
 var S=load()||seed();
 if(S.sample){S={subjects:[],defaultTarget:S.defaultTarget||75,theme:S.theme||'auto',sample:false,u:S.u,cloud:S.cloud}}
 function save(){S.u=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}schedulePush()}
+var appearance=window.matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
-  var theme=S.theme==='dark'||S.theme==='light'?S.theme:document.documentElement.getAttribute('data-theme');
+  var theme=S.theme==='dark'||S.theme==='light'?S.theme:(appearance.matches?'dark':'light');
   document.getElementById('attendance-app').setAttribute('data-theme',theme);
+  document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#000000':'#F2F2F7';
 }
-window.addEventListener('donut-theme-change',applyTheme);
+appearance.addEventListener('change',applyTheme);
 
 /* file store (IndexedDB) */
 var dbp;
