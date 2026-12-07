@@ -8,7 +8,7 @@
   <meta name="description" content="Track classes, subjects, and attendance goals in your browser.">
   <title>Donut Attendance</title>
   <link rel="stylesheet" href="attendance.css?v=17">
-  <link rel="stylesheet" href="attendance-desktop.css?v=7" media="(min-width: 1024px) and (hover: hover) and (pointer: fine)">
+  <link rel="stylesheet" href="attendance-desktop.css?v=8" media="(min-width: 1024px) and (hover: hover) and (pointer: fine)">
   <link rel="stylesheet" href="account.css?v=profile-edit-2">
   <link rel="stylesheet" href="scroll-progress.css?v=1">
   <link rel="stylesheet" href="donut-ai.css?v=1">
@@ -31,13 +31,18 @@
       <header class="desktop-only attendance-desktop-header">
         <a class="attendance-brand hub-brand" href="#today"><img src="donut-attendance-icon-192.png" alt="" width="26" height="26"><span class="attendance-brand-name">Donut Attendance</span></a>
         <nav aria-label="Attendance desktop navigation">
-          <a href="index.html">Home</a>
-          <a href="index.html#apps">Other Apps</a>
-          <a href="index.html#support">Support</a>
-          <a class="attendance-first-tab" href="#today" data-tab="today">Today</a>
-          <a href="#subjects" data-tab="subjects">Subjects</a>
-          <a href="#analytics" data-tab="analytics">Analytics</a>
-          <a href="#prefs" data-tab="prefs">Settings</a>
+          <div class="attendance-tab-group" role="group" aria-label="Attendance views">
+            <a href="#today" data-tab="today">Today</a>
+            <a href="#subjects" data-tab="subjects">Subjects</a>
+            <a href="#analytics" data-tab="analytics">Analytics</a>
+            <a href="#prefs" data-tab="prefs">Settings</a>
+          </div>
+          <span class="attendance-nav-divider" aria-hidden="true"></span>
+          <div class="attendance-site-links">
+            <a class="attendance-home-link" href="index.html"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg><span>Home</span></a>
+            <a href="index.html#apps">Other Apps</a>
+            <a href="index.html#support">Support</a>
+          </div>
         </nav>
         <div class="attendance-desktop-actions">
           <button class="theme-toggle" type="button" aria-label="Toggle appearance">◐</button>
@@ -60,7 +65,7 @@
   <script src="attendance.js?v=27"></script>
   <script src="supabase-config.js?v=auth-1"></script>
   <script src="vendor/supabase-js-2.119.2.js"></script>
-  <script src="account.js?v=back-link-1"></script>
+  <script src="account.js?v=sync-1"></script>
   <script src="scroll-progress.js?v=1" defer></script>
   <script src="donut-ai.js?v=2" defer></script>
 </body>

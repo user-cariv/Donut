@@ -301,7 +301,58 @@
     setTab("create");
   };
 
-  window.DonutAccount = { getUser: readAccount, isReady: () => authReady, getSettingsUrl, open, updateName, updateUsername, updateEmail, signOut };
+  const userProfileSignature = (user) => {
+    if (!user) return "";
+    const meta = user.user_metadata || {};
+    return JSON.stringify([user.id || "", user.email || "", user.new_email || "", meta.username || "", meta.full_name || "", meta.name || ""]);
+  };
+  let lastRemoteSyncAt = 0;
+  let remoteSyncPromise = null;
+  let refreshingSession = false;
+  const syncRemoteUser = async (force = false) => {
+    if (!supabaseClient || !authUser) return readAccount();
+    const now = Date.now();
+    if (!force && now - lastRemoteSyncAt < 8000) return readAccount();
+    if (remoteSyncPromise) return remoteSyncPromise;
+    lastRemoteSyncAt = now;
+    remoteSyncPromise = (async () => {
+      try {
+        let { data, error } = await supabaseClient.auth.getUser();
+        if (error && (error.status === 401 || error.status === 403) && !refreshingSession) {
+          refreshingSession = true;
+          try {
+            const refreshed = await supabaseClient.auth.refreshSession();
+            if (!refreshed.error && refreshed.data?.user) {
+              ({ data, error } = await supabaseClient.auth.getUser());
+            }
+          } finally {
+            refreshingSession = false;
+          }
+        }
+        if (error || !data?.user) return readAccount();
+        const remoteUser = data.user;
+        if (!authUser || remoteUser.id !== authUser.id || userProfileSignature(remoteUser) !== userProfileSignature(authUser)) {
+          authUser = remoteUser;
+          updateTriggers();
+          notifyAttendanceSession();
+          if (!refreshingSession) {
+            refreshingSession = true;
+            supabaseClient.auth.refreshSession()
+              .catch(() => {})
+              .finally(() => { refreshingSession = false; });
+          }
+        }
+      } catch {
+        // Keep cached state when offline or on transient network errors.
+      } finally {
+        remoteSyncPromise = null;
+      }
+      return readAccount();
+    })();
+    return remoteSyncPromise;
+  };
+
+  window.DonutAccount = { getUser: readAccount, isReady: () => authReady, getSettingsUrl, open, updateName, updateUsername, updateEmail, signOut, sync: () => syncRemoteUser(true) };
 
   buttons.forEach((button) => button.addEventListener("click", () => open()));
   if (manualTrigger || settingsPage) {
@@ -416,10 +467,17 @@
     const authNotice = callbackParams.get("message");
     const authError = callbackParams.get("error_description") || hashParams.get("error_description");
     supabaseClient.auth.onAuthStateChange((event, session) => {
+      const nextUser = session?.user || null;
+      const unchangedRefresh = authReady && event === "TOKEN_REFRESHED" && userProfileSignature(nextUser) === userProfileSignature(authUser);
       authReady = true;
-      authUser = session?.user || null;
-      updateTriggers();
-      notifyAttendanceSession();
+      authUser = nextUser;
+      if (!unchangedRefresh) {
+        updateTriggers();
+        notifyAttendanceSession();
+      }
+      if (authUser && (event === "INITIAL_SESSION" || event === "SIGNED_IN")) {
+        syncRemoteUser(true);
+      }
       if (event === "PASSWORD_RECOVERY") {
         recovering = true;
         layer.hidden = false;
@@ -441,6 +499,28 @@
       } else if (event === "INITIAL_SESSION" && welcomePrompt && !authUser && !returningFromAuthLink && !authError && layer.hidden) {
         open("create", true);
       }
+    });
+    window.addEventListener("focus", () => { syncRemoteUser(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) syncRemoteUser(); });
+    window.addEventListener("pageshow", (event) => { if (event.persisted) syncRemoteUser(true); });
+    window.addEventListener("storage", (event) => {
+      if (event.key !== "donut-auth") return;
+      supabaseClient.auth.getSession().then(({ data }) => {
+        const nextUser = data?.session?.user || null;
+        if (!nextUser && authUser) {
+          authUser = null;
+          updateTriggers();
+          notifyAttendanceSession();
+          resetProfile();
+          return;
+        }
+        if (nextUser && userProfileSignature(nextUser) !== userProfileSignature(authUser)) {
+          authUser = nextUser;
+          updateTriggers();
+          notifyAttendanceSession();
+        }
+        if (nextUser) syncRemoteUser(true);
+      }).catch(() => {});
     });
     if (authNotice) {
       open();

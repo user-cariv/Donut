@@ -53,33 +53,52 @@
   .attendance-desktop-title { display:inline }
   .attendance-desktop-header {
     position:sticky;top:12px;z-index:20;display:flex;align-items:center;justify-content:space-between;
-    gap:14px;min-height:72px;padding:0 18px;margin-bottom:30px;border:1px solid var(--attendance-border);
-    border-radius:22px;background:var(--attendance-panel);box-shadow:0 16px 36px #160e0933;
+    gap:14px;min-height:70px;padding:0 18px 0 22px;margin-bottom:30px;border:1px solid var(--attendance-border);
+    border-radius:999px;background:var(--attendance-panel);backdrop-filter:blur(16px);box-shadow:0 16px 36px #160e0933;
   }
-  .attendance-brand,.attendance-desktop-header nav,.attendance-desktop-actions { display:flex;align-items:center }
+  .attendance-brand,.attendance-desktop-header nav,.attendance-tab-group,.attendance-site-links,.attendance-desktop-actions { display:flex;align-items:center }
   .attendance-brand img { border-radius:7px;flex:none }
   .attendance-brand-name { letter-spacing:-.025em;word-spacing:.1em }
   .attendance-desktop-header a { color:var(--ink);text-decoration:none }
-  .attendance-desktop-header nav { gap:clamp(12px,2vw,28px);font:700 14px/1.2 "DM Sans",sans-serif;white-space:nowrap }
-  .attendance-desktop-header nav a { position:relative;color:var(--muted);padding-block:8px }
-  .attendance-desktop-header nav a:hover,.attendance-desktop-header nav a[aria-current="page"] { color:var(--ink) }
-  .attendance-desktop-header nav a[aria-current="page"]::after {
-    content:"";width:6px;height:6px;border-radius:50%;position:absolute;bottom:0;left:calc(50% - 3px);background:var(--accent);
+  .attendance-desktop-header nav { gap:clamp(12px,1.7vw,22px);font:700 13.5px/1.2 "DM Sans",sans-serif;white-space:nowrap }
+  .attendance-tab-group {
+    gap:4px;padding:4px;border:1px solid var(--attendance-border);border-radius:999px;background:rgba(255,255,255,.03);
   }
-  .attendance-first-tab { border-inline-start:1px solid var(--attendance-border);padding-inline-start:12px }
-  .attendance-first-tab[aria-current="page"]::after { margin-left:6px }
-  .attendance-desktop-actions { gap:8px }
+  .attendance-tab-group a {
+    color:var(--muted);padding:8px 16px;border-radius:999px;transition:color .18s ease,background .18s ease,box-shadow .18s ease;
+  }
+  .attendance-tab-group a:not([aria-current="page"]):hover { color:var(--ink);background:rgba(255,255,255,.05) }
+  .attendance-tab-group a[aria-current="page"] {
+    background:linear-gradient(135deg,#ffa63d,#ff7552);color:#24150f;box-shadow:0 4px 14px rgba(230,113,60,.28);
+  }
+  .attendance-nav-divider { width:1px;height:22px;background:var(--attendance-border);flex:none }
+  .attendance-site-links { gap:clamp(14px,1.8vw,24px) }
+  .attendance-site-links a { color:var(--muted);padding-block:8px;transition:color .18s ease }
+  .attendance-site-links a:hover { color:var(--ink) }
+  .attendance-home-link { display:inline-flex;align-items:center;gap:6px }
+  .attendance-home-link svg { flex:none;opacity:.92 }
+  .attendance-desktop-actions { gap:10px;flex:none }
   .attendance-desktop-header .attendance-account-link {
-    display:block;color:#24150f;line-height:36px;max-width:clamp(160px,16vw,210px);overflow:hidden;text-overflow:ellipsis;
+    display:inline-flex;align-items:center;justify-content:center;color:#24150f;min-height:38px;padding:0 15px;border-radius:999px;
+    line-height:1;max-width:clamp(130px,15vw,180px);overflow:hidden;text-overflow:ellipsis;
   }
   .attendance-account-link[aria-current="page"] { box-shadow:0 0 0 3px var(--attendance-wash) }
-  :scope[data-theme="light"] .attendance-desktop-header { box-shadow:0 12px 40px rgba(130,90,50,.08) }
-  :scope[data-theme="light"] .attendance-desktop-header .theme-toggle {
-    background:rgba(255,255,255,.62);border-color:var(--line);box-shadow:0 2px 10px rgba(130,90,50,.12);
+  @media (max-width:1120px) {
+    .attendance-desktop-header { gap:10px;padding:0 14px 0 18px }
+    .attendance-desktop-header nav { gap:10px;font-size:13px }
+    .attendance-tab-group a { padding:7px 12px }
+    .attendance-site-links { gap:12px }
   }
+  :scope[data-theme="light"] .attendance-desktop-header { box-shadow:0 12px 40px rgba(130,90,50,.08) }
+  :scope[data-theme="light"] .attendance-tab-group { background:rgba(117,105,102,.06);border-color:rgba(117,105,102,.2) }
+  :scope[data-theme="light"] .attendance-tab-group a:not([aria-current="page"]):hover { background:rgba(117,105,102,.09) }
+  :scope[data-theme="light"] .attendance-tab-group a[aria-current="page"],
   :scope[data-theme="light"] .attendance-account-link,
   :scope[data-theme="light"] .btn.primary,
   :scope[data-theme="light"] .attendance-schedule-grid .segc button.p.on { background:var(--attendance-orange);color:var(--accent-ink) }
+  :scope[data-theme="light"] .attendance-desktop-header .theme-toggle {
+    background:rgba(255,255,255,.62);border-color:var(--line);box-shadow:0 2px 10px rgba(130,90,50,.12);
+  }
 
   main:not(.today-view) { max-width:850px;margin-inline:auto }
   .today-view {
