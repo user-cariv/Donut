@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@600;700;800&amp;display=swap">
   <link rel="stylesheet" href="hub.css">
   <link rel="stylesheet" href="account.css?v=profile-edit-2">
-  <link rel="stylesheet" href="account-settings.css?v=1">
+  <link rel="stylesheet" href="account-settings.css?v=2">
 </head>
 <body data-account-settings>
   <script src="theme-sync.js?v=3"></script>
@@ -21,7 +21,6 @@
   </header>
   <main class="account-settings">
     <h1>Account Settings</h1>
-    <p class="account-settings-intro">Your Donut Studio profile and sign-in details.</p>
     <p id="account-settings-status" role="status">Checking your account…</p>
     <section id="account-settings-guest" class="account-dialog account-settings-card" hidden>
       <p>Sign in to manage your Donut Studio account.</p>
@@ -30,17 +29,13 @@
         <button class="account-inline-btn" type="button" data-donut-account="create">Create account</button>
       </div>
     </section>
+    <nav id="account-settings-tabs" class="account-settings-tabs" aria-label="Account settings" hidden>
+      <a href="#profile" aria-current="page">Profile</a>
+      <a href="#payments">Payments</a>
+    </nav>
     <section id="account-settings-profile" class="account-dialog account-settings-card" aria-labelledby="profile-title" hidden>
       <h2 id="profile-title">Profile</h2>
       <div class="account-profile-forms">
-        <form class="account-profile-form" data-profile-field="name">
-          <label class="account-label" for="profile-name">Full name</label>
-          <div class="account-inline-row">
-            <input class="account-input" id="profile-name" name="name" autocomplete="name" maxlength="80" required>
-            <button class="account-inline-btn" type="submit">Save name</button>
-          </div>
-          <p class="account-message" aria-live="polite"></p>
-        </form>
         <form class="account-profile-form" data-profile-field="username">
           <label class="account-label" for="profile-username">Username</label>
           <div class="account-inline-row">
@@ -48,6 +43,14 @@
             <button class="account-inline-btn" type="submit">Save username</button>
           </div>
           <p class="account-settings-help" id="profile-username-help">Shown in the Account button across Donut Studio. Keep using your email to sign in.</p>
+          <p class="account-message" aria-live="polite"></p>
+        </form>
+        <form class="account-profile-form" data-profile-field="name">
+          <label class="account-label" for="profile-name">Full name</label>
+          <div class="account-inline-row">
+            <input class="account-input" id="profile-name" name="name" autocomplete="name" maxlength="80" required>
+            <button class="account-inline-btn" type="submit">Save name</button>
+          </div>
           <p class="account-message" aria-live="polite"></p>
         </form>
         <form class="account-profile-form" data-profile-field="email">
@@ -62,10 +65,14 @@
       <button class="account-secondary" id="profile-sign-out" type="button">Sign out</button>
       <p class="account-message" id="profile-sign-out-message" aria-live="polite"></p>
     </section>
+    <section id="account-settings-payments" class="account-dialog account-settings-card" aria-labelledby="payments-title" hidden>
+      <h2 id="payments-title">Payments</h2>
+      <p class="account-settings-payment-note">Billing will be available here when Donut Studio offers paid plans.</p>
+    </section>
   </main>
   <script src="supabase-config.js?v=auth-1"></script>
   <script src="vendor/supabase-js-2.119.2.js"></script>
   <script src="account.js?v=shared-settings-1"></script>
-  <script src="account-settings.js?v=1"></script>
+  <script src="account-settings.js?v=2"></script>
 </body>
 </html>

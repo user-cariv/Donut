@@ -2,18 +2,32 @@
   const api = window.DonutAccount;
   const status = document.getElementById("account-settings-status");
   const guest = document.getElementById("account-settings-guest");
+  const tabs = document.getElementById("account-settings-tabs");
   const profile = document.getElementById("account-settings-profile");
+  const payments = document.getElementById("account-settings-payments");
   const forms = [...profile.querySelectorAll("[data-profile-field]")];
   const signOut = document.getElementById("profile-sign-out");
   const signOutMessage = document.getElementById("profile-sign-out-message");
   const updates = { name: api.updateName, username: api.updateUsername, email: api.updateEmail };
   const values = {};
 
+  function renderSection() {
+    const user = api.getUser();
+    const section = location.hash === "#payments" ? "#payments" : "#profile";
+    tabs.hidden = !user;
+    profile.hidden = !user || section !== "#profile";
+    payments.hidden = !user || section !== "#payments";
+    for (const link of tabs.querySelectorAll("a")) {
+      if (link.hash === section) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
   function render() {
     const user = api.getUser();
     status.hidden = api.isReady();
     guest.hidden = !api.isReady() || Boolean(user);
-    profile.hidden = !user;
+    renderSection();
     for (const form of forms) {
       const field = form.dataset.profileField;
       const input = form.elements[field];
@@ -49,5 +63,6 @@
   }
   signOut.addEventListener("click", () => submit(signOut, signOutMessage, api.signOut));
   window.addEventListener("donut-account-change", render);
+  window.addEventListener("hashchange", renderSection);
   render();
 })();
