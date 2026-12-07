@@ -3,17 +3,21 @@
 
   const STORAGE_KEY = "donut-studio-ai-state-v1";
   const CHANNEL_NAME = "donut-studio-ai";
+  const YOUTUBE_URL = "https://www.youtube.com/@Meet_Donut";
+  const SUPPORT_EMAIL = "meetdonutsupport@gmail.com";
+  const GITHUB_URL = "https://github.com/user-cariv/Donut-Studio";
+  const WEBSITE_URL = "https://user-cariv.github.io/Donut-Studio/";
   const channel = "BroadcastChannel" in window ? new BroadcastChannel(CHANNEL_NAME) : null;
 
   const PAGE_META = {
-    home: { id: "home", label: "Donut Studio", suggestions: ["Compare apps", "Mac vs Windows", "Account sync", "Support"] },
-    convert: { id: "convert", label: "Donut Converts", suggestions: ["Supported formats", "100% local?", "Shift shortcut", "Download links"] },
-    island: { id: "island", label: "Donut Island", suggestions: ["Supported MacBooks", "Windows setup", "Phone Link", "Calendar sync"] },
-    boost: { id: "boost", label: "Donut Boosts", suggestions: ["Connect phone", "iPhone hotspot", "Supported apps", "Download setup"] },
-    "ad-blocker": { id: "ad-blocker", label: "Donut AdBlocker", suggestions: ["What it blocks", "Mac & Windows", "Chrome extension", "Privacy"] },
-    attendance: { id: "attendance", label: "Donut Attendance", suggestions: ["Timetable AI", "Install on phone", "Cloud sync", "Attached files"] },
-    account: { id: "account", label: "Account Settings", suggestions: ["Change username", "Sync Attendance", "One account", "Reset password"] },
-    analytics: { id: "analytics", label: "Analytics", suggestions: ["Compare apps", "Account sync", "Attendance", "Support"] }
+    home: { id: "home", label: "Donut Studio", suggestions: ["All apps overview", "YouTube channel", "Support email", "Boosts pricing"] },
+    convert: { id: "convert", label: "Donut Converts", suggestions: ["Supported formats", "Download Converts", "How Shift drop works", "Is it 100% local?"] },
+    island: { id: "island", label: "Donut Island", suggestions: ["Supported MacBooks", "Windows setup", "Download Island", "Phone Link & Calendar"] },
+    boost: { id: "boost", label: "Donut Boosts", suggestions: ["Pricing & passes", "24h free trial", "iPhone hotspot setup", "Email for code"] },
+    "ad-blocker": { id: "ad-blocker", label: "Donut AdBlocker", suggestions: ["What it blocks", "Install extension", "Windows & Mac download", "Support email"] },
+    attendance: { id: "attendance", label: "Donut Attendance", suggestions: ["Timetable AI", "Install on phone / iPad", "How sync works", "Where files are stored"] },
+    account: { id: "account", label: "Account Settings", suggestions: ["Change username", "Change email / password", "Attendance cloud sync", "Support email"] },
+    analytics: { id: "analytics", label: "Analytics", suggestions: ["All apps overview", "GitHub repo", "Support email", "YouTube channel"] }
   };
 
   function currentPage() {
@@ -85,7 +89,8 @@
   function welcomeActions() {
     return [
       { label: "Explore Apps", route: "./#apps", fallback: "index.html#apps" },
-      { label: "Open Attendance", route: "attendance/", fallback: "attendance.html" }
+      { label: "YouTube Channel", external: YOUTUBE_URL },
+      { label: "Email Support", external: `mailto:${SUPPORT_EMAIL}` }
     ];
   }
 
@@ -94,13 +99,14 @@
     return {
       open: false,
       draft: "",
+      lastTopic: null,
       updatedAt: Date.now(),
       messages: [
         {
           id: "welcome",
           role: "assistant",
           pageLabel: page.label,
-          text: "Hi! I’m Donut AI — synced across every Donut Studio page. Ask me about Donut Converts, Donut Island, Donut Boosts, Donut AdBlocker, Donut Attendance, or account sync.",
+          text: "Hi! I’m Donut AI — synced across every Donut Studio page. Ask me for our apps, downloads, setup steps, YouTube channel, support email, or anything about Donut Studio.",
           actions: welcomeActions()
         }
       ]
@@ -116,6 +122,7 @@
       return {
         open: Boolean(parsed.open),
         draft: typeof parsed.draft === "string" ? parsed.draft : "",
+        lastTopic: typeof parsed.lastTopic === "string" ? parsed.lastTopic : null,
         updatedAt: Number(parsed.updatedAt) || Date.now(),
         messages: parsed.messages.slice(-40)
       };
@@ -140,12 +147,212 @@
     }
   }
 
-  function buildReply(query, page) {
-    const q = query.toLowerCase();
+  function productReply(topic) {
+    switch (topic) {
+      case "convert":
+        return {
+          topic: "convert",
+          text: "Donut Converts is a 100% local file converter for Windows 11 (x64 EXE) and macOS 27+ (DMG).\n- Supports PNG, JPG, PDF, WEBP, TIFF, and HEIC.\n- Hold Shift, drag a file from Explorer or Finder, and drop onto your target format.\n- Works offline and saves beside your original file without ever overwriting it.",
+          actions: [
+            { label: "Open Donut Converts", route: "convert/", fallback: "convert.html" },
+            { label: "Download Converts", route: "convert/#download", fallback: "convert.html#download" }
+          ]
+        };
+      case "island":
+        return {
+          topic: "island",
+          text: "Donut Island is a free notch & desktop hub for glanceable notifications, media controls, and calendar events.\n- macOS: MacBook Pro 14\"/16\" (2021+) & MacBook Air M2+ with a notch on macOS 27+ (PKG installer).\n- Windows 11 (x64): Runs in the system tray, forwards Phone Link notifications, requires .NET 8 Desktop Runtime & Developer Mode.",
+          actions: [
+            { label: "Open Donut Island", route: "island/", fallback: "island.html" },
+            { label: "Download Island", route: "island/#download", fallback: "island.html#download" }
+          ]
+        };
+      case "boost":
+        return {
+          topic: "boost",
+          text: "Donut Boosts merges home Wi-Fi with USB-tethered Android or iPhone data to speed up supported direct downloads (Windows 11 + Chrome Extension).\n- First launch includes an automatic 24-hour free trial (no payment or code needed).\n- Paid passes: Quickboost 1 Day (₹10), Week Pass 7 Days (₹50), Monthly Pass (₹100), or Lifetime (₹300). Email meetdonutsupport@gmail.com to get an activation code.",
+          actions: [
+            { label: "View Boosts & Pricing", route: "boost/#pricing", fallback: "boost.html#pricing" },
+            { label: "Download Boosts", route: "boost/#download", fallback: "boost.html#download" },
+            { label: "Request Pass via Email", external: `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Donut Boost pass request")}` }
+          ]
+        };
+      case "ad-blocker":
+        return {
+          topic: "ad-blocker",
+          text: "Donut AdBlocker blocks banner ads, pop-ups, and trackers locally for cleaner browsing.\n- Available as a free Windows 11 installer, macOS 27+ preview PKG, and Chromium browser extension ZIP (Chrome, Edge, Brave).",
+          actions: [
+            { label: "Open Donut AdBlocker", route: "ad-blocker/", fallback: "ad-blocker.html" },
+            { label: "Download AdBlocker", route: "ad-blocker/#download", fallback: "ad-blocker.html#download" }
+          ]
+        };
+      case "attendance":
+        return {
+          topic: "attendance",
+          text: "Donut Attendance tracks your subjects, lecture schedules, and attendance percentage goals right in the browser.\n- Timetable AI imports subjects & timings from a JPG, PNG, or PDF.\n- Android, iPhone & iPad: Tap Install on Today's page (or Share -> Add to Home Screen) to run it full screen as an app.\n- Sign into a Donut Studio account so subjects and attendance sync across laptop & mobile (attached subject files stay private on each device).",
+          actions: [
+            { label: "Open Donut Attendance", route: "attendance/", fallback: "attendance.html" },
+            { label: "Account Settings", route: "account-settings/", fallback: "account-settings.html" }
+          ]
+        };
+      default:
+        return null;
+    }
+  }
 
-    if (/compare|which app|overview|what does donut|other apps|collection|lineup|apps/.test(q) && !/supported apps/.test(q)) {
+  function safeSimpleMath(raw) {
+    const cleaned = raw.toLowerCase().replace(/^(what is|calculate|calc|solve)\s+/i, "").replace(/[?=\s]+$/g, "").trim();
+    if (!/^[0-9+\-*/().\s]{3,40}$/.test(cleaned) || !/[+\-*/]/.test(cleaned)) return null;
+    const tokens = cleaned.match(/\d+(?:\.\d+)?|[+\-*/()]/g);
+    if (!tokens || tokens.join("") !== cleaned.replace(/\s+/g, "")) return null;
+    let pos = 0;
+    const parseExpr = () => {
+      let left = parseTerm();
+      while (tokens[pos] === "+" || tokens[pos] === "-") {
+        const op = tokens[pos++];
+        const right = parseTerm();
+        left = op === "+" ? left + right : left - right;
+      }
+      return left;
+    };
+    const parseTerm = () => {
+      let left = parseFactor();
+      while (tokens[pos] === "*" || tokens[pos] === "/") {
+        const op = tokens[pos++];
+        const right = parseFactor();
+        if (op === "/" && right === 0) throw new Error("div0");
+        left = op === "*" ? left * right : left / right;
+      }
+      return left;
+    };
+    const parseFactor = () => {
+      if (tokens[pos] === "(") {
+        pos++;
+        const val = parseExpr();
+        if (tokens[pos++] !== ")") throw new Error("paren");
+        return val;
+      }
+      if (tokens[pos] === "-") {
+        pos++;
+        return -parseFactor();
+      }
+      const num = Number(tokens[pos++]);
+      if (!Number.isFinite(num)) throw new Error("nan");
+      return num;
+    };
+    try {
+      const value = parseExpr();
+      if (pos !== tokens.length || !Number.isFinite(value)) return null;
+      return `${cleaned} = ${Number.isInteger(value) ? value : Number(value.toFixed(6))}`;
+    } catch {
+      return null;
+    }
+  }
+
+  function buildReply(query, page, lastTopic) {
+    const raw = String(query || "").trim();
+    const q = raw.toLowerCase();
+    const words = q.replace(/[^\w\s@.-]/g, " ").trim();
+
+    // 1. Direct link & contact requests (YouTube, Email, GitHub, Website URL)
+    if (/\b(yt|youtube|ytube|channel|subscribe|videos?)\b/.test(words)) {
       return {
-        text: "Donut Studio makes five focused apps:\n- Donut Converts: Local file conversion for images and PDFs (Windows 11 & macOS 27+)\n- Donut Island: Notch & desktop hub for notifications, media, and calendar (Windows 11 & macOS 27+)\n- Donut Boosts: Split direct downloads across Wi-Fi + USB-tethered phones (Windows + Extension)\n- Donut AdBlocker: System-wide host blocking + browser ad blocking\n- Donut Attendance: Attendance goal tracker with AI timetable import & cloud sync",
+        topic: "social",
+        text: `Here is the official Donut Studio YouTube channel:\n${YOUTUBE_URL}\n\nHandle: @Meet_Donut`,
+        actions: [
+          { label: "Open YouTube (@Meet_Donut)", external: YOUTUBE_URL },
+          { label: "Copy YouTube Link", copy: YOUTUBE_URL, copiedLabel: "Copied link" }
+        ]
+      };
+    }
+
+    if (/\b(e-?mail|gmail|mail|email\s*id|contact\s*email|support\s*email|reach\s*out|contact\s*you|message\s*support)\b/.test(words) || (/\bcontact\b/.test(words) && !/\badblocker|convert|island|boost|attendance\b/.test(words))) {
+      return {
+        topic: "support",
+        text: `You can email Donut Studio Support directly at:\n${SUPPORT_EMAIL}\n\nDonut Studio typically replies within 24 hours (for help, bug reports, or Donut Boosts activation codes).`,
+        actions: [
+          { label: `Email ${SUPPORT_EMAIL}`, external: `mailto:${SUPPORT_EMAIL}` },
+          { label: "Copy Email", copy: SUPPORT_EMAIL, copiedLabel: "Copied email" },
+          { label: "Support Section", route: "./#support", fallback: "index.html#support" }
+        ]
+      };
+    }
+
+    if (/\b(github|repo|repository|source\s*code|open\s*source|issues?)\b/.test(words)) {
+      return {
+        topic: "github",
+        text: `The official Donut Studio GitHub repository is:\n${GITHUB_URL}\n\nNote: The macOS version of Donut Converts is hosted in the companion repository user-cariv/Donut-Convert.`,
+        actions: [
+          { label: "Open GitHub Repo", external: GITHUB_URL },
+          { label: "Copy Repo Link", copy: GITHUB_URL, copiedLabel: "Copied URL" }
+        ]
+      };
+    }
+
+    if (/\b(website\s*link|site\s*link|site\s*url|website\s*url|home\s*link|share\s*link)\b/.test(words) || /^link$/.test(words)) {
+      return {
+        topic: "website",
+        text: `Official Donut Studio website URL:\n${WEBSITE_URL}\n\nQuick pages: /convert/, /island/, /boost/, /ad-blocker/, /attendance/`,
+        actions: [
+          { label: "Copy Website Link", copy: WEBSITE_URL, copiedLabel: "Copied link" },
+          { label: "Home Page", route: "./", fallback: "index.html" }
+        ]
+      };
+    }
+
+    // 2. Greetings & polite conversational responses
+    if (/^(hi+|hey+|hello+|hlo|yo|hola|namaste|good\s+(morning|afternoon|evening)|sup)\b[!. ]*$/.test(q) || /\bhow\s*(are|r)\s*(you|u)\b/.test(words)) {
+      return {
+        topic: lastTopic,
+        text: `I'm doing great, thanks for asking! You're on ${page.label}. How can I help today — apps, downloads, troubleshooting, YouTube (@Meet_Donut), or support email?`,
+        actions: welcomeActions()
+      };
+    }
+
+    if (/\bwhat\s+can\s+(you|u)\s+do\b/.test(words) || /^menu$|^options$/.test(words)) {
+      return {
+        topic: lastTopic,
+        text: "I can help with anything on Donut Studio:\n- Compare & recommend apps (Converts, Island, Boosts, AdBlocker, Attendance)\n- Give direct downloads, pricing/passes, and setup steps\n- Troubleshoot issues (iPhone hotspot, Windows tray notifications, Timetable AI, PWA install)\n- Share links like YouTube (@Meet_Donut), support email (meetdonutsupport@gmail.com), and GitHub",
+        actions: welcomeActions()
+      };
+    }
+
+    if (/^(thanks|thank\s*you|thx|ty|appreciated|awesome|great|nice|cool|ok+|okay|bye|goodbye)[!. ]*$/.test(q)) {
+      return {
+        topic: lastTopic,
+        text: "You're welcome! I'm always docked here at the bottom-right if you need links, download help, or anything else across Donut Studio.",
+        actions: []
+      };
+    }
+
+    if (/\b(who\s*(are|r)\s*you|what\s*(are|is)\s*donut\s*ai|who\s*made|who\s*built|who\s*created|creator|founder|developer|ariv|about\s*donut\s*studio)\b/.test(words)) {
+      return {
+        topic: "about",
+        text: "I'm Donut AI, your built-in assistant for Donut Studio — designed and built by Ariv R Choudhary (\"Small apps. Big relief.\").\n- I stay synced as you switch between Donut Converts, Donut Island, Donut Boosts, Donut AdBlocker, and Donut Attendance.",
+        actions: [
+          { label: "About Donut Studio", route: "./#about", fallback: "index.html#about" },
+          { label: "YouTube Channel", external: YOUTUBE_URL }
+        ]
+      };
+    }
+
+    // 3. Pricing, cost, free vs paid, Boost activation passes
+    if (/\b(price|pricing|cost|paid|free|trial|pass|passes|quickboost|week\s*pass|monthly|lifetime|rupee|inr|usd|buy|purchase|activation|code)\b/.test(words) && !/\bqr\s*code|source\s*code|subject\s*code\b/.test(words)) {
+      return {
+        topic: "boost",
+        text: "App pricing across Donut Studio:\n- Free forever: Donut Converts, Donut Island, Donut AdBlocker, and Donut Attendance.\n- Donut Boosts: Includes a free 24-hour trial on first launch (no card or code needed). Optional passes: 1 Day (₹10), 7 Days (₹50), 1 Month (₹100), or Lifetime (₹300) — just email meetdonutsupport@gmail.com to get a single-device activation code.",
+        actions: [
+          { label: "View Boosts Pricing", route: "boost/#pricing", fallback: "boost.html#pricing" },
+          { label: "Email for Code", external: `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Donut Boost pass request")}` }
+        ]
+      };
+    }
+
+    // 4. Multi-app overview / recommendations
+    if (/\b(compare|all\s*apps|other\s*apps|overview|lineup|collection|list\s*(of\s*)?apps|which\s*app|recommend|student)\b/.test(words) && !/\bsupported\s*apps\b/.test(words)) {
+      return {
+        topic: "home",
+        text: "Here is the Donut Studio lineup:\n- Donut Converts: Local file converter (JPG, PNG, PDF, WEBP, TIFF, HEIC) for Windows & macOS\n- Donut Island: Compact Dynamic Island notifications, media & calendar (Windows & notched MacBooks)\n- Donut Boosts: Combine Wi-Fi + USB-tethered phone speeds for faster downloads\n- Donut AdBlocker: Block banner ads, pop-ups, and trackers locally\n- Donut Attendance: Student attendance goal tracker with Timetable AI & cloud sync",
         actions: [
           { label: "Donut Converts", route: "convert/", fallback: "convert.html" },
           { label: "Donut Island", route: "island/", fallback: "island.html" },
@@ -155,68 +362,158 @@
       };
     }
 
-    if (/convert|heic|tiff|webp|shift|format/.test(q)) {
+    // 5. Attendance detail intents (Timetable AI, PWA install, files, sync)
+    if (/\b(timetable|ocr|schedule|pdf.*class|import\s*timetable|attendance|absent|present|bunk|skip|percentage)\b/.test(words)) {
+      if (/\b(import|ai|timetable|ocr|pdf|scan|jpg|png)\b/.test(words)) {
+        return {
+          topic: "attendance",
+          text: "Timetable AI inside Donut Attendance scans your class timetable from a JPG, PNG, or PDF right inside your browser.\n- It detects subjects, days, practical batches, and lecture time ranges so you can review and add them in seconds.",
+          actions: [{ label: "Open Attendance", route: "attendance/", fallback: "attendance.html" }]
+        };
+      }
+      if (/\b(install|app|home\s*screen|fullscreen|full\s*screen|ios|iphone|ipad|android|mobile)\b/.test(words)) {
+        return {
+          topic: "attendance",
+          text: "You can install Donut Attendance as a full-screen app on phone or tablet:\n- Android Chrome: Tap Install on the banner on Today's page (or ⋮ -> Install app / Add to Home screen).\n- iPhone & iPad Safari: Tap Install on Today's page for steps, or tap Share -> Add to Home Screen.",
+          actions: [{ label: "Open Attendance", route: "attendance/", fallback: "attendance.html" }]
+        };
+      }
+      return productReply("attendance");
+    }
+
+    if (/\b(install|home\s*screen|full\s*screen|ipad|iphone|android)\b/.test(words) && (page.id === "attendance" || lastTopic === "attendance")) {
       return {
-        text: "Donut Converts converts PNG, JPG, PDF, WEBP, TIFF, and HEIC completely locally on your device — no uploads leave your computer.\n- Hold Shift, drag files into Donut Converts, and drop to convert immediately.\n- Supports Windows 11 (x64 EXE) and macOS 27+ (DMG).",
-        actions: [{ label: "Go to Donut Converts", route: "convert/#download", fallback: "convert.html#download" }]
+        topic: "attendance",
+        text: "On mobile browsers (Android, iPhone, iPad), open Donut Attendance and tap the Install button on Today's page (or use browser menu / Safari Share -> Add to Home Screen) to launch it in full-screen standalone mode.",
+        actions: [{ label: "Open Attendance", route: "attendance/", fallback: "attendance.html" }]
       };
     }
 
-    if (/island|notch|macbook|phone link|calendar/.test(q)) {
-      return {
-        text: "Donut Island adds glanceable notifications, media controls, and calendar events.\n- macOS: MacBook Pro 14\"/16\" (2021+) and MacBook Air M2+ with a notch on macOS 27+ (free PKG installer).\n- Windows 11 x64: Runs from the system tray and forwards Phone Link notifications with Developer Mode enabled.",
-        actions: [{ label: "Go to Donut Island", route: "island/#download", fallback: "island.html#download" }]
-      };
+    // 6. Specific Product intents
+    if (/\b(convert|converts|heic|tiff|webp|shift.*drag|radial|format|pdf\s*to\s*(jpg|png)|jpg\s*to\s*pdf)\b/.test(words)) {
+      return productReply("convert");
     }
 
-    if (/boost|tether|hotspot|wifi|wi-fi|speed|extension|download faster|merge|supported apps|connect phone/.test(q)) {
-      return {
-        text: "Donut Boosts measures your Wi-Fi and USB-tethered phone adapters and can split supported byte-range downloads across them.\n- Android: Connect via USB and enable USB tethering.\n- iPhone: Connect via USB, turn on Personal Hotspot, tap Trust, and make sure Apple Devices or iTunes is installed on Windows.",
-        actions: [{ label: "Go to Donut Boosts", route: "boost/#how-it-works", fallback: "boost.html#how-it-works" }]
-      };
+    if (/\b(island|notch|macbook|m2|m3|m4|phone\s*link|calendar|developer\s*mode|tray\s*notifications?)\b/.test(words)) {
+      return productReply("island");
     }
 
-    if (/adblock|ad blocker|ads|tracker|banner|popup|pop-up|youtube|blocks|privacy/.test(q)) {
-      return {
-        text: "Donut AdBlocker keeps banner ads, pop-ups, and trackers out of your way with local rules.\n- Available for Windows (system hosts blocking + bundled Chrome extension), macOS package, and Chrome Extension.",
-        actions: [{ label: "Go to Donut AdBlocker", route: "ad-blocker/#download", fallback: "ad-blocker.html#download" }]
-      };
+    if (/\b(boost|boosts|tether|hotspot|wi-?fi|merge|speed|slow\s*(internet|download)|game\s*launcher|steam|apple\s*devices|itunes|byte\s*range)\b/.test(words)) {
+      if (/\b(iphone|hotspot|tether|usb|android|apple\s*devices|itunes)\b/.test(words)) {
+        return {
+          topic: "boost",
+          text: "Connecting phones to Donut Boosts on Windows:\n- Android: Plug in via USB cable and enable USB tethering in phone Settings.\n- iPhone: Plug in via USB, turn on Personal Hotspot, tap Trust This Computer, and make sure Apple Devices or iTunes is installed on Windows.",
+          actions: [
+            { label: "How Boosts Works", route: "boost/#how-it-works", fallback: "boost.html#how-it-works" },
+            { label: "Download Boosts", route: "boost/#download", fallback: "boost.html#download" }
+          ]
+        };
+      }
+      return productReply("boost");
     }
 
-    if (/attendance|timetable|subject|install|ios|ipad|android|home screen|full screen|attached files/.test(q)) {
-      return {
-        text: "Donut Attendance tracks your subjects, lecture times, and attendance percentage goals.\n- Import Timetable with AI reads JPG, PNG, or PDF schedules right in the browser.\n- On Android, iPhone, or iPad, tap Install on Today's page (or Share -> Add to Home Screen) to run it full screen.\n- When signed in, subjects and attendance sync automatically; attached subject files stay private on each device.",
-        actions: [{ label: "Open Donut Attendance", route: "attendance/", fallback: "attendance.html" }]
-      };
+    if (/\b(adblock|ad\s*blocker|blocker|adblocker|ads|pop-?ups?|trackers?|banner\s*ads|hosts|extension|incognito|brave|edge)\b/.test(words)) {
+      if (/\b(extension|chrome|edge|brave|incognito|load\s*unpacked|install)\b/.test(words) && (/\b(blocker|adblock|ads|ad)\b/.test(words) || page.id === "ad-blocker" || lastTopic === "ad-blocker")) {
+        return {
+          topic: "ad-blocker",
+          text: "Installing the Donut AdBlocker browser extension:\n- Windows app users: Open Donut Blocker -> Open Chrome Extensions (or load unpacked from C:\\Program Files\\Donut Blocker\\Extension\\browser-extension).\n- Standalone ZIP: Download the Browser extension ZIP, extract it, enable Developer Mode at chrome://extensions, and choose Load unpacked.",
+          actions: [{ label: "AdBlocker Download & Guide", route: "ad-blocker/#download", fallback: "ad-blocker.html#download" }]
+        };
+      }
+      return productReply("ad-blocker");
     }
 
-    if (/account|sync|login|sign in|password|username|name|email/.test(q)) {
+    // 7. Account, profile, username, password, cross-device attendance sync
+    if (/\b(account|sync|login|log\s*in|sign\s*in|sign\s*up|logout|log\s*out|password|reset|username|full\s*name|attached\s*files?)\b/.test(words)) {
       return {
-        text: "One Donut Studio account works across every app page and keeps Donut Attendance synced across laptop and mobile.\n- Update your username, full name, email address, or password inside Account Settings.\n- Even this Donut AI chat stays synced across every Donut Studio page.",
-        actions: [{ label: "Open Account Settings", route: "account-settings/", fallback: "account-settings.html" }]
-      };
-    }
-
-    if (/mac|windows/.test(q)) {
-      return {
-        text: "Platform support across Donut Studio:\n- Windows 11 (x64): Donut Converts, Donut Island, Donut Boosts, Donut AdBlocker\n- macOS: Donut Converts (27+), Donut Island (27+ notched MacBooks), Donut AdBlocker\n- Any browser + iPhone / iPad / Android: Donut Attendance (installable full screen) and Chrome Extension for AdBlocker & Boosts",
-        actions: [{ label: "Browse All Apps", route: "./#apps", fallback: "index.html#apps" }]
-      };
-    }
-
-    if (/support|help|contact|bug|issue/.test(q)) {
-      return {
-        text: "Need help or found an issue? Reach Donut Studio Support directly at arivchoudhary07@gmail.com or open the Support section on the home page.",
+        topic: "account",
+        text: "Your Donut Studio account works across every page:\n- Account Settings lets you update your username, full name, email address, or sign out.\n- In Donut Attendance, signing in syncs your subjects, lecture times, and attendance automatically between laptop and mobile (attached subject files stay stored privately on each device).\n- Even this Donut AI conversation stays synced as you browse across Donut Studio pages.",
         actions: [
-          { label: "Go to Support", route: "./#support", fallback: "index.html#support" },
-          { label: "Email Support", route: "mailto:arivchoudhary07@gmail.com", fallback: "mailto:arivchoudhary07@gmail.com" }
+          { label: "Open Account Settings", route: "account-settings/", fallback: "account-settings.html" },
+          { label: "Open Attendance", route: "attendance/", fallback: "attendance.html" }
         ]
       };
     }
 
+    // 8. Platform compatibility (Mac vs Windows vs Mobile)
+    if (/\b(mac|macos|windows|win11|linux|mobile|supported|compatib|requirements|os)\b/.test(words)) {
+      return {
+        topic: "platforms",
+        text: "Platform support across Donut Studio:\n- Windows 11 (x64): Donut Converts, Donut Island, Donut Boosts, Donut AdBlocker.\n- macOS 27+: Donut Converts, Donut Island (notch MacBooks: Pro 2021+ & Air M2+), Donut AdBlocker (macOS 13+).\n- Web / Android / iPhone / iPad: Donut Attendance (installable full screen) & Chromium browser extensions.",
+        actions: [{ label: "Browse All Apps", route: "./#apps", fallback: "index.html#apps" }]
+      };
+    }
+
+    // 9. Context-aware "download / install / setup / uninstall / safe / privacy / offline"
+    if (/\b(download|get|install|setup|how\s*to\s*use|how\s*it\s*works)\b/.test(words)) {
+      const target = ["convert", "island", "boost", "ad-blocker", "attendance"].includes(page.id) ? page.id : lastTopic;
+      if (target && productReply(target)) return productReply(target);
+      return {
+        topic: "home",
+        text: "Which Donut Studio app would you like to download or set up?\n- Donut Converts (Windows & macOS)\n- Donut Island (Windows & macOS)\n- Donut Boosts (Windows + Chrome Extension)\n- Donut AdBlocker (Windows, macOS & Extension)\n- Donut Attendance (Web app for desktop, mobile & iPad)",
+        actions: [{ label: "See All Downloads", route: "./#apps", fallback: "index.html#apps" }]
+      };
+    }
+
+    if (/\b(safe|security|virus|malware|smartscreen|privacy|private|offline|data|trust|local)\b/.test(words)) {
+      return {
+        topic: "privacy",
+        text: "Donut Studio apps are built privacy-first & local-first:\n- Donut Converts processes all files offline on your computer without uploading anything.\n- Donut AdBlocker runs rules locally in your browser/hosts file.\n- Windows updaters (Donut Island, Donut AdBlocker, Donut Boosts) verify SHA-256 checksums before applying updates.\n- Need peace of mind or want to report a warning? Email meetdonutsupport@gmail.com.",
+        actions: [
+          { label: "About Donut Studio", route: "./#about", fallback: "index.html#about" },
+          { label: "Open GitHub Repo", external: GITHUB_URL }
+        ]
+      };
+    }
+
+    if (/\b(uninstall|remove|delete\s*app)\b/.test(words)) {
+      return {
+        topic: "uninstall",
+        text: "To uninstall any Donut Windows app cleanly, go to Windows Settings -> Apps (or Control Panel -> Programs and Features). That removes the app and its registered startup/data entries. For browser extensions, open chrome://extensions and click Remove.",
+        actions: [{ label: "Need Help? Email Support", external: `mailto:${SUPPORT_EMAIL}` }]
+      };
+    }
+
+    if (/\b(help|support|bug|error|broken|not\s*working|issue|problem|fix)\b/.test(words)) {
+      return {
+        topic: "support",
+        text: `Happy to help! Tell me which app or problem you're seeing (for example: Donut Island on Windows, Boost iPhone tethering, Converts file format, or Attendance sync), or email Donut Studio Support at ${SUPPORT_EMAIL}.`,
+        actions: [
+          { label: `Email ${SUPPORT_EMAIL}`, external: `mailto:${SUPPORT_EMAIL}` },
+          { label: "Copy Email", copy: SUPPORT_EMAIL, copiedLabel: "Copied email" },
+          { label: "Support Section", route: "./#support", fallback: "index.html#support" }
+        ]
+      };
+    }
+
+    // 10. Helpful general utilities (date/time/simple arithmetic) & honest general fallback
+    if (/\b(date|day|today|time)\b/.test(words) && words.length < 36) {
+      const now = new Date();
+      return {
+        topic: lastTopic,
+        text: `Right now it's ${now.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })} at ${now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.`,
+        actions: [{ label: "Open Today's Classes", route: "attendance/", fallback: "attendance.html" }]
+      };
+    }
+
+    const mathResult = safeSimpleMath(raw);
+    if (mathResult) {
+      return {
+        topic: lastTopic,
+        text: mathResult,
+        actions: []
+      };
+    }
+
+    // Topic-aware fallback if they asked a short question related to current page, or honest helpful answer otherwise
     return {
-      text: `You're currently on ${page.label}. Your Donut AI conversation stays synced at the bottom-right as you scroll or switch pages across Donut Studio.\n\nAsk about Donut Converts, Donut Island, Donut Boosts, Donut AdBlocker, Donut Attendance, or account sync.`,
-      actions: welcomeActions()
+      topic: page.id,
+      text: `I couldn't find an exact match for "${raw.slice(0, 60)}${raw.length > 60 ? "…" : ""}" in my built-in Donut Studio guide.\n\nI can answer anything about:\n- Apps & downloads (Converts, Island, Boosts, AdBlocker, Attendance)\n- Pricing, free trials & activation passes\n- Links: YouTube (@Meet_Donut), Support Email (${SUPPORT_EMAIL}), GitHub\n\nIf you have a specific request for Ariv or Donut Studio, just email ${SUPPORT_EMAIL}.`,
+      actions: [
+        { label: "Email Support", external: `mailto:${SUPPORT_EMAIL}` },
+        { label: "YouTube Channel", external: YOUTUBE_URL },
+        { label: "Explore All Apps", route: "./#apps", fallback: "index.html#apps" }
+      ]
     };
   }
 
@@ -423,10 +720,41 @@
     }
   }
 
-  function resolveActionHref(act) {
-    if (act.route && act.fallback) return pageHref(act.route, act.fallback);
-    if (act.href) return act.href;
-    return pageHref("./", "index.html");
+  function createActionEl(act) {
+    if (act.copy) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "donut-ai-action";
+      btn.textContent = act.label;
+      let timer;
+      btn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(act.copy);
+          btn.textContent = `${act.copiedLabel || "Copied"} ✓`;
+        } catch {
+          btn.textContent = act.copy;
+        }
+        clearTimeout(timer);
+        timer = setTimeout(() => { btn.textContent = act.label; }, 1800);
+      });
+      return btn;
+    }
+
+    const link = document.createElement("a");
+    link.className = "donut-ai-action";
+    if (act.external) {
+      link.href = act.external;
+      if (/^https?:/i.test(act.external)) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      }
+    } else if (act.route && act.fallback) {
+      link.href = pageHref(act.route, act.fallback);
+    } else {
+      link.href = act.href || pageHref("./", "index.html");
+    }
+    link.textContent = `${act.label} →`;
+    return link;
   }
 
   function renderMessages() {
@@ -444,11 +772,7 @@
         const actions = document.createElement("div");
         actions.className = "donut-ai-actions";
         for (const act of item.actions) {
-          const link = document.createElement("a");
-          link.className = "donut-ai-action";
-          link.href = resolveActionHref(act);
-          link.textContent = `${act.label} →`;
-          actions.appendChild(link);
+          actions.appendChild(createActionEl(act));
         }
         msg.appendChild(actions);
       }
@@ -557,8 +881,9 @@
     renderAll();
 
     setTimeout(() => {
-      const reply = buildReply(text, page);
+      const reply = buildReply(text, page, state.lastTopic);
       isTyping = false;
+      state.lastTopic = reply.topic || state.lastTopic;
       state.messages.push({
         id: `a-${Date.now()}`,
         role: "assistant",
@@ -569,7 +894,7 @@
       state.messages = state.messages.slice(-40);
       writeState(state);
       renderAll();
-    }, 240);
+    }, 220);
   }
 
   launcher.addEventListener("click", () => setOpen(true));
