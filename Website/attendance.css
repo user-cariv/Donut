@@ -5,6 +5,7 @@ html{--ease:cubic-bezier(.32,.72,0,1)}
 @scope (#attendance-app) {
 /* Layout: one centred column in the native-iOS manner: large title, grouped lists, segmented controls, translucent tab bar. Donut pink accent. */
 :scope{
+  --tabbar-height:68px; --tabbar-bottom:max(12px,env(safe-area-inset-bottom,0px));
   --bg:#F2F2F7; --surface:#FFFFFF; --surface2:#EEEEF3; --ink:#111114; --muted:#8A8A93; --line:#E3E3E8;
   --accent:#E0295F; --accent-ink:#FFFFFF; --good:#2DB84D; --warn:#F08A00; --bad:#F0382D; --track:#E9E9EF; --on:#FFFFFF; --bar:rgba(247,247,250,.88);
   --font:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',Roboto,system-ui,sans-serif;
@@ -21,7 +22,7 @@ h2{font-size:1.15rem;font-weight:600}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.shell{max-width:680px;margin:0 auto;padding-block:max(28px,env(safe-area-inset-top,0px)) max(32px,env(safe-area-inset-bottom,0px))}
+.shell{max-width:680px;margin:0 auto;padding-block:max(28px,env(safe-area-inset-top,0px)) calc(var(--tabbar-height) + var(--tabbar-bottom) + 22px)}
 main{min-width:0;display:flex;flex-direction:column;gap:22px}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .sub{color:var(--muted);margin-top:2px}
@@ -110,9 +111,9 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .form-inline{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .lb{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:16px}
 .lb img{max-width:100%;max-height:100%;border-radius:12px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-weight:600;z-index:70;font-size:.9rem;max-width:calc(100% - 32px)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabbar-height) + var(--tabbar-bottom) + 12px);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-weight:600;z-index:70;font-size:.9rem;max-width:calc(100% - 32px)}
 .seg-row{display:flex;gap:8px;flex-wrap:wrap}
-.tabbar{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin-bottom:22px;padding:6px}
+.tabbar{position:fixed;z-index:20;bottom:var(--tabbar-bottom);left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));max-width:680px;min-height:var(--tabbar-height);margin-inline:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px}
 .tabbar .in{max-width:680px;margin:0 auto;display:flex}
 .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;text-decoration:none;color:var(--muted);font-size:.68rem;font-weight:600}
 .tabbar a svg{width:26px;height:26px}
