@@ -161,8 +161,34 @@ function slotTimes(str){
   return [sa,sb];
 }
 function startMin(t){if(Array.isArray(t))return Math.min.apply(null,t.map(startMin).concat(9999));var x=slotTimes(t);return x?x[0]:9999}
-function fmtSlot(t){if(Array.isArray(t))return t.slice().sort(function(a,b){return startMin(a)-startMin(b)}).map(fmtSlot).join(", ");var x=slotTimes(t);if(!x)return t||'';return x[1]!=null?fmt12(x[0])+' – '+fmt12(x[1]):fmt12(x[0])}
+function fmtSlot(t){if(Array.isArray(t))return t.slice().sort(function(a,b){return startMin(a)-startMin(b)}).map(fmtSlot).join(", ");var x=slotTimes(t);if(!x)return t||'';return x[1]!=null?fmt12(x[0])+' - '+fmt12(x[1]):fmt12(x[0])}
 function slotOf(s,d){return (s.slots&&s.slots[d])||''}
+function scheduleText(s){
+  return s.days.slice().sort(function(a,b){return a-b}).map(function(d){
+    var time=fmtSlot(slotOf(s,d));return DAYN[d]+(time?' '+time:'');
+  }).join(' · ');
+}
+function lectureTimeField(day,value,hidden){
+  return '<label class="field lecture-time"'+(hidden?' hidden':'')+'><span>'+DAYN[day]+'</span><input type="text" data-lecture-day="'+day+'" value="'+esc(fmtSlot(value))+'" placeholder="1:00 PM - 2:00 PM"></label>';
+}
+function readLectureTimes(container){
+  var times={};
+  var clock='(?:(?:[01]?\\d|2[0-3]):[0-5]\\d|(?:0?[1-9]|1[0-2]):[0-5]\\d\\s*[AP]M)';
+  var valid=new RegExp('^'+clock+'(?:\\s*[-–—]\\s*'+clock+')?$','i');
+  for(var input of container.querySelectorAll('[data-lecture-day]')){
+    if(input.closest('[hidden]'))continue;
+    var day=+input.getAttribute('data-lecture-day'),value=input.value.trim();
+    var sessions=value?value.split(',').map(function(time){return time.trim()}):[];
+    if(sessions.some(function(time){return !valid.test(time)})){
+      var details=input.closest('details');if(details)details.open=true;
+      toast('Use a time like 1:00 PM - 2:00 PM for '+DAYN[day]);input.focus();return null;
+    }
+    times[day]=Array.from(new Set(sessions.map(function(time){
+      return parseTimes(time).map(function(part){return fmt12(toMin(part.h,part.m,part.ap))}).join(' - ');
+    })));
+  }
+  return times;
+}
 
 /* ---------- AI timetable import ---------- */
 var imp={status:'idle',file:null,items:[],err:'',ctl:null};
@@ -189,7 +215,7 @@ async function readTimetable(){
   var request=new AbortController();
   imp.status='reading';imp.err='';imp.ctl=request;renderImport();
   try{
-    var reader=await import('./attendance-timetable.mjs?v=1');
+    var reader=await import('./attendance-timetable.mjs?v=2');
     var result=await reader.readTimetableFile(imp.file,request.signal);
     if(imp.ctl!==request||request.signal.aborted)return;
     imp.items=cleanItems(result);imp.status='review';
@@ -217,12 +243,12 @@ function renderImport(){
   }else{
     var n=imp.items.filter(function(i){return i.keep}).length;
     if(!imp.items.length){
-      h+='<div class="empty"><h2>No subjects found</h2><p class="meta">That image didn’t look like a timetable. Try a clearer, full screenshot.</p><button class="btn primary" data-act="impreset">Try another file</button></div>';
+      h+='<div class="empty"><h2>No subjects found</h2><p class="meta">Try a clear copy of the full timetable with the day and time labels visible.</p><button class="btn primary" data-act="impreset">Try another file</button></div>';
     }else{
-      h+='<p class="meta" style="margin-bottom:12px">Found '+imp.items.length+' subject'+(imp.items.length===1?'':'s')+'. Fix names or untick anything that isn’t a class.</p><div class="group">';
+      h+='<p class="meta" style="margin-bottom:12px">Found '+imp.items.length+' subject'+(imp.items.length===1?'':'s')+'. Open a schedule to edit its lecture times before adding it.</p><div class="group">';
       imp.items.forEach(function(it,i){
-        var days=Object.keys(it.slots).map(Number).sort(function(a,b){return a-b}).map(function(d){return DAYN[d]+(it.slots[d]?' '+fmtSlot(it.slots[d]):'')}).join(' · ');
-        h+='<div class="li"><div class="imp-row"><input class="imp-keep" type="checkbox" data-i="'+i+'" aria-label="Include '+esc(it.name)+'"'+(it.keep?' checked':'')+'><div class="col"><input class="imp-name" type="text" data-i="'+i+'" value="'+esc(it.name)+'" maxlength="60" aria-label="Subject name"><span class="meta">'+esc(days)+'</span></div></div></div>';
+        var days=Object.keys(it.slots).map(Number).sort(function(a,b){return a-b});
+        h+='<div class="li" data-import-subject="'+i+'"><div class="imp-row"><input class="imp-keep" type="checkbox" data-i="'+i+'" aria-label="Include '+esc(it.name)+'"'+(it.keep?' checked':'')+'><div class="col"><input class="imp-name" type="text" data-i="'+i+'" value="'+esc(it.name)+'" maxlength="60" aria-label="Subject name"><details><summary class="meta">'+esc(scheduleText({days:days,slots:it.slots}))+'</summary>'+days.map(function(d){return lectureTimeField(d,it.slots[d],false)}).join('')+'</details></div></div></div>';
       });
       h+='</div><div class="acts" style="margin-top:14px"><button class="btn" data-act="impreset">Start over</button><button class="btn primary" id="imp-add" data-act="impadd"'+(n?'':' disabled')+'>Add '+n+' subject'+(n===1?'':'s')+'</button></div>';
     }
@@ -232,6 +258,13 @@ function renderImport(){
 }
 function openImport(){resetImport();renderImport()}
 function addImported(){
+  for(var row of $layer.querySelectorAll('[data-import-subject]')){
+    var item=imp.items[+row.getAttribute('data-import-subject')];
+    if(!item.keep||!item.name.trim())continue;
+    var times=readLectureTimes(row);
+    if(!times)return;
+    item.slots=times;
+  }
   var kept=imp.items.filter(function(i){return i.keep&&i.name.trim()});
   if(!kept.length)return;
   if(S.sample){S.subjects=[];S.sample=false}
@@ -271,7 +304,7 @@ function subjectList(){
   var order=S.subjects.slice().sort(function(a,b){var pa=stats(a).pct,pb=stats(b).pct;return (pa==null?101:pa-a.target)-(pb==null?101:pb-b.target)});
   return '<div class="group">'+order.map(function(s){
     var x=stats(s),ad=advice(s),tn=tone(x.pct,s.target);
-    return '<div class="li" style="padding:0"><button class="sr" data-act="open" data-id="'+s.id+'">'+ring(x.pct,52,11,tn)+'<span class="info"><b>'+esc(s.name)+'</b><span class="meta">'+x.p+' of '+x.total+' attended · goal '+s.target+'%</span><span class="meta tone-'+ad.tone+'">'+esc(ad.text)+'</span></span>'+CHEV+'</button></div>';
+    return '<div class="li" style="padding:0"><button class="sr" data-act="open" data-id="'+s.id+'">'+ring(x.pct,52,11,tn)+'<span class="info"><b>'+esc(s.name)+'</b>'+(s.days.length?'<span class="meta">'+esc(scheduleText(s))+'</span>':'')+'<span class="meta">'+x.p+' of '+x.total+' attended · goal '+s.target+'%</span><span class="meta tone-'+ad.tone+'">'+esc(ad.text)+'</span></span>'+CHEV+'</button></div>';
   }).join('')+'</div>';
 }
 
@@ -307,7 +340,7 @@ function viewHome(){
 function viewSubject(id){
   var s=byId(id);if(!s)return '<div class="group"><div class="empty"><p>Subject not found.</p><a class="btn" href="#subjects">Back to subjects</a></div></div>';
   var x=stats(s),ad=advice(s),t=tone(x.pct,s.target);
-  var days=s.days.slice().sort(function(a,b){return a-b}).map(function(d){var tm=slotOf(s,d);return DAYN[d]+(tm?' '+fmtSlot(tm):'')}).join(' · ');
+  var days=scheduleText(s);
   var h='<a class="back" href="#subjects">‹ Subjects</a>'+
     '<div class="group hero">'+ring(x.pct,124,9,t)+'<div class="stats"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:'+s.color+'"></span><h1 style="font-size:1.6rem;overflow-wrap:anywhere">'+esc(s.name)+'</h1></div><p class="tone-'+ad.tone+'" style="font-weight:600">'+esc(ad.text)+'</p><p class="meta">Goal '+s.target+'% · '+(days?esc(days):'No fixed days')+'</p><div><button class="btn sm tint" data-act="editsub" data-id="'+s.id+'">Edit subject</button></div></div></div>'+
     '<div class="facts"><div class="fact"><b>'+x.p+'</b><span>Present</span></div><div class="fact"><b>'+x.a+'</b><span>Absent</span></div><div class="fact"><b>'+x.c+'</b><span>Cancelled</span></div><div class="fact"><b>'+x.total+'</b><span>Counted</span></div></div>'+
@@ -356,7 +389,8 @@ function subjectForm(s){
   '<div class="field"><label for="f-name">Subject name</label><input id="f-name" type="text" value="'+esc(d.name)+'" maxlength="60" placeholder="e.g. Data Structures"></div>'+
   '<div class="field"><span class="lbl">Colour</span><div class="swatches" id="f-colors">'+COLORS.map(function(c){return '<button class="sw" style="background:'+c+'" data-act="pickcolor" data-c="'+c+'" aria-pressed="'+(c===d.color)+'" aria-label="Colour '+c+'"></button>'}).join('')+'</div></div>'+
   '<div class="field"><label for="f-target">Attendance goal: <span id="f-tv">'+d.target+'</span>%</label><input id="f-target" type="range" min="50" max="100" step="5" value="'+d.target+'"></div>'+
-  '<div class="field" style="margin-bottom:0"><span class="lbl">Class days</span><div class="daychips" id="f-days">'+DAYN.map(function(n,i){return '<button class="chip" data-act="pickday" data-d="'+i+'" aria-pressed="'+(d.days.indexOf(i)>=0)+'">'+n+'</button>'}).join('')+'</div></div></div>'+
+  '<div class="field"><span class="lbl">Class days</span><div class="daychips" id="f-days">'+DAYN.map(function(n,i){return '<button class="chip" data-act="pickday" data-d="'+i+'" aria-pressed="'+(d.days.indexOf(i)>=0)+'">'+n+'</button>'}).join('')+'</div></div>'+
+  '<div id="f-times"><p class="lbl">Lecture times</p><p class="meta">Enter a time range. Use commas for multiple lectures on the same day.</p>'+DAYN.map(function(_,i){return lectureTimeField(i,slotOf(d,i),!d.days.includes(i))}).join('')+'</div></div>'+
   '<div class="acts" style="margin-top:14px"><div>'+(s?'<button class="btn danger" data-act="delsub" data-id="'+s.id+'" id="f-del">Delete</button>':'')+'</div><div class="seg-row"><button class="btn" data-act="closemodal">Cancel</button><button class="btn primary" data-act="savesub" data-id="'+(s?s.id:'')+'">Save</button></div></div></div></div>';
 }
 
@@ -479,15 +513,21 @@ document.addEventListener('click',function(e){
   if(act==='editsub'){showLayer(subjectForm(s));return}
   if(act==='closemodal'){closeLayer();return}
   if(act==='pickcolor'){document.querySelectorAll('#f-colors .sw').forEach(function(b){b.setAttribute('aria-pressed',b===el)});return}
-  if(act==='pickday'){el.setAttribute('aria-pressed',el.getAttribute('aria-pressed')!=='true');return}
+  if(act==='pickday'){
+    var selected=el.getAttribute('aria-pressed')!=='true';
+    el.setAttribute('aria-pressed',selected);
+    $layer.querySelector('#f-times [data-lecture-day="'+el.getAttribute('data-d')+'"]').parentElement.hidden=!selected;
+    return;
+  }
   if(act==='savesub'){
     var name=document.getElementById('f-name').value.trim();
     if(!name){toast('Give the subject a name');document.getElementById('f-name').focus();return}
     var col=(document.querySelector('#f-colors .sw[aria-pressed="true"]')||{getAttribute:function(){return COLORS[0]}}).getAttribute('data-c')||COLORS[0];
     var tg=parseInt(document.getElementById('f-target').value,10);
     var days=[].slice.call(document.querySelectorAll('#f-days .chip[aria-pressed="true"]')).map(function(b){return +b.getAttribute('data-d')});
-    if(s){s.name=name;s.color=col;s.target=tg;s.days=days;var ns={};days.forEach(function(d){if(s.slots&&s.slots[d])ns[d]=s.slots[d]});s.slots=ns}
-    else{if(S.sample){S.subjects=[];S.sample=false}S.subjects.push({id:uid(),name:name,color:col,target:tg,days:days,slots:{},records:{},links:[],files:[]})}
+    var slots=readLectureTimes(document.getElementById('f-times'));if(!slots)return;
+    if(s){s.name=name;s.color=col;s.target=tg;s.days=days;s.slots=slots}
+    else{if(S.sample){S.subjects=[];S.sample=false}S.subjects.push({id:uid(),name:name,color:col,target:tg,days:days,slots:slots,records:{},links:[],files:[]})}
     save();closeLayer();render();toast('Saved');return}
   if(act==='delsub'){
     if(el.getAttribute('data-sure')!=='1'){el.setAttribute('data-sure','1');el.textContent='Tap again to delete';return}
