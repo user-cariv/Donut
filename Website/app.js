@@ -12,9 +12,10 @@ const updateScrollDepth = () => {
 window.addEventListener("scroll", updateScrollDepth, { passive: true });
 updateScrollDepth();
 
-document.querySelectorAll('a[href^="#"]').forEach((link) => {
+document.querySelectorAll("a[href]").forEach((link) => {
+  if (!link.hash || link.origin !== location.origin || link.pathname !== location.pathname) return;
   link.addEventListener("click", (event) => {
-    const target = document.querySelector(link.getAttribute("href"));
+    const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
     event.preventDefault();
     target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });

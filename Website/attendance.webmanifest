@@ -2,7 +2,7 @@
   "id": "./attendance.html",
   "name": "Donut Attendance",
   "short_name": "Donut Attendance",
-  "start_url": "./attendance.html#today",
+  "start_url": "./attendance/#today",
   "scope": "./",
   "display": "standalone",
   "background_color": "#000000",

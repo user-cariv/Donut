@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js',{scope:'./attendance.html'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -199,7 +199,7 @@ window.addEventListener('donut-account-change',function(){
   var actions=document.getElementById('acct-actions');
   if(!actions)return;
   var user=window.DonutAccount.getUser(),mode=user?'signed-in':'guest';
-  if(user&&isDesktopDevice()){location.replace('account-settings.html');return}
+  if(user&&isDesktopDevice()){location.replace(new URL('account-settings/',document.baseURI));return}
   if(actions.dataset.mode!==mode){actions.dataset.mode=mode;actions.innerHTML=acctActions();return}
   if(user)actions.querySelectorAll('input').forEach(function(input){
     if(input.value===input.defaultValue&&input!==document.activeElement)input.value=user[input.form.dataset.profileField]||'';
@@ -412,7 +412,7 @@ async function readTimetable(){
   var request=new AbortController();
   imp.status='reading';imp.err='';imp.ctl=request;renderImport();
   try{
-    var reader=await import('./attendance-timetable.mjs?v=5');
+    var reader=await import('./attendance-timetable.mjs?v=6');
     var result=await reader.readTimetableFile(imp.file,request.signal);
     if(imp.ctl!==request||request.signal.aborted)return;
     imp.items=cleanItems(result);imp.status='review';
@@ -462,8 +462,10 @@ function renderImport(){
     h+='<div class="empty"><div class="spin" role="status" aria-label="Reading"></div><h2>Reading your timetable…</h2><p class="meta">Reading '+esc(imp.file.name)+'</p><button class="btn" data-act="stopread">Stop</button></div>';
   }else{
     var n=importCount();
+    var hasUntimedDays=imp.items.some(function(item){return Object.values(item.slots).some(function(times){return !times.length})});
     h+='<p class="meta" style="margin-bottom:12px">'+(!imp.items.length?'No subjects detected. Try a clearer file or enter the subjects below.':
       (imp.items.some(function(item){return item.batch})?'Tick the practicals for your batch. ':'')+'Open a schedule to correct its days and times.')+'</p>'+
+      (hasUntimedDays?'<p class="meta" style="margin-bottom:12px">Some classes have a period number without a clock time. You can add their times before saving.</p>':'')+
       '<div class="group" id="imp-subjects">'+imp.items.map(function(item,i){return importSubjectRow(item,i,false)}).join('')+'</div>'+
       '<div class="acts" style="margin-top:14px"><div class="seg-row"><button class="btn" data-act="impreset">Try another file</button>'+
       '<button class="btn tint" data-act="impnew">Add missing subject</button></div><button class="btn primary" id="imp-add" data-act="impadd"'+(n?'':' disabled')+'>'+importCountLabel(n)+'</button></div>';
@@ -623,7 +625,7 @@ function viewHome(){
   var date='<p class="sub">'+DAYN[wd]+', '+now.getDate()+' '+MONTHS[now.getMonth()]+' '+now.getFullYear()+'</p>';
   var heading=!isToday?'<div><h1>Subjects</h1>'+date+'</div>':
     '<div class="attendance-heading"><h1><span class="attendance-mobile-title">Donut Attendance</span><span class="desktop-only attendance-desktop-title">Today’s Class</span></h1>'+
-    '<a class="attendance-website" href="index.html">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
+    '<a class="attendance-website" href="./">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
   var h=heading+banner()+installBanner(isToday)+(isToday?'<aside class="desktop-only attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'');
   if(!S.subjects.length){return h+importCard(isToday)+'<div class="group today-schedule"><div class="empty"><h2>No subjects yet</h2><p>'+
     (attendanceKey?'Add your first subject to start tracking attendance.':'Sign in to save your timetable and attendance.')+
@@ -747,7 +749,7 @@ function showLayer(h){
 }
 function draw(mode){
   var r=route();
-  if(r.name==='account'&&isDesktopDevice()&&window.DonutAccount?.getUser()){location.replace('account-settings.html');return}
+  if(r.name==='account'&&isDesktopDevice()&&window.DonutAccount?.getUser()){location.replace(new URL('account-settings/',document.baseURI));return}
   if(mode!=='morph'){$main.classList.toggle('enter',mode==='rise');$main.classList.toggle('enter-ring',mode==='ring')}
   $main.classList.toggle('today-view',r.name==='today');
   var current=r.name==='subject'?(homeTab==='all'?'subjects':'today'):r.name;
@@ -819,6 +821,9 @@ function morph(from,to){
 function refresh(){draw('morph')}
 function calSlide(c){if(reduced())return;var e=$main.querySelector('.cal');if(!e)return;e.classList.remove('s-next','s-prev');void e.offsetWidth;e.classList.add(c)}
 function hydrate(){
+  $main.querySelectorAll('a[href^="#"]').forEach(function(link){
+    link.setAttribute('href',location.pathname+location.search+link.getAttribute('href'));
+  });
   $main.querySelectorAll('img[data-fid]').forEach(function(im){furl(im.getAttribute('data-fid')).then(function(u){if(u)im.src=u})});
   $main.querySelectorAll('a[data-fa]').forEach(function(a){furl(a.getAttribute('data-fa')).then(function(u){if(u)a.href=u})});
 }

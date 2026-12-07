@@ -78,7 +78,7 @@
   const header = document.querySelector("header");
   const manualTrigger = document.body.hasAttribute("data-account-manual");
   const settingsPage = document.body.hasAttribute("data-account-settings");
-  const settingsUrl = "account-settings.html";
+  const settingsUrl = new URL("account-settings/", document.baseURI);
   const welcomePrompt = document.body.hasAttribute("data-account-welcome");
   const accountCopy = welcomePrompt
     ? "Sign in or create an account to save your timetable and sync your attendance across devices."
@@ -189,7 +189,8 @@
     [...buttons, ...accountLinks].forEach((button) => {
       const label = button.querySelector("[data-account-label]") || button;
       label.textContent = user ? (user.username || user.name) : "Account";
-      if (button.tagName === "A") button.href = user && !button.hasAttribute("data-account-local") ? settingsUrl : "#account";
+      if (button.tagName === "A") button.href = user && !button.hasAttribute("data-account-local")
+        ? settingsUrl : location.pathname + location.search + "#account";
       button.dataset.signedIn = String(Boolean(user));
       button.setAttribute("aria-label", user ? `Account for ${user.email}` : (button.tagName === "A" ? "Account" : "Open Donut Studio account"));
     });

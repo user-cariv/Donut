@@ -412,6 +412,10 @@ jobs:
         run: |
           & 'AdBlocker/publish.ps1' -SiteDirectory _site -MacPackageDirectory (Join-Path $env:RUNNER_TEMP 'adblocker-macos')
 
+      - name: Generate clean page URLs
+        shell: pwsh
+        run: ./.github/scripts/Add-CleanRoutes.ps1 -SiteDirectory _site
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
