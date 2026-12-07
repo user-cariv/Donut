@@ -1,6 +1,26 @@
 (function(){
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
+  navigator.serviceWorker.register('./attendance-sw.js',{scope:'./attendance.html'}).catch(function(){});
+}
+var deferredInstallPrompt=null,installDismissed=false;
+var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
+window.addEventListener('beforeinstallprompt',function(e){
+  if(isDesktopDevice())return;
+  e.preventDefault();
+  deferredInstallPrompt=e;
+});
+window.addEventListener('appinstalled',function(){
+  deferredInstallPrompt=null;
+  installDismissed=true;
+  if(route().name==='today'&&!$layer.firstElementChild)render();
+});
+if(desktopMedia&&desktopMedia.addEventListener){
+  desktopMedia.addEventListener('change',function(){
+    if(route().name==='today'&&!$layer.firstElementChild)draw();
+  });
+}
 var KEY='donut-attendance-v1';
 var DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 var DAYL=['S','M','T','W','T','F','S'];
@@ -381,6 +401,60 @@ var cal={y:new Date().getFullYear(),m:new Date().getMonth()};
 var tab='attendance';
 
 function banner(){return S.sample?'<div class="group"><div class="li item"><span class="meta" style="color:var(--ink)">These are sample subjects so you can try the app.</span><button class="btn sm tint" data-act="clearsample">Clear samples</button></div></div>':''}
+function isStandaloneApp(){
+  try{
+    if(window.navigator.standalone===true)return true;
+    if(window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches||window.matchMedia('(display-mode: minimal-ui)').matches||window.matchMedia('(display-mode: window-controls-overlay)').matches)return true;
+  }catch(e){}
+  return false;
+}
+function isDesktopDevice(){return !!(desktopMedia&&desktopMedia.matches)}
+function shouldShowInstallBanner(){return !installDismissed&&!isStandaloneApp()&&!isDesktopDevice()}
+function installBanner(onToday){
+  if(!onToday||!shouldShowInstallBanner())return '';
+  return '<div class="group attendance-install" id="attendance-install">'+
+    '<img class="attendance-install-icon" src="donut-attendance-icon-192.png" alt="" width="44" height="44">'+
+    '<div class="attendance-install-copy"><b>Install Donut Attendance</b><span class="meta">Add to your home screen for quick access</span></div>'+
+    '<button type="button" class="btn primary sm attendance-install-btn" data-act="installapp">Install</button>'+
+    '<button type="button" class="attendance-install-close" data-act="dismissinstall" aria-label="Dismiss install prompt"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>'+
+    '</div>';
+}
+function showInstallGuide(){
+  var ua=navigator.userAgent||'';
+  var isIPad=/iPad/i.test(ua)||(/Macintosh/i.test(ua)&&(navigator.maxTouchPoints||0)>1);
+  var isIPhone=/iPhone|iPod/i.test(ua);
+  var isApple=isIPad||isIPhone;
+  var shareIcon='<span class="attendance-install-share" aria-label="Share icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M6 12.5v6A2.5 2.5 0 0 0 8.5 21h7a2.5 2.5 0 0 0 2.5-2.5v-6"/></svg></span>';
+  var steps=isApple?[
+    'Tap the <b>Share</b> button '+shareIcon+(isIPad?' at the top-right of Safari':' in your browser toolbar')+'.',
+    'Scroll down and choose <b>Add to Home Screen</b>.',
+    'Turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.'
+  ]:[
+    'Open your browser menu (<b>⋮</b> in the top corner).',
+    'Tap <b>Add to Home screen</b> or <b>Install app</b>.',
+    'Tap <b>Install</b> to open Donut Attendance in full screen.'
+  ];
+  showLayer('<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Install Donut Attendance">'+
+    '<div class="attendance-install-head"><img class="attendance-install-icon" src="donut-attendance-icon-192.png" alt="" width="44" height="44"><div><h2 style="margin-bottom:2px">Install Donut Attendance</h2><p class="meta">Run full screen from your '+(isIPad?'iPad':'home')+' screen</p></div></div>'+
+    '<div class="card"><ol class="attendance-install-steps">'+steps.map(function(step,i){
+      return '<li><span class="attendance-install-step-num" aria-hidden="true">'+(i+1)+'</span><span>'+step+'</span></li>';
+    }).join('')+'</ol>'+(isApple?'<p class="meta" style="margin-top:12px">If Add to Home Screen is missing, open Attendance in Safari and try again.</p>':'')+'</div>'+
+    '<div class="acts" style="margin-top:14px;justify-content:flex-end"><button type="button" class="btn primary" data-act="closemodal">Got it</button></div>'+
+    '</div></div>');
+}
+async function triggerInstall(){
+  if(deferredInstallPrompt){
+    var ev=deferredInstallPrompt;
+    deferredInstallPrompt=null;
+    try{
+      var choice=await ev.prompt();
+      if(!choice&&ev.userChoice)choice=await ev.userChoice;
+      if(choice&&choice.outcome==='accepted'){installDismissed=true;if(route().name==='today')render()}
+      return;
+    }catch(e){}
+  }
+  showInstallGuide();
+}
 
 var homeTab='today';
 function syncHome(r){if(r.name==='subjects')homeTab='all';else if(r.name==='today')homeTab='today'}
@@ -436,7 +510,7 @@ function viewHome(){
   var heading=!isToday?'<div><h1>Subjects</h1>'+date+'</div>':
     '<div class="attendance-heading"><h1><span class="attendance-mobile-title">Donut Attendance</span><span class="desktop-only attendance-desktop-title">Today’s Class</span></h1>'+
     '<a class="attendance-website" href="index.html">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
-  var h=heading+banner()+(isToday?'<aside class="desktop-only attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'');
+  var h=heading+banner()+installBanner(isToday)+(isToday?'<aside class="desktop-only attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'');
   if(!S.subjects.length){return h+importCard(isToday)+'<div class="group today-schedule"><div class="empty"><h2>No subjects yet</h2><p>Add your first subject to start tracking attendance.</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'}
   var sch=S.subjects.filter(function(s){return s.days.indexOf(wd)>=0}).sort(function(a,b){return startMin(slotOf(a,wd))-startMin(slotOf(b,wd))});
   var marked=sch.filter(function(s){return s.records[t]}).length;
@@ -666,6 +740,8 @@ document.addEventListener('click',function(e){
   if(act==='delfile'){var fid=el.getAttribute('data-fid');s.files=s.files.filter(function(f){return f.id!==fid});fdel(fid);delete urls[fid];save();render();return}
   if(act==='openimg'){furl(el.getAttribute('data-fid')).then(function(u){if(u)showLayer('<div class="lb" data-act="closelb" role="dialog" aria-label="Image preview"><img src="'+u+'" alt=""></div>')});return}
   if(act==='closelb'){closeLayer();return}
+  if(act==='dismissinstall'){installDismissed=true;render();return}
+  if(act==='installapp'){triggerInstall();return}
   if(act==='clearsample'){S.subjects=[];S.sample=false;save();render();return}
   if(act==='theme'){themePreference.setPreference(el.getAttribute('data-v'));return}
   if(act==='syncnow'){cloudSync.sync();return}
