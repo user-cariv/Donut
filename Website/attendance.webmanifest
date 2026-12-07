@@ -1,7 +1,7 @@
 {
   "id": "./attendance.html",
   "name": "Donut Attendance",
-  "short_name": "Attendance",
+  "short_name": "Donut Attendance",
   "start_url": "./attendance.html#today",
   "scope": "./",
   "display": "standalone",
