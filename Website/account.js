@@ -36,37 +36,40 @@
 
   const buttons = [];
   const header = document.querySelector("header");
-  if (!header) return;
+  const manualTrigger = document.body.hasAttribute("data-account-manual");
+  if (!header && !manualTrigger) return;
 
-  const trigger = document.createElement("button");
-  trigger.type = "button";
-  trigger.className = "account-trigger";
-  trigger.setAttribute("aria-haspopup", "dialog");
-  trigger.setAttribute("aria-label", "Open Donut account");
-  trigger.textContent = "Account";
-  const host = header.querySelector(".nav-actions, .tools");
-  let themeControl = null;
-  if (host) {
-    themeControl = host.querySelector(".hub-theme-toggle, .theme-toggle, .tg");
-    const downloadLink = host.querySelector(".nav-download");
-    if (themeControl) {
-      if (downloadLink) host.insertBefore(downloadLink, themeControl);
-      themeControl.insertAdjacentElement("afterend", trigger);
-    } else host.append(trigger);
-  }
-  else {
-    themeControl = header.querySelector(".hub-theme-toggle");
-    const navigation = header.querySelector("nav");
-    if (themeControl) {
-      const actions = document.createElement("div");
-      actions.className = "account-actions";
-      themeControl.parentNode.insertBefore(actions, themeControl);
-      actions.append(themeControl, trigger);
+  if (!manualTrigger) {
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "account-trigger";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.setAttribute("aria-label", "Open Donut account");
+    trigger.textContent = "Account";
+    const host = header.querySelector(".nav-actions, .tools");
+    let themeControl = null;
+    if (host) {
+      themeControl = host.querySelector(".hub-theme-toggle, .theme-toggle, .tg");
+      const downloadLink = host.querySelector(".nav-download");
+      if (themeControl) {
+        if (downloadLink) host.insertBefore(downloadLink, themeControl);
+        themeControl.insertAdjacentElement("afterend", trigger);
+      } else host.append(trigger);
     }
-    else if (navigation) navigation.insertAdjacentElement("afterend", trigger);
-    else header.append(trigger);
+    else {
+      themeControl = header.querySelector(".hub-theme-toggle");
+      const navigation = header.querySelector("nav");
+      if (themeControl) {
+        const actions = document.createElement("div");
+        actions.className = "account-actions";
+        themeControl.parentNode.insertBefore(actions, themeControl);
+        actions.append(themeControl, trigger);
+      }
+      else if (navigation) navigation.insertAdjacentElement("afterend", trigger);
+      else header.append(trigger);
+    }
+    buttons.push(trigger);
   }
-  buttons.push(trigger);
 
   const layer = document.createElement("div");
   layer.className = "account-layer";
@@ -197,7 +200,12 @@
     setTab("create");
   };
 
-  trigger.addEventListener("click", () => open());
+  buttons.forEach((button) => button.addEventListener("click", () => open()));
+  if (manualTrigger) {
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("[data-donut-account]")) open();
+    });
+  }
   closeButton.addEventListener("click", close);
   layer.addEventListener("click", (event) => { if (event.target === layer) close(); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !layer.hidden) close(); });

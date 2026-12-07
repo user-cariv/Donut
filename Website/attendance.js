@@ -24,6 +24,7 @@ var appearance=window.matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
   var theme=S.theme==='dark'||S.theme==='light'?S.theme:(appearance.matches?'dark':'light');
   document.getElementById('attendance-app').setAttribute('data-theme',theme);
+  document.documentElement.setAttribute('data-theme',theme);
   document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#000000':'#F2F2F7';
 }
 appearance.addEventListener('change',applyTheme);
@@ -60,7 +61,8 @@ function viewAccount(){
   var rec=0,P=0,A=0;S.subjects.forEach(function(x){var t=stats(x);P+=t.p;A+=t.a;rec+=t.p+t.a+t.c});
   var ov=P+A?Math.round(P/(P+A)*100)+'%':'–';
   function row(l,v){return '<div class="li" style="display:flex;justify-content:space-between;gap:12px"><span>'+l+'</span><b style="font-variant-numeric:tabular-nums">'+v+'</b></div>'}
-  return '<div><h1>Attendance data</h1><p class="sub">Your saved subjects and classes</p></div>'+
+  return '<div><h1>Account</h1></div>'+
+  '<section><div class="group"><div class="li"><button type="button" class="btn primary" data-donut-account aria-haspopup="dialog">Open Donut account</button></div></div></section>'+
   '<section><div class="group"><div class="li" id="acct">'+acctCard()+'</div></div></section>'+
   '<section><div class="ghead">Your data</div><div class="group">'+row('Subjects',S.subjects.length)+row('Classes marked',rec)+row('Overall attendance',ov)+'</div></section>';
 }

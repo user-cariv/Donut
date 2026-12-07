@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://qigzqfntaokxnsfcejiy.supabase.co; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="Track classes, subjects, and attendance goals in your browser.">
   <title>Donut Attendance</title>
-  <link rel="stylesheet" href="attendance.css?v=3">
+  <link rel="stylesheet" href="attendance.css?v=4">
+  <link rel="stylesheet" href="account.css?v=sticky-header-1">
   <link rel="icon" type="image/png" sizes="192x192" href="donut-attendance-icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="donut-attendance-icon-180.png">
   <link rel="manifest" href="attendance.webmanifest">
@@ -17,20 +18,24 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
-<body class="attendance-page">
+<body class="attendance-page" data-account-manual>
   <div id="attendance-app">
     <div class="shell">
+      <div class="attendance-links"><a class="attendance-website" href="index.html">Website <span aria-hidden="true">↗</span></a></div>
       <main id="main"></main>
       <nav class="tabbar" aria-label="Attendance views"><div class="in">
   <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="5" width="17" height="15.500" rx="3.500"/><path d="M8 3v4M16 3v4M3.500 10h17"/></svg>Home</a>
   <a href="#subjects" data-tab="subjects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.500A1.500 1.500 0 0 1 6.500 3H19v15H6.500A1.500 1.500 0 0 0 5 19.500z"/><path d="M5 19.500A1.500 1.500 0 0 0 6.500 21H19v-3M9 7.500h6"/></svg>Subjects</a>
     <a href="#prefs" data-tab="prefs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg>Settings</a>
-  <a href="#account" data-tab="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.500" r="3.600"/><path d="M4.500 20c.8-3.600 3.800-5.500 7.500-5.500s6.700 1.900 7.500 5.500"/></svg>Data</a>
+  <a href="#account" data-tab="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.500" r="3.600"/><path d="M4.500 20c.8-3.600 3.800-5.500 7.500-5.500s6.700 1.900 7.500 5.500"/></svg>Sign Up / Login</a>
 </div></nav>
     </div>
     <div id="layer"></div>
     <div id="toast" class="toast" hidden></div>
   </div>
-  <script src="attendance.js?v=3"></script>
+  <script src="attendance.js?v=4"></script>
+  <script src="supabase-config.js?v=auth-1"></script>
+  <script src="vendor/supabase-js-2.119.2.js"></script>
+  <script src="account.js?v=attendance-trigger-1"></script>
 </body>
 </html>

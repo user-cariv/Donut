@@ -23,6 +23,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .shell{max-width:680px;margin:0 auto;padding-block:max(28px,env(safe-area-inset-top,0px)) calc(var(--tabbar-height) + var(--tabbar-bottom) + 22px)}
+.attendance-links{display:flex;justify-content:flex-end;margin-bottom:16px}
+.attendance-website{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:8px 14px;background:var(--surface);font-size:.875rem;font-weight:600;text-decoration:none}
 main{min-width:0;display:flex;flex-direction:column;gap:22px}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .sub{color:var(--muted);margin-top:2px}
