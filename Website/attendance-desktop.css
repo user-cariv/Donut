@@ -70,7 +70,7 @@
   .attendance-first-tab[aria-current="page"]::after { margin-left:6px }
   .attendance-desktop-actions { gap:8px }
   .attendance-desktop-header .attendance-account-link {
-    display:block;color:#24150f;line-height:36px;max-width:115px;overflow:hidden;text-overflow:ellipsis;
+    display:block;color:#24150f;line-height:36px;max-width:clamp(160px,16vw,210px);overflow:hidden;text-overflow:ellipsis;
   }
   .attendance-account-link[aria-current="page"] { box-shadow:0 0 0 3px var(--attendance-wash) }
   :scope[data-theme="light"] .attendance-desktop-header { box-shadow:0 12px 40px rgba(130,90,50,.08) }
