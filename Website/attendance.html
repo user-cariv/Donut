@@ -7,12 +7,14 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="Track classes, subjects, and attendance goals in your browser.">
   <title>Donut Attendance</title>
-  <link rel="stylesheet" href="attendance.css?v=4">
+  <link rel="stylesheet" href="attendance.css?v=5">
   <link rel="stylesheet" href="account.css?v=sticky-header-1">
   <link rel="icon" type="image/png" sizes="192x192" href="donut-attendance-icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="donut-attendance-icon-180.png">
   <link rel="manifest" href="attendance.webmanifest">
-  <meta name="theme-color" content="#F2F2F7">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Donut Attendance">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +23,6 @@
 <body class="attendance-page" data-account-manual>
   <div id="attendance-app">
     <div class="shell">
-      <div class="attendance-links"><a class="attendance-website" href="index.html">Website <span aria-hidden="true">↗</span></a></div>
       <main id="main"></main>
       <nav class="tabbar" aria-label="Attendance views"><div class="in">
   <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="5" width="17" height="15.500" rx="3.500"/><path d="M8 3v4M16 3v4M3.500 10h17"/></svg>Home</a>
@@ -33,7 +34,7 @@
     <div id="layer"></div>
     <div id="toast" class="toast" hidden></div>
   </div>
-  <script src="attendance.js?v=4"></script>
+  <script src="attendance.js?v=5"></script>
   <script src="supabase-config.js?v=auth-1"></script>
   <script src="vendor/supabase-js-2.119.2.js"></script>
   <script src="account.js?v=attendance-trigger-1"></script>
