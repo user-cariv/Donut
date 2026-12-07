@@ -1,4 +1,7 @@
 .account-settings{width:min(100% - 32px,680px);margin:clamp(32px,6vw,80px) auto 64px}
+.account-settings-back{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 0 12px;color:var(--hub-muted);font-weight:700;text-decoration:none}
+.account-settings-back:hover{color:inherit}
+.account-settings-back:focus-visible{outline:3px solid #ed955f;outline-offset:3px;border-radius:6px}
 .account-settings h1{font:800 clamp(34px,6vw,54px)/1.05 Manrope,"DM Sans",sans-serif;letter-spacing:-.055em;margin:0 0 24px}
 .account-settings-help,.account-settings-payment-note{color:var(--hub-muted)}
 .account-settings-payment-note{margin:0}

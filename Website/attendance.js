@@ -199,7 +199,7 @@ window.addEventListener('donut-account-change',function(){
   var actions=document.getElementById('acct-actions');
   if(!actions)return;
   var user=window.DonutAccount.getUser(),mode=user?'signed-in':'guest';
-  if(user&&isDesktopDevice()){location.replace(new URL('account-settings/',document.baseURI));return}
+  if(user&&isDesktopDevice()){location.replace(window.DonutAccount.getSettingsUrl());return}
   if(actions.dataset.mode!==mode){actions.dataset.mode=mode;actions.innerHTML=acctActions();return}
   if(user)actions.querySelectorAll('input').forEach(function(input){
     if(input.value===input.defaultValue&&input!==document.activeElement)input.value=user[input.form.dataset.profileField]||'';
@@ -749,7 +749,7 @@ function showLayer(h){
 }
 function draw(mode){
   var r=route();
-  if(r.name==='account'&&isDesktopDevice()&&window.DonutAccount?.getUser()){location.replace(new URL('account-settings/',document.baseURI));return}
+  if(r.name==='account'&&isDesktopDevice()&&window.DonutAccount?.getUser()){location.replace(window.DonutAccount.getSettingsUrl());return}
   if(mode!=='morph'){$main.classList.toggle('enter',mode==='rise');$main.classList.toggle('enter-ring',mode==='ring')}
   $main.classList.toggle('today-view',r.name==='today');
   var current=r.name==='subject'?(homeTab==='all'?'subjects':'today'):r.name;

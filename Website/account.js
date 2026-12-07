@@ -79,6 +79,12 @@
   const manualTrigger = document.body.hasAttribute("data-account-manual");
   const settingsPage = document.body.hasAttribute("data-account-settings");
   const settingsUrl = new URL("account-settings/", document.baseURI);
+  const getSettingsUrl = () => {
+    const destination = new URL(settingsUrl);
+    const section = /^#[\w-]+$/.test(location.hash) && location.hash !== "#account" ? location.hash : "";
+    destination.searchParams.set("from", location.pathname + section);
+    return destination;
+  };
   const welcomePrompt = document.body.hasAttribute("data-account-welcome");
   const accountCopy = welcomePrompt
     ? "Sign in or create an account to save your timetable and sync your attendance across devices."
@@ -190,7 +196,7 @@
       const label = button.querySelector("[data-account-label]") || button;
       label.textContent = user ? (user.username || user.name) : "Account";
       if (button.tagName === "A") button.href = user && !button.hasAttribute("data-account-local")
-        ? settingsUrl : location.pathname + location.search + "#account";
+        ? getSettingsUrl() : location.pathname + location.search + "#account";
       button.dataset.signedIn = String(Boolean(user));
       button.setAttribute("aria-label", user ? `Account for ${user.email}` : (button.tagName === "A" ? "Account" : "Open Donut Studio account"));
     });
@@ -205,7 +211,7 @@
   };
   const open = (tab = "create", automatic = false) => {
     if (readAccount()) {
-      if (!settingsPage) window.location.assign(settingsUrl);
+      if (!settingsPage) window.location.assign(getSettingsUrl());
       return;
     }
     if (guestButton) guestButton.hidden = !automatic;
@@ -295,7 +301,7 @@
     setTab("create");
   };
 
-  window.DonutAccount = { getUser: readAccount, isReady: () => authReady, open, updateName, updateUsername, updateEmail, signOut };
+  window.DonutAccount = { getUser: readAccount, isReady: () => authReady, getSettingsUrl, open, updateName, updateUsername, updateEmail, signOut };
 
   buttons.forEach((button) => button.addEventListener("click", () => open()));
   if (manualTrigger || settingsPage) {
@@ -465,5 +471,6 @@
   document.addEventListener("click", (event) => {
     if (event.target.closest(".hub-theme-toggle, .theme-toggle, #theme")) window.setTimeout(updateThemeLabels, 0);
   });
+  window.addEventListener("hashchange", updateTriggers);
   updateTriggers();
 })();

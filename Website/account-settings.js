@@ -11,6 +11,35 @@
   const updates = { name: api.updateName, username: api.updateUsername, email: api.updateEmail };
   const values = {};
 
+  const destinations = {
+    "": "Donut Studio",
+    "convert/": "Donut Converts",
+    "island/": "Donut Island",
+    "boost/": "Donut Boosts",
+    "ad-blocker/": "Donut AdBlocker",
+    "attendance/": "Donut Attendance",
+  };
+  const from = new URLSearchParams(location.search).get("from");
+  if (from) {
+    const home = new URL("./", document.baseURI);
+    try {
+      const returnUrl = new URL(from, home);
+      const route = returnUrl.pathname.slice(home.pathname.length);
+      if (returnUrl.origin === home.origin && returnUrl.pathname.startsWith(home.pathname) && Object.hasOwn(destinations, route)) {
+        returnUrl.search = "";
+        if (!/^#[\w-]+$/.test(returnUrl.hash) || returnUrl.hash === "#account") returnUrl.hash = "";
+        const back = document.getElementById("account-settings-back");
+        back.href = returnUrl;
+        back.lastElementChild.textContent = "Back to " + destinations[route];
+      }
+    } catch {
+      // The link already points to the homepage if the source URL is invalid.
+    }
+  }
+  for (const link of tabs.querySelectorAll("a")) {
+    link.href = location.pathname + location.search + link.hash;
+  }
+
   function renderSection() {
     const user = api.getUser();
     const section = location.hash === "#payments" ? "#payments" : "#profile";
