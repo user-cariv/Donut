@@ -224,7 +224,7 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .attendance-account-buttons .btn{padding-inline:8px}
 .attendance-profile-row{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;align-items:stretch;margin-top:6px}
 .attendance-profile-row .btn{justify-content:center}
-.attendance-profile-message:not(:empty){margin-top:6px}
+.attendance-profile-message:not(:empty),.attendance-profile-pending:not([hidden]){margin-top:6px}
 .attendance-profile-message:empty{display:none}
 @media(prefers-reduced-motion:reduce){.tabbar .in::before{transition:none}}
 @media(forced-colors:active){.tabbar a[aria-current="page"]{outline:2px solid Highlight;outline-offset:-2px;border-radius:19px}}

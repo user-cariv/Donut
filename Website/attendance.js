@@ -144,7 +144,7 @@ function persistAttendance(base){
       var savedBase=device?.base||session.base;
       if(base&&(!savedBase||base.revision>savedBase.revision||!base.revision))savedBase=base;
       changed=!window.sameAttendanceState(device?.state,state);
-      if(!changed&&device.base===savedBase)return device;
+      if(!changed&&device?.base===savedBase)return device;
       return {state:state,base:savedBase};
     });
     session.failedBase=null;
@@ -281,9 +281,10 @@ function acctActions(){
     var fields=[['username','Username','text','username','Save username'],['name','Full name','text','name','Save name'],['email','Email address','email','email','Change email']];
     return '<div class="group">'+fields.map(function(field){
       var key=field[0],id='attendance-profile-'+key;
+      var pendingNote=key==='email'&&user.pendingEmail?'<p class="meta attendance-profile-pending" data-pending-email>Pending confirmation: '+esc(user.pendingEmail)+'</p>':(key==='email'?'<p class="meta attendance-profile-pending" data-pending-email hidden></p>':'');
       return '<form class="li attendance-profile-form" data-profile-field="'+key+'"><label class="lbl" for="'+id+'">'+field[1]+'</label>'+
         '<div class="attendance-profile-row"><input id="'+id+'" name="value" type="'+field[2]+'" autocomplete="'+field[3]+'" value="'+esc(user[key])+'" required>'+
-        '<button class="btn tint sm" type="submit">'+field[4]+'</button></div><p class="meta attendance-profile-message" role="status"></p></form>';
+        '<button class="btn tint sm" type="submit">'+field[4]+'</button></div>'+pendingNote+'<p class="meta attendance-profile-message" role="status"></p></form>';
     }).join('')+'</div><form class="attendance-profile-footer" data-profile-field="signout">'+
       '<button class="btn" type="submit">Sign out</button><p class="meta attendance-profile-message" role="status"></p></form>';
   }
@@ -295,15 +296,15 @@ function acctActions(){
 function acctCard(){
   if(!signedInUser)return '<p><b>Sign in to save attendance</b></p><p class="meta">Your subjects, lecture times, and attendance will sync across devices.</p>'+
     '<button type="button" class="btn tint sm" data-donut-account="signin">Log in</button>';
-  var messages={pending:'Pending sync',syncing:'Syncing?',synced:'Synced',offline:'Offline. Sync will resume when you reconnect.',error:'Could not sync. Try again when you are connected.'};
+  var messages={pending:'Pending sync',syncing:'Syncing…',synced:'Synced',offline:'Offline. Sync will resume when you reconnect.',error:'Could not sync. Try again when you are connected.'};
   var content='<p><b>'+esc(signedInUser.email||'Donut Studio account')+'</b></p>';
   if(syncStatus==='conflict'){
     var dates=syncConflicts.filter(function(path){return path[2]==='records'&&path[3]}).map(function(path){
-      var subject=byId(path[1]);return '<li>'+esc((subject?subject.name+' ? ':'')+path[3])+'</li>';
+      var subject=byId(path[1]);return '<li>'+esc((subject?subject.name+' · ':'')+path[3])+'</li>';
     });
     return content+'<p class="meta">Some entries were edited on both devices. Choose which version to use for those entries.</p>'+
       (dates.length?'<ul class="meta">'+dates.join('')+'</ul>':'')+
-      '<div class="seg-row"><button type="button" class="btn primary sm" data-act="sync-local">Use this device?s changes</button>'+
+      '<div class="seg-row"><button type="button" class="btn primary sm" data-act="sync-local">Use this device’s changes</button>'+
       '<button type="button" class="btn tint sm" data-act="sync-cloud">Use cloud changes</button></div>';
   }
   return content+'<p class="meta" role="status">'+esc(messages[syncStatus]||messages.pending)+'</p>'+
@@ -338,10 +339,18 @@ window.addEventListener('donut-account-change',function(){
   var user=window.DonutAccount.getUser(),mode=user?'signed-in':'guest';
   if(user&&isDesktopDevice()){location.replace(window.DonutAccount.getSettingsUrl());return}
   if(actions.dataset.mode!==mode){actions.dataset.mode=mode;actions.innerHTML=acctActions();return}
-  if(user)actions.querySelectorAll('input').forEach(function(input){
-    if(input.value===input.defaultValue&&input!==document.activeElement)input.value=user[input.form.dataset.profileField]||'';
-    input.defaultValue=user[input.form.dataset.profileField]||'';
-  });
+  if(user){
+    actions.querySelectorAll('input').forEach(function(input){
+      var field=input.form.dataset.profileField,next=user[field]||'';
+      if((input.value===input.defaultValue||input.defaultValue!==next)&&input!==document.activeElement)input.value=next;
+      input.defaultValue=next;
+    });
+    var pendingEl=actions.querySelector('[data-pending-email]');
+    if(pendingEl){
+      pendingEl.hidden=!user.pendingEmail;
+      pendingEl.textContent=user.pendingEmail?'Pending confirmation: '+user.pendingEmail:'';
+    }
+  }
 });
 
 $main.addEventListener('submit',async function(event){
@@ -355,8 +364,12 @@ $main.addEventListener('submit',async function(event){
   message.textContent='';
   try{
     var result=await api[method](form.elements.value?.value);
+    message.className='meta attendance-profile-message'+(result.ok===false?' tone-bad':'');
     message.textContent=result.message||'';
-  }catch(error){message.textContent='Could not connect. Try again.'}
+  }catch(error){
+    message.className='meta attendance-profile-message tone-bad';
+    message.textContent='Could not connect. Try again.';
+  }
   finally{button.disabled=false}
 });
 
@@ -1170,7 +1183,10 @@ function morph(from,to){
     if(n.nodeType!==1)continue;
     if(o.getAttribute('data-id')!==n.getAttribute('data-id')||o.getAttribute('data-date')!==n.getAttribute('data-date')){from.replaceChild(n,o);ins(n);continue}
     syncAttrs(o,n);
-    if(o.nodeName==='INPUT'||o.nodeName==='TEXTAREA'||o.nodeName==='SELECT')continue;
+    if(o.nodeName==='INPUT'||o.nodeName==='TEXTAREA'||o.nodeName==='SELECT'){
+      if(o.id==='p-target'&&document.activeElement!==o&&o.value!==n.value){o.value=n.value;showGoalValue(o);}
+      continue;
+    }
     morph(o,n);
   }
   while(from.childNodes.length>tb.length)from.removeChild(from.lastChild);

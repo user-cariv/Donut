@@ -1034,6 +1034,7 @@
   }
 
   window.addEventListener("donut-attendance-session", renderAccountSyncLabel);
+  window.addEventListener("donut-account-change", renderAccountSyncLabel);
   const acctTarget = document.querySelector(".account-trigger, [data-account-link]");
   if (acctTarget && "MutationObserver" in window) {
     new MutationObserver(renderAccountSyncLabel).observe(acctTarget, {

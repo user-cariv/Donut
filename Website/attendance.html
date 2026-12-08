@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://qigzqfntaokxnsfcejiy.supabase.co; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://qigzqfntaokxnsfcejiy.supabase.co wss://qigzqfntaokxnsfcejiy.supabase.co; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="Track classes, subjects, and attendance goals in your browser.">
   <title>Donut Attendance</title>
-  <link rel="stylesheet" href="attendance.css?v=22">
+  <link rel="stylesheet" href="attendance.css?v=23">
   <link rel="stylesheet" href="attendance-desktop.css?v=10" media="(min-width: 1024px) and (hover: hover) and (pointer: fine)">
   <link rel="stylesheet" href="account.css?v=profile-edit-2">
   <link rel="stylesheet" href="scroll-progress.css?v=1">
-  <link rel="stylesheet" href="donut-ai.css?v=3">
+  <link rel="stylesheet" href="donut-ai.css?v=4">
   <link rel="icon" type="image/png" sizes="192x192" href="donut-attendance-icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="donut-attendance-icon-180.png">
   <link rel="manifest" href="attendance.webmanifest?v=3">
@@ -63,12 +63,12 @@
     <dialog id="lecture-clock" class="lecture-clock" aria-labelledby="lecture-clock-title"></dialog>
     <div id="toast" class="toast" hidden></div>
   </div>
-  <script src="attendance-sync.js?v=6" defer></script>
-  <script src="attendance.js?v=36" defer></script>
+  <script src="attendance-sync.js?v=7" defer></script>
+  <script src="attendance.js?v=37" defer></script>
   <script src="supabase-config.js?v=auth-1" defer></script>
   <script src="vendor/supabase-js-2.119.2.js" defer></script>
-  <script src="account.js?v=sync-6" defer></script>
+  <script src="account.js?v=sync-8" defer></script>
   <script src="scroll-progress.js?v=1" defer></script>
-  <script src="donut-ai.js?v=6" defer></script>
+  <script src="donut-ai.js?v=7" defer></script>
 </body>
 </html>

@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@600;700;800&amp;display=swap">
   <link rel="stylesheet" href="hub.css">
   <link rel="stylesheet" href="account.css?v=profile-edit-2">
-  <link rel="stylesheet" href="account-settings.css?v=4">
-  <link rel="stylesheet" href="donut-ai.css?v=2">
+  <link rel="stylesheet" href="account-settings.css?v=5">
+  <link rel="stylesheet" href="donut-ai.css?v=4">
   <link rel="stylesheet" href="site-motion.css?v=1">
 </head>
 <body data-account-settings>
@@ -25,11 +25,30 @@
     <a class="account-settings-back" id="account-settings-back" href="index.html"><span aria-hidden="true">←</span> <span>Back to Donut Studio</span></a>
     <h1>Account Settings</h1>
     <p id="account-settings-status" role="status">Checking your account…</p>
-    <section id="account-settings-guest" class="account-dialog account-settings-card" hidden>
-      <p>Sign in to manage your Donut Studio account.</p>
-      <div class="account-settings-actions">
-        <button class="account-inline-btn" type="button" data-donut-account="signin">Sign in</button>
-        <button class="account-inline-btn" type="button" data-donut-account="create">Create account</button>
+    <section id="account-settings-guest" class="account-settings-guest" aria-labelledby="account-guest-title" hidden>
+      <div class="account-guest-intro">
+        <div class="account-guest-art" aria-hidden="true">
+          <img src="donut-home-logo.svg?v=1" width="124" height="124" alt="">
+          <span>✦</span>
+        </div>
+        <div>
+          <h2 id="account-guest-title">Unlock your account</h2>
+          <p>Use one Donut Studio account to manage your profile and settings across Donut apps.</p>
+        </div>
+      </div>
+      <div class="account-guest-options">
+        <article class="account-guest-option">
+          <span class="account-guest-icon" aria-hidden="true">↪</span>
+          <h3>Sign in</h3>
+          <p>Access your account and settings.</p>
+          <button class="account-inline-btn" type="button" data-donut-account="signin">Sign in <span aria-hidden="true">→</span></button>
+        </article>
+        <article class="account-guest-option">
+          <span class="account-guest-icon" aria-hidden="true">✦</span>
+          <h3>Create account</h3>
+          <p>Set up your Donut Studio profile.</p>
+          <button class="account-inline-btn account-guest-create" type="button" data-donut-account="create"><span aria-hidden="true">+</span> Create account</button>
+        </article>
       </div>
     </section>
     <nav id="account-settings-tabs" class="account-settings-tabs" aria-label="Account settings" hidden>
@@ -75,8 +94,8 @@
   </main>
   <script src="supabase-config.js?v=auth-1" defer></script>
   <script src="vendor/supabase-js-2.119.2.js" defer></script>
-  <script src="account.js?v=sync-6" defer></script>
-  <script src="account-settings.js?v=3" defer></script>
-  <script src="donut-ai.js?v=6" defer></script>
+  <script src="account.js?v=sync-8" defer></script>
+  <script src="account-settings.js?v=5" defer></script>
+  <script src="donut-ai.js?v=7" defer></script>
 </body>
 </html>

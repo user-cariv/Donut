@@ -57,36 +57,86 @@
   window.createAttendanceSync = ({ read, apply, readDevice, persistLocal, switchUser, onStatus }) => {
     let active = null;
     let timer;
+    let queuedSync = false;
+    let queuedPreference;
+    let dirty = false;
+    let realtimeChannel = null;
+    let realtimeClient = null;
 
     function report(context, status, conflicts = []) {
       if (active === context) onStatus(status, context?.user || null, conflicts);
     }
 
-    function schedule(delay = 500) {
+    function teardownRealtime() {
+      if (realtimeChannel && realtimeClient) {
+        try { realtimeClient.removeChannel(realtimeChannel); } catch {}
+      }
+      realtimeChannel = null;
+      realtimeClient = null;
+    }
+
+    function setupRealtime(context) {
+      teardownRealtime();
+      if (!context?.client?.channel || !context?.user?.id) return;
+      try {
+        realtimeClient = context.client;
+        realtimeChannel = context.client
+          .channel(`attendance-sync-${context.user.id}`)
+          .on("postgres_changes", {
+            event: "*",
+            schema: "public",
+            table: "attendance_sync",
+            filter: `user_id=eq.${context.user.id}`,
+          }, () => {
+            if (active === context) schedule(120);
+          })
+          .subscribe();
+      } catch {
+        realtimeChannel = null;
+      }
+    }
+
+    function schedule(delay = 500, preference) {
       clearTimeout(timer);
-      if (active) timer = setTimeout(() => sync(), delay);
+      if (active) timer = setTimeout(() => sync(preference), delay);
     }
 
     async function setUser(client, user) {
       if (active?.user.id === user?.id) {
-        if (active) { active.user = user; active.client = client; }
-        else report(null, "off");
+        if (active) {
+          active.user = user;
+          active.client = client;
+          if (!realtimeChannel) setupRealtime(active);
+          if (navigator.onLine !== false) schedule(0);
+        } else {
+          report(null, "off");
+        }
         return;
       }
       clearTimeout(timer);
+      teardownRealtime();
+      queuedSync = false;
+      queuedPreference = undefined;
+      dirty = false;
       const context = user ? { client, user, busy: true } : null;
       active = context;
       report(context, context ? "pending" : "off");
       await switchUser(user);
       if (context && active === context) {
         context.busy = false;
+        setupRealtime(context);
         schedule(0);
       }
     }
 
     async function sync(preference) {
       const context = active;
-      if (!context || context.busy) return;
+      if (!context) return;
+      if (context.busy) {
+        queuedSync = true;
+        if (preference !== undefined) queuedPreference = preference;
+        return;
+      }
       if (navigator.onLine === false) {
         report(context, "offline");
         return;
@@ -117,6 +167,7 @@
           if (active !== context) return;
           if (same(merged, remote.payload)) {
             if (same(merged, read())) {
+              dirty = false;
               report(context, "synced");
               return;
             }
@@ -128,6 +179,7 @@
             await persistLocal({ revision: remote.revision + 1, payload: merged });
             if (active !== context) return;
             if (same(merged, read())) {
+              dirty = false;
               report(context, "synced");
               return;
             }
@@ -140,15 +192,36 @@
         report(context, navigator.onLine === false ? "offline" : "error");
       } finally {
         context.busy = false;
+        if (queuedSync && active === context) {
+          const nextPref = queuedPreference;
+          queuedSync = false;
+          queuedPreference = undefined;
+          schedule(0, nextPref);
+        }
+      }
+    }
+
+    function flushOrRefresh() {
+      if (!active) return;
+      if (document.hidden) {
+        if (dirty && !active.conflicts) schedule(0);
+      } else {
+        schedule(0);
       }
     }
 
     window.addEventListener("online", () => schedule(0));
     window.addEventListener("offline", () => report(active, active ? "offline" : "off"));
     window.addEventListener("focus", () => schedule(0));
-    setInterval(() => { if (!document.hidden) sync(); }, 30000);
+    window.addEventListener("pageshow", () => schedule(0));
+    window.addEventListener("pagehide", () => {
+      if (active && dirty && !active.conflicts) schedule(0);
+    });
+    document.addEventListener("visibilitychange", flushOrRefresh);
+    setInterval(() => { if (!document.hidden) sync(); }, 20000);
     function changed() {
       if (!active) return;
+      dirty = true;
       if (!active.conflicts) {
         report(active, navigator.onLine === false ? "offline" : "pending");
       }

@@ -103,6 +103,9 @@
         case "email_address_invalid":
         case "validation_failed":
           return "Enter a valid email address.";
+        case "email_address_not_authorized":
+        case "email_provider_disabled":
+          return "Donut Studio can’t send email-change confirmations right now. Check Supabase SMTP or try again later.";
         case "over_email_send_rate_limit":
         case "over_request_rate_limit":
           return "Too many email change requests. Wait a while before trying again.";
@@ -126,6 +129,9 @@
       case "email_address_invalid":
       case "validation_failed":
         return "Enter a valid email address.";
+      case "email_address_not_authorized":
+      case "email_provider_disabled":
+        return "Donut Studio can’t send password reset emails right now. Check Supabase SMTP or try again later.";
       case "over_email_send_rate_limit":
       case "over_request_rate_limit":
         return "Too many password reset requests. Wait a while before trying again.";
@@ -251,7 +257,12 @@
     const value = user?.user_metadata?.username;
     return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{2,23}$/.test(value) ? value : "";
   };
-  const readAccount = () => authUser ? { name: displayName(authUser), username: username(authUser), email: authUser.email || "" } : null;
+  const readAccount = () => {
+    if (!authUser) return null;
+    const email = authUser.email || "";
+    const pendingEmail = authUser.new_email && authUser.new_email.toLowerCase() !== email.toLowerCase() ? authUser.new_email : "";
+    return { name: displayName(authUser), username: username(authUser), email, pendingEmail };
+  };
   const accountLinks = [...document.querySelectorAll("[data-account-link]")];
   const updateTriggers = () => {
     const user = readAccount();
@@ -338,6 +349,7 @@
     if (!supabaseClient) return { ok: false, message: "Sign-out is unavailable." };
     const { error } = await supabaseClient.auth.signOut({ scope: "global" });
     if (error) return { ok: false, message: error.message || "Couldn’t sign out. Try again." };
+    if (location.pathname !== settingsUrl.pathname || location.search || location.hash) location.replace(settingsUrl);
     return { ok: true };
   };
   const updateUsername = async (rawUsername) => {
@@ -377,22 +389,37 @@
   const syncRemoteUser = async (force = false) => {
     if (!supabaseClient || !authUser) return readAccount();
     const now = Date.now();
-    if (!force && now - lastRemoteSyncAt < 8000) return readAccount();
+    if (!force && now - lastRemoteSyncAt < 2000) return readAccount();
     if (remoteSyncPromise) return remoteSyncPromise;
     lastRemoteSyncAt = now;
     remoteSyncPromise = (async () => {
       try {
         let { data, error } = await supabaseClient.auth.getUser();
+        const authInvalid = (err) => Boolean(err && err.name !== "AuthRetryableFetchError" && (err.status === 400 || err.status === 401 || err.status === 403));
         if (error && (error.status === 401 || error.status === 403) && !refreshingSession) {
           refreshingSession = true;
           try {
             const refreshed = await supabaseClient.auth.refreshSession();
             if (!refreshed.error && refreshed.data?.user) {
               ({ data, error } = await supabaseClient.auth.getUser());
+            } else if (authInvalid(refreshed.error)) {
+              await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+              authUser = null;
+              updateTriggers();
+              notifyAttendanceSession();
+              resetProfile();
+              return null;
             }
           } finally {
             refreshingSession = false;
           }
+        } else if (authInvalid(error)) {
+          await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+          authUser = null;
+          updateTriggers();
+          notifyAttendanceSession();
+          resetProfile();
+          return null;
         }
         if (error || !data?.user) return readAccount();
         const remoteUser = data.user;
@@ -402,9 +429,13 @@
           notifyAttendanceSession();
           if (!refreshingSession) {
             refreshingSession = true;
-            supabaseClient.auth.refreshSession()
-              .catch(() => {})
-              .finally(() => { refreshingSession = false; });
+            try {
+              await supabaseClient.auth.refreshSession();
+            } catch {
+              // Ignore transient token refresh failures; live state already reflects server user.
+            } finally {
+              refreshingSession = false;
+            }
           }
         }
       } catch {

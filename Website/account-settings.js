@@ -20,6 +20,10 @@
     "attendance/": "Donut Attendance",
   };
   const from = new URLSearchParams(location.search).get("from");
+  const back = document.getElementById("account-settings-back");
+  const homeHref = back.href;
+  let returnHref = homeHref;
+  let returnLabel = "Donut Studio";
   if (from) {
     const home = new URL("./", document.baseURI);
     try {
@@ -28,9 +32,8 @@
       if (returnUrl.origin === home.origin && returnUrl.pathname.startsWith(home.pathname) && Object.hasOwn(destinations, route)) {
         returnUrl.search = "";
         if (!/^#[\w-]+$/.test(returnUrl.hash) || returnUrl.hash === "#account") returnUrl.hash = "";
-        const back = document.getElementById("account-settings-back");
-        back.href = returnUrl;
-        back.lastElementChild.textContent = "Back to " + destinations[route];
+        returnHref = returnUrl.href;
+        returnLabel = destinations[route];
       }
     } catch {
       // The link already points to the homepage if the source URL is invalid.
@@ -56,6 +59,9 @@
     const user = api.getUser();
     status.hidden = api.isReady();
     guest.hidden = !api.isReady() || Boolean(user);
+    back.href = user ? returnHref : homeHref;
+    back.lastElementChild.textContent = "Back to " + (user ? returnLabel : "Donut Studio");
+    document.body.classList.toggle("account-guest-view", !guest.hidden);
     renderSection();
     for (const form of forms) {
       const field = form.dataset.profileField;
@@ -63,7 +69,20 @@
       const value = user?.[field] || "";
       if (!user || input.value === (values[field] ?? "") || document.activeElement !== input) input.value = value;
       values[field] = value;
-      if (!user) form.querySelector(".account-message").textContent = "";
+      const msg = form.querySelector(".account-message");
+      if (!user) {
+        msg.textContent = "";
+        delete msg.dataset.pending;
+      } else if (field === "email") {
+        if (user.pendingEmail && (!msg.textContent || msg.dataset.pending === "1")) {
+          msg.textContent = "Pending email change confirmation: " + user.pendingEmail;
+          msg.dataset.kind = "";
+          msg.dataset.pending = "1";
+        } else if (!user.pendingEmail && msg.dataset.pending === "1") {
+          msg.textContent = "";
+          delete msg.dataset.pending;
+        }
+      }
     }
   }
 
