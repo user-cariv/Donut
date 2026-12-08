@@ -1,13 +1,19 @@
 const allowedWords = new Set(
-  "show get list count check report activity active usage installs devices downloads clicks product products all donut converts convert island boosts boost adblocker ad blocker attendance macos windows android web last days days week month audit log events recent find user account lookup send resend verify verification email password reset to for on in the 7 30 90 email_ref".split(" "),
+  "show get list count total how many check report activity active usage installs devices downloads clicks product products all donut studio converts convert island boosts boost adblocker ad blocker attendance macos windows android web last days week month audit log events recent find user users account accounts registered lookup send resend verify verification email password reset to for on in the 7 30 90 email_ref".split(" "),
 );
 const products = ["all", "convert", "island", "boost", "ad-blocker", "attendance"];
-const actions = ["activity", "audit", "find", "reset_password", "resend_verification", "unsupported"];
+const actions = ["activity", "account_count", "audit", "find", "reset_password", "resend_verification", "unsupported"];
 
 export async function interpretAdminRequest(prompt: string, apiKey: string, request = fetch) {
   const emails = [...new Set(prompt.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)?.map(email => email.toLowerCase()) || [])];
   if (emails.length > 1) return { action: "unsupported", email: null, days: 30, product: "all" };
   const normalized = prompt.toLowerCase();
+  if (/^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: donut ai)?[!.\s]*$/.test(normalized)) {
+    return { action: "greeting", email: null, days: 30, product: "all" };
+  }
+  if (/^(?:(?:please )?(?:show(?: me)?|get|what is|what's) (?:the )?)?(?:(?:how many|total|count(?: of)?|number of) )?(?:registered )?(?:donut studio )?(?:users?|accounts?)(?: count| in total| are registered| (?:do we|do i) have)?[?!.\s]*$/.test(normalized)) {
+    return { action: "account_count", email: null, days: 30, product: "all" };
+  }
   const redacted = emails.length ? normalized.replaceAll(emails[0], " email_ref ") : normalized;
   const words = redacted.match(/[a-z0-9_]+/g)?.filter(word => allowedWords.has(word)) || [];
   if (!words.length) return { action: "unsupported", email: null, days: 30, product: "all" };
@@ -17,7 +23,7 @@ export async function interpretAdminRequest(prompt: string, apiKey: string, requ
     redirect: "error",
     headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: "Classify one Donut Studio admin task using only the provided vocabulary. Use activity for product metrics, audit for audit summary, find for an account lookup, reset_password or resend_verification only for an explicit request for that email action. Account actions require email_ref. Use unsupported when unclear. Default to all products and 30 days." }] },
+      systemInstruction: { parts: [{ text: "Classify one Donut Studio admin task using only the provided vocabulary. Use account_count for the total number of registered Donut Studio accounts. Use activity for usage, installs and downloads. Use audit for audit summary, find for an account lookup, reset_password or resend_verification only for an explicit request for that email action. Lookup and email actions require email_ref. Use unsupported when unclear. Default to all products and 30 days." }] },
       contents: [{ role: "user", parts: [{ text: words.join(" ") }] }],
       generationConfig: {
         responseMimeType: "application/json",

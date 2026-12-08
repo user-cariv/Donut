@@ -99,6 +99,15 @@ Deno.serve(async request => {
       const rate = await browser.rpc("donut_admin_ai_quota");
       if (rate.error || rate.data !== true) return response(429, { error: "Wait a minute before trying again." });
       const plan = await interpretAdminRequest(body.prompt, geminiKey);
+      if (plan.action === "greeting") {
+        return response(200, { message: "Hi! I can count registered accounts, check product activity, or summarize the audit log. What would you like to check?" });
+      }
+      if (plan.action === "account_count") {
+        const directory = await browser.rpc("donut_admin_users");
+        const count = directory.data?.total;
+        if (directory.error || !Number.isSafeInteger(count)) return response(503, { error: "The account count is unavailable." });
+        return response(200, { message: `${count.toLocaleString("en")} registered Donut Studio ${count === 1 ? "account" : "accounts"}.` });
+      }
       if (plan.action === "activity") {
         const metrics = await browser.rpc("donut_admin_activity", { p_days: plan.days });
         if (metrics.error) return response(403, { error: "The report is unavailable." });

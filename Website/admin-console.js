@@ -397,34 +397,58 @@
   function renderAssistant(configured) {
     const header = heading('Donut AI', 'Read product activity and prepare account email requests with Gemini.');
     if (!configured) {
-      view.replaceChildren(header, section('Gemini connection pending', 'Live requests require the project’s server-side Gemini key.'));
+      view.replaceChildren(header, section('Gemini is not configured', 'Add GEMINI_API_KEY to the project’s Supabase Edge Function secrets to enable Donut AI.'));
       return;
     }
     const chat = node('section', undefined, 'panel assistant-chat');
     const messages = node('div', undefined, 'assistant-messages');
     messages.setAttribute('aria-live', 'polite');
-    messages.append(node('p', 'Try “Show Donut Boosts activity for the last 30 days” or request a password reset for one email address.', 'assistant-bubble'));
+    const welcome = node('div', undefined, 'assistant-welcome');
+    const mark = node('span', '✦', 'assistant-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    welcome.append(mark, node('h2', 'What would you like to check?'));
+    const examples = node('div', undefined, 'assistant-examples');
+    for (const [label, question] of [
+      ['Count accounts', 'How many users?'],
+      ['Product activity', 'Show all product activity for the last 30 days'],
+      ['Recent audit events', 'Summarize the recent audit log'],
+    ]) {
+      examples.append(button(label, '', () => {
+        prompt.value = question;
+        form.requestSubmit();
+      }));
+    }
+    welcome.append(examples);
+    messages.append(welcome);
     const form = node('form');
     form.id = 'assistant-form';
     const prompt = node('textarea');
     prompt.rows = 2;
     prompt.maxLength = 600;
-    prompt.placeholder = 'Ask Donut AI to do a task';
+    prompt.placeholder = 'Ask about accounts, activity, or the audit log';
     prompt.setAttribute('aria-label', 'Message Donut AI');
     const send = node('button', 'Send', 'primary');
     send.type = 'submit';
     form.append(prompt, send);
+    prompt.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const text = prompt.value.trim();
       if (!text || send.disabled) return;
+      welcome.remove();
       const previousSuggestion = messages.querySelector('.assistant-message-actions');
       previousSuggestion?.remove();
       messages.append(node('p', text, 'assistant-bubble is-admin'));
-      const reply = node('div', 'Checking your request…', 'assistant-bubble');
+      const reply = node('div', 'Checking your request…', 'assistant-bubble assistant-pending');
       messages.append(reply);
       messages.scrollTop = messages.scrollHeight;
       send.disabled = true;
+      send.textContent = 'Working…';
       prompt.value = '';
       try {
         const result = await invokeAdmin({ action: 'assistant', prompt: text });
@@ -438,11 +462,13 @@
       } catch (error) {
         reply.textContent = error.message;
       } finally {
+        reply.classList.remove('assistant-pending');
         send.disabled = false;
+        send.textContent = 'Send';
         messages.scrollTop = messages.scrollHeight;
       }
     });
-    chat.append(messages, form, node('p', 'Only recognized task words go to Gemini. Account details stay with Donut. Review required before sending any email.', 'dashboard-note muted'));
+    chat.append(messages, form, node('p', 'Account details stay with Donut. Email actions require your approval.', 'dashboard-note muted'));
     view.replaceChildren(header, chat);
   }
 

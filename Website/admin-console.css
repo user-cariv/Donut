@@ -201,3 +201,15 @@ tbody tr:last-child > * { border-bottom: 0; padding-bottom: 3px; }
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
   .panel { padding: 15px; }
 }
+
+.assistant-chat { background: radial-gradient(ellipse at 50% 0, #35241b 0%, transparent 62%), var(--panel); }
+.assistant-chat .assistant-messages { min-height: clamp(215px, 35vh, 350px); padding: 12px 0; gap: 14px; }
+.assistant-welcome { margin: auto; padding: 15px 0; text-align: center; }
+.assistant-welcome h2 { margin-top: 14px; font-size: clamp(20px, 3vw, 30px); letter-spacing: -.035em; }
+.assistant-mark { display: inline-grid; place-items: center; width: 45px; height: 45px; border-radius: 15px; background: linear-gradient(145deg, #ffbb87, #ec7544); color: #371b10; font-size: 25px; box-shadow: 0 5px 22px #e783452e; }
+.assistant-welcome .assistant-examples { justify-content: center; margin-bottom: 0; }
+.assistant-welcome .assistant-examples button { min-height: 36px; background: #241d18; }
+.assistant-chat form { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
+.assistant-chat textarea { border-color: transparent; resize: vertical; }
+.assistant-chat form:focus-within { border-color: #a76646; }
+.assistant-chat .assistant-pending { color: var(--muted); }
