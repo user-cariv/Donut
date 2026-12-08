@@ -14,6 +14,7 @@ $pages = [ordered]@{
     'attendance.html' = 'attendance/'
     'account-settings.html' = 'account-settings/'
     'analytics.html' = 'analytics/'
+    'admin.html' = 'admin/'
 }
 
 function Update-NavigationLinks([string]$Html, [string]$LocalRoute) {

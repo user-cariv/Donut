@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.issue-boost-license]
 verify_jwt = false
+
+[functions.donut-admin]
+verify_jwt = false

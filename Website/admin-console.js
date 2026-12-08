@@ -1,0 +1,421 @@
+(() => {
+  const byId = id => document.getElementById(id);
+  const authArea = byId('admin-auth'), login = byId('admin-login'), mfa = byId('admin-mfa');
+  const authStatus = byId('auth-status'), portal = byId('admin-portal'), view = byId('admin-view');
+  const portalStatus = byId('admin-status'), dialog = byId('admin-action');
+  const number = new Intl.NumberFormat('en');
+  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const products = [
+    ['convert', 'Donut Converts', 'webp', ['windows', 'macos', 'android']],
+    ['island', 'Donut Island', 'webp', ['windows', 'macos']],
+    ['boost', 'Donut Boosts', 'png', ['windows', 'macos', 'browser-extension']],
+    ['ad-blocker', 'Donut AdBlocker', 'webp', ['windows', 'macos', 'browser-extension']],
+    ['attendance', 'Donut Attendance', 'png', ['web']]
+  ];
+  const icons = { 'ad-blocker': 'blocker' };
+  const platformName = { windows: 'Windows', macos: 'macOS', android: 'Android', 'browser-extension': 'Browser extension', web: 'Web' };
+  const config = window.DONUT_SUPABASE_CONFIG;
+  let client, factorId, signedIn = false, requestId = 0, reportDays = 30, userOffset = 0, userSearch = '', selectedAction;
+  const usersPageSize = 40;
+
+  function node(tag, value, className) {
+    const item = document.createElement(tag);
+    if (value !== undefined) item.textContent = value;
+    if (className) item.className = className;
+    return item;
+  }
+  function dateText(value) {
+    const parsed = value && new Date(value);
+    return parsed && Number.isFinite(parsed.getTime()) ? date.format(parsed) : '—';
+  }
+  function display(value) {
+    return value === null || value === undefined ? '—' : number.format(value);
+  }
+  function button(label, className, handler) {
+    const item = node('button', label, className);
+    item.type = 'button';
+    item.addEventListener('click', handler);
+    return item;
+  }
+  function section(heading, note) {
+    const panel = node('section', undefined, 'panel platforms');
+    const panelHeader = node('div', undefined, 'panel-heading');
+    panelHeader.append(node('h2', heading), node('p', note, 'muted'));
+    panel.append(panelHeader);
+    return panel;
+  }
+  function heading(title, subtitle) {
+    const header = node('div', undefined, 'product-heading');
+    const identity = node('div', undefined, 'product-id');
+    const labels = node('div');
+    labels.append(node('h1', title), node('p', subtitle, 'muted'));
+    identity.append(labels);
+    header.append(identity);
+    return header;
+  }
+  function metric(title, value, note) {
+    const box = node('div', undefined, 'metric');
+    box.append(node('span', title), node('strong', value), node('small', note));
+    return box;
+  }
+  function makeTable(columns, rows) {
+    const container = node('div', undefined, 'table-scroll');
+    container.tabIndex = 0;
+    const table = node('table'), head = node('thead'), top = node('tr'), body = node('tbody');
+    for (const column of columns) {
+      const cell = node('th', column);
+      cell.scope = 'col';
+      top.append(cell);
+    }
+    head.append(top);
+    for (const fields of rows) {
+      const row = node('tr');
+      fields.forEach((field, index) => {
+        const cell = node(index === 0 ? 'th' : 'td');
+        if (index === 0) cell.scope = 'row';
+        if (field instanceof Node) cell.append(field);
+        else cell.textContent = field;
+        row.append(cell);
+      });
+      body.append(row);
+    }
+    table.append(head, body);
+    container.append(table);
+    return container;
+  }
+  async function rpc(name, args) {
+    const { data, error } = await client.rpc(name, args);
+    if (error) throw error;
+    return data;
+  }
+  function activityChart(data, product) {
+    const panel = section('Activity', 'Reported active devices over the selected period.');
+    if (!data.length) {
+      panel.append(node('p', 'No activity has been reported for this period.', 'payment-empty'));
+      return panel;
+    }
+    const groups = (product ? product[3] : ['windows', 'macos', 'other']).map(key => ({
+      name: platformName[key] || 'Other platforms',
+      rows: data.filter(row => key === 'other' ? !['windows', 'macos'].includes(row.platform) : row.platform === key)
+    })).filter(group => group.rows.length);
+    const size = data[0].trend.length;
+    if (!groups.length || !size) return panel;
+    const values = groups.map(group => Array.from({ length: size }, (_, i) =>
+      group.rows.reduce((sum, row) => sum + Number(row.trend[i] || 0), 0)));
+    const ceiling = Math.max(4, Math.ceil(Math.max(...values.flat()) / 4) * 4);
+    const chart = node('div', undefined, 'chart chart-data');
+    const scale = node('div', undefined, 'chart-scale');
+    const columns = node('div', undefined, 'chart-column-wrap');
+    const legend = node('ul', undefined, 'chart-legend');
+    const summary = [];
+    for (let tick = 4; tick >= 0; tick--) scale.append(node('span', number.format(ceiling * tick / 4)));
+    for (let i = 0; i < size; i++) {
+      const column = node('div'), bars = node('div', undefined, 'bars');
+      const label = new Date();
+      label.setUTCDate(label.getUTCDate() - (reportDays - Math.ceil((i + 1) * reportDays / size)));
+      const displayDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(label);
+      const parts = [];
+      groups.forEach((group, index) => {
+        const amount = values[index][i];
+        const bar = node('span', undefined, 'bar color-' + index);
+        bar.title = group.name + ': ' + display(amount);
+        bar.style.height = (amount / ceiling * 100) + '%';
+        parts.push(bar.title);
+        bars.append(bar);
+      });
+      summary.push(displayDate + ': ' + parts.join(', '));
+      column.append(bars, node('span', displayDate, 'chart-label'));
+      columns.append(column);
+    }
+    groups.forEach((group, index) => {
+      const item = node('li');
+      item.append(node('span', undefined, 'legend-dot color-' + index), node('span', group.name));
+      legend.append(item);
+    });
+    chart.setAttribute('role', 'img');
+    chart.setAttribute('aria-label', summary.join('. '));
+    chart.append(scale, columns);
+    panel.append(chart, legend);
+    return panel;
+  }
+
+  function resetScreen(message) {
+    requestId++;
+    signedIn = false;
+    factorId = undefined;
+    selectedAction = null;
+    login.reset();
+    mfa.reset();
+    byId('mfa-secret').textContent = '';
+    if (dialog.open) dialog.close();
+    view.replaceChildren();
+    portal.hidden = true;
+    authArea.hidden = false;
+    mfa.hidden = true;
+    login.hidden = false;
+    byId('auth-title').textContent = 'Admin sign-in';
+    authStatus.textContent = message;
+  }
+  async function signOut(message = '') {
+    resetScreen(message);
+    await client.auth.signOut({ scope: 'local' });
+  }
+  async function prepareMfa() {
+    if (await rpc('donut_admin_eligible') !== true) {
+      await signOut('This account has no admin access. Use the approved and confirmed Donut Studio account.');
+      return;
+    }
+    const result = await client.auth.mfa.listFactors();
+    if (result.error) throw result.error;
+    const factor = result.data.totp.find(item => item.status === 'verified');
+    const secret = byId('mfa-secret');
+    secret.hidden = true;
+    if (factor) {
+      factorId = factor.id;
+      byId('mfa-instructions').textContent = 'Enter the current six-digit code from your authenticator.';
+    } else {
+      const pending = result.data.all.find(item => item.factor_type === 'totp' && item.status === 'unverified' && item.friendly_name === 'Donut Studio Admin');
+      if (pending) {
+        const removal = await client.auth.mfa.unenroll({ factorId: pending.id });
+        if (removal.error) throw removal.error;
+      }
+      const enrollment = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Donut Studio Admin' });
+      if (enrollment.error) throw enrollment.error;
+      factorId = enrollment.data.id;
+      byId('mfa-instructions').textContent = 'Add this setup key to your authenticator as a time-based account, then enter its six-digit code.';
+      secret.textContent = enrollment.data.totp.secret;
+      secret.hidden = false;
+    }
+    authStatus.textContent = '';
+    byId('auth-title').textContent = 'Verify admin sign-in';
+    login.hidden = true;
+    mfa.hidden = false;
+    mfa.elements.code.focus();
+  }
+
+  login.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = login.querySelector('button[type=submit]');
+    submit.disabled = true;
+    authStatus.textContent = 'Checking access…';
+    try {
+      const email = login.elements.email.value.trim();
+      const password = login.elements.password.value;
+      login.elements.password.value = '';
+      const result = await client.auth.signInWithPassword({ email, password });
+      if (result.error) {
+        authStatus.textContent = 'Sign-in failed. Check your credentials and confirm your email.';
+        return;
+      }
+      await prepareMfa();
+    } catch {
+      await signOut('Could not start admin sign-in. Try again.');
+    } finally { submit.disabled = false; }
+  });
+  mfa.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!factorId) return;
+    const submit = mfa.querySelector('button[type=submit]');
+    submit.disabled = true;
+    try {
+      const result = await client.auth.mfa.challengeAndVerify({ factorId, code: mfa.elements.code.value });
+      mfa.elements.code.value = '';
+      if (result.error) {
+        authStatus.textContent = 'The authenticator code could not be verified. Try a fresh code.';
+        return;
+      }
+      if (await rpc('donut_admin_claim') !== true || await rpc('donut_admin_allowed') !== true) {
+        await signOut('Admin access is unavailable for this account.');
+        return;
+      }
+      signedIn = true;
+      byId('mfa-secret').textContent = '';
+      authArea.hidden = true;
+      portal.hidden = false;
+      renderRoute();
+    } catch {
+      await signOut('Admin access could not be confirmed.');
+    } finally { submit.disabled = false; }
+  });
+  byId('cancel-admin-login').addEventListener('click', () => signOut());
+  document.querySelectorAll('[data-signout]').forEach(item => item.addEventListener('click', () => signOut()));
+
+  function go(route) {
+    if (location.hash.slice(1) === route) renderRoute();
+    else location.hash = route;
+  }
+  function navigation(route) {
+    const link = (key, name, image) => {
+      const item = button(name, image ? 'product-tab' : 'workspace-link', () => go(key));
+      if (image) {
+        const icon = node('img');
+        icon.src = image;
+        icon.alt = '';
+        item.prepend(icon);
+      }
+      if (key === route) {
+        item.setAttribute('aria-current', 'page');
+        if (image) item.setAttribute('aria-selected', 'true');
+      }
+      return item;
+    };
+    byId('admin-pages').replaceChildren(...[['home', 'Home'], ['users', 'Users'], ['audit', 'Audit log'], ['ai', 'Donut AI']].map(([key, title]) => link(key, title)));
+    byId('admin-products').replaceChildren(...products.map(([id, title, ext]) => link(id, title, 'admin-' + (icons[id] || id) + '.' + ext)));
+  }
+
+  function renderActivity(route, rows) {
+    const product = products.find(item => item[0] === route);
+    const data = product ? rows.filter(row => row.product === route) : rows;
+    const header = heading(product?.[1] || 'Home', product ? 'Activity and download clicks by platform' : 'Activity and download clicks across Donut Studio');
+    const dateRange = node('label', undefined, 'filter'), period = node('select');
+    period.setAttribute('aria-label', 'Reporting period');
+    [7, 30, 90].forEach(days => {
+      const option = node('option', 'Last ' + days + ' days');
+      option.value = days;
+      option.selected = reportDays === days;
+      period.append(option);
+    });
+    period.addEventListener('change', () => { reportDays = Number(period.value); renderRoute(); });
+    dateRange.append(period);
+    header.append(dateRange);
+    const total = (list, key) => list.length ? list.reduce((sum, row) => sum + Number(row[key] || 0), 0) : null;
+    const metrics = node('div', undefined, 'metrics');
+    metrics.append(metric('Active device counts', display(total(data, 'installs')), 'Measured installations, not accounts'),
+      metric('Download clicks', display(total(data, 'downloads')), 'Website download links'),
+      metric('Paid orders', '—', 'Products are free'), metric('Net revenue', '—', 'Payments inactive'));
+    const breakdown = section(product ? 'Platform breakdown' : 'Product breakdown', 'A dash indicates no reported data.');
+    const entries = product
+      ? product[3].map(platform => [platformName[platform] || platform, data.filter(row => row.platform === platform)])
+      : products.map(item => [button(item[1], 'quiet', () => go(item[0])), rows.filter(row => row.product === item[0])]);
+    breakdown.append(makeTable([product ? 'Platform' : 'Product', 'Active devices', 'Download clicks'],
+      entries.map(([label, list]) => [label, display(total(list, 'installs')), display(total(list, 'downloads'))])));
+    const payments = section('Payments', product ? 'Free product' : 'All products are free');
+    payments.append(node('p', 'Payment tracking is inactive.', 'payment-empty'));
+    const overview = node('div', undefined, 'overview-grid');
+    overview.append(activityChart(data, product), payments);
+    view.replaceChildren(header, metrics, overview, breakdown);
+  }
+
+  function renderUsers(data) {
+    const header = heading('Users', 'Donut Studio accounts');
+    const panel = section('User directory', number.format(data.total) + ' matching accounts');
+    const filters = node('form', undefined, 'admin-filters');
+    const input = node('input');
+    input.type = 'search';
+    input.placeholder = 'Search name or email';
+    input.setAttribute('aria-label', 'Search name or email');
+    input.value = userSearch;
+    const search = node('button', 'Search', 'user-edit');
+    search.type = 'submit';
+    filters.append(input, search);
+    filters.addEventListener('submit', event => {
+      event.preventDefault();
+      userSearch = input.value.trim();
+      userOffset = 0;
+      renderRoute();
+    });
+    const rows = data.users.map(user => {
+      const actions = node('div', undefined, 'admin-row-actions');
+      if (user.protected) actions.textContent = 'Protected admin';
+      else {
+        if (!user.verified_at) actions.append(button('Send verification', 'user-edit', () => openAction(user, 'resend_verification')));
+        actions.append(button('Send password reset', 'user-edit', () => openAction(user, 'reset_password')));
+      }
+      return [user.name || '—', user.email, user.verified_at ? 'Verified' : 'Pending verification', dateText(user.joined), dateText(user.last_sign_in), actions];
+    });
+    const pagination = node('div', undefined, 'admin-page-controls');
+    const previous = button('Previous', 'user-edit', () => { userOffset -= usersPageSize; renderRoute(); });
+    const next = button('Next', 'user-edit', () => { userOffset += usersPageSize; renderRoute(); });
+    previous.disabled = userOffset === 0;
+    next.disabled = userOffset + usersPageSize >= data.total;
+    pagination.append(previous, next);
+    panel.append(filters, makeTable(['User', 'Email', 'Status', 'Joined', 'Last sign-in', 'Actions'], rows), pagination);
+    view.replaceChildren(header, panel);
+  }
+
+  function openAction(user, action) {
+    selectedAction = { action, userId: user.id, email: user.email };
+    byId('action-title').textContent = action === 'reset_password' ? 'Send password reset' : 'Send verification email';
+    byId('action-message').textContent = 'Send an account email to ' + user.email + '?';
+    byId('action-status').textContent = '';
+    dialog.showModal();
+    byId('action-cancel').focus();
+  }
+  byId('action-cancel').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => {
+    if (byId('action-send').disabled) event.preventDefault();
+  });
+  byId('action-send').addEventListener('click', async () => {
+    if (!selectedAction) return;
+    const send = byId('action-send'), cancel = byId('action-cancel');
+    send.disabled = cancel.disabled = true;
+    try {
+      const result = await client.functions.invoke('donut-admin', { body: selectedAction });
+      if (result.error) {
+        let reason = 'The email could not be requested. Check access or try again later.';
+        if (result.error.context instanceof Response) {
+          const payload = await result.error.context.json().catch(() => null);
+          if (payload?.error) reason = payload.error;
+        }
+        byId('action-status').textContent = reason;
+        return;
+      }
+      dialog.close();
+      portalStatus.textContent = result.data.message;
+      selectedAction = null;
+    } catch {
+      byId('action-status').textContent = 'The email request could not be completed.';
+    } finally { send.disabled = cancel.disabled = false; }
+  });
+
+  async function renderRoute() {
+    if (!signedIn) return;
+    const id = ++requestId;
+    const requested = location.hash.slice(1);
+    const route = ['users', 'audit', 'ai', ...products.map(product => product[0])].includes(requested) ? requested : 'home';
+    navigation(route);
+    byId('admin-current').textContent = { home: 'Home', users: 'Users', audit: 'Audit log', ai: 'Donut AI' }[route] || 'Products';
+    portalStatus.textContent = 'Loading…';
+    try {
+      if (route === 'users') {
+        const data = await rpc('donut_admin_users', { p_search: userSearch, p_offset: userOffset });
+        if (id !== requestId) return;
+        renderUsers(data);
+      } else if (route === 'audit') {
+        const rows = await rpc('donut_admin_audit');
+        if (id !== requestId) return;
+        const audit = section('Recent events', 'Account email requests and delivery outcomes.');
+        audit.append(makeTable(['Time', 'Action', 'Outcome', 'Admin', 'Account'],
+          rows.map(event => [dateText(event.timestamp), event.action === 'reset_password' ? 'Password reset' : 'Verification email',
+            event.outcome, event.actor || '—', event.account || '—'])));
+        view.replaceChildren(heading('Audit log', 'Administrative account actions'), audit);
+      } else if (route === 'ai') {
+        view.replaceChildren(heading('Donut AI', 'Admin assistant'), section('Gemini is unavailable', 'The live environment has no Gemini connection configured.'));
+      } else {
+        const rows = await rpc('donut_admin_activity', { p_days: reportDays });
+        if (id !== requestId) return;
+        renderActivity(route, rows);
+      }
+      portalStatus.textContent = '';
+    } catch (error) {
+      if (id !== requestId) return;
+      view.replaceChildren();
+      if (error.code === '42501' || error.code === 'PGRST301') await signOut('Your admin session ended. Sign in again with MFA.');
+      else portalStatus.textContent = 'This page could not load. Try again.';
+    }
+  }
+  window.addEventListener('hashchange', renderRoute);
+
+  if (window.self !== window.top) {
+    authStatus.textContent = 'Open the Admin page in its own tab.';
+    return;
+  }
+  if (!window.supabase?.createClient || !config?.publishableKey) {
+    authStatus.textContent = 'Sign-in is temporarily unavailable.';
+    return;
+  }
+  client = window.supabase.createClient(config.url, config.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+  login.hidden = false;
+})();

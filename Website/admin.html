@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://qigzqfntaokxnsfcejiy.supabase.co; form-action 'self'; base-uri 'self'; object-src 'none'">
+  <title>Donut Studio Admin</title>
+  <link rel="icon" href="admin-bookmark.ico">
+  <link rel="stylesheet" href="admin-console.css?v=1">
+  <script defer src="supabase-config.js?v=auth-1"></script>
+  <script defer src="vendor/supabase-js-2.119.2.js"></script>
+  <script defer src="admin-console.js?v=1"></script>
+</head>
+<body>
+  <div id="admin-auth" class="login-page">
+    <main class="login-card">
+      <div class="brand"><img src="admin-studio.svg" alt="" width="40" height="40"><div><strong>Donut Studio</strong><span>Admin console</span></div></div>
+      <h1 id="auth-title">Admin sign-in</h1>
+      <p class="muted">Use your approved Donut Studio account.</p>
+      <p id="auth-status" class="login-error" role="status"></p>
+      <form id="admin-login" hidden>
+        <label>Email<input type="email" name="email" autocomplete="username" required></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">Sign in</button>
+      </form>
+      <form id="admin-mfa" hidden>
+        <p id="mfa-instructions" class="muted">Enter the code from your authenticator.</p>
+        <code id="mfa-secret" class="mfa-secret" hidden></code>
+        <label>Authenticator code<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button class="primary" type="submit">Verify</button>
+        <button class="quiet" type="button" id="cancel-admin-login">Back to sign-in</button>
+      </form>
+    </main>
+  </div>
+  <div id="admin-portal" class="dashboard-page" hidden>
+    <aside class="sidebar">
+      <div class="brand"><img src="admin-studio.svg" alt="" width="42" height="42"><div><strong>Donut Studio</strong><span>Admin console</span></div></div>
+      <nav class="admin-nav" aria-label="Admin pages">
+        <div class="workspace-links" id="admin-pages"></div>
+        <p class="nav-label">Products</p>
+        <div class="product-tabs" id="admin-products"></div>
+      </nav>
+      <div class="sidebar-footer"><button class="quiet" type="button" data-signout>Sign out</button></div>
+    </aside>
+    <main class="workspace" id="admin-content">
+      <header class="topbar">
+        <div class="breadcrumbs">Workspace <span aria-hidden="true">/</span> <strong id="admin-current">Home</strong></div>
+        <span class="preview-label live-label"><span class="status-dot"></span> Live data</span>
+        <div class="mobile-signout"><button class="quiet" type="button" data-signout>Sign out</button></div>
+      </header>
+      <div class="content">
+        <p id="admin-status" role="status"></p>
+        <section id="admin-view"></section>
+      </div>
+    </main>
+  </div>
+  <dialog id="admin-action" class="edit-user-dialog" aria-labelledby="action-title">
+    <h2 id="action-title"></h2>
+    <p id="action-message" class="muted"></p>
+    <p id="action-status" role="alert"></p>
+    <div class="edit-actions">
+      <button id="action-cancel" class="quiet" type="button">Cancel</button>
+      <button id="action-send" class="primary" type="button">Send email</button>
+    </div>
+  </dialog>
+</body>
+</html>
