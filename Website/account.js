@@ -74,6 +74,27 @@
     return "Couldn’t update your name. Please try again later.";
   }
 
+  function recoveryErrorMessage(error) {
+    if (error?.name === "AuthRetryableFetchError") {
+      return error.status === 0
+        ? "Couldn’t reach Donut Studio’s account service. Check your connection and try again."
+        : "Donut Studio can’t send password reset emails right now. Check Supabase SMTP or try again later.";
+    }
+    switch (error?.code) {
+      case "email_address_invalid":
+      case "validation_failed":
+        return "Enter a valid email address.";
+      case "over_email_send_rate_limit":
+      case "over_request_rate_limit":
+        return "Too many password reset requests. Wait a while before trying again.";
+      default:
+        if (/email|recovery|smtp|mail/i.test(error?.message || "") || error?.status >= 500) {
+          return "Donut Studio can’t send password reset emails right now. Check Supabase SMTP or try again later.";
+        }
+        return "Password reset is temporarily unavailable. Please try again later.";
+    }
+  }
+
   const buttons = [];
   const header = document.querySelector("header");
   const manualTrigger = document.body.hasAttribute("data-account-manual");
@@ -298,6 +319,8 @@
     layer.querySelector(".account-copy").textContent = accountCopy;
     layer.querySelector(".account-preview-note").textContent = "";
     layer.querySelector(".account-tabs").hidden = false;
+    const resetPanel = layer.querySelector("#account-panel-reset");
+    if (resetPanel) resetPanel.hidden = true;
     setTab("create");
   };
 
@@ -420,23 +443,37 @@
     const form = button.closest("form");
     const message = form?.querySelector(".account-message");
     const email = String(form?.elements.email?.value || "").trim();
-    if (!supabaseClient || !email) {
-      message.textContent = "Enter your email address, then request a password reset.";
-      message.dataset.kind = "error";
+    if (!supabaseClient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (message) {
+        message.textContent = "Enter a valid email address above, then click Forgot password?.";
+        message.dataset.kind = "error";
+      }
+      form?.elements.email?.focus();
       return;
     }
+    const originalText = button.textContent;
     button.disabled = true;
+    button.textContent = "Sending reset link…";
+    if (message) {
+      message.textContent = "";
+      message.dataset.kind = "";
+    }
     try {
       const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: getSafeRedirect() });
       if (error) throw error;
       // Same response whether the account exists or not.
-      message.textContent = "If an account matches that email, password reset instructions will arrive shortly.";
-      message.dataset.kind = "";
-    } catch {
-      message.textContent = "Password reset is temporarily unavailable. Please try again later.";
-      message.dataset.kind = "error";
+      if (message) {
+        message.textContent = "If an account matches that email, password reset instructions will arrive shortly.";
+        message.dataset.kind = "";
+      }
+    } catch (error) {
+      if (message) {
+        message.textContent = recoveryErrorMessage(error);
+        message.dataset.kind = "error";
+      }
     } finally {
       button.disabled = false;
+      button.textContent = originalText;
     }
   }));
   layer.querySelector("[data-password-reset-form]")?.addEventListener("submit", async (event) => {
@@ -444,26 +481,37 @@
     const form = event.currentTarget;
     const message = form.querySelector(".account-message");
     const submit = form.querySelector('button[type="submit"]');
+    const originalText = submit.textContent;
     submit.disabled = true;
+    submit.textContent = "Saving…";
+    message.textContent = "";
+    message.dataset.kind = "";
     try {
       const { error } = await supabaseClient.auth.updateUser({ password: String(new FormData(form).get("password") || "") });
       if (error) throw error;
+      form.reset();
       await supabaseClient.auth.signOut({ scope: "global" });
       resetProfile();
-      message.textContent = "Password updated. Sign in with your new password.";
-      message.dataset.kind = "";
       setTab("signin");
+      const signinMessage = layer.querySelector("#account-panel-signin .account-message");
+      if (signinMessage) {
+        signinMessage.textContent = "Password updated. Sign in with your new password.";
+        signinMessage.dataset.kind = "";
+      }
     } catch {
       message.textContent = "Could not update the password. The link may have expired; request another reset email.";
       message.dataset.kind = "error";
     } finally {
       submit.disabled = false;
+      submit.textContent = originalText;
     }
   });
   if (supabaseClient) {
     const callbackParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
-    const returningFromAuthLink = callbackParams.has("code");
+    const isRecoveryCallback = callbackParams.get("type") === "recovery" || hashParams.get("type") === "recovery";
+    if (isRecoveryCallback) recovering = true;
+    const returningFromAuthLink = callbackParams.has("code") && !isRecoveryCallback;
     const authNotice = callbackParams.get("message");
     const authError = callbackParams.get("error_description") || hashParams.get("error_description");
     supabaseClient.auth.onAuthStateChange((event, session) => {
