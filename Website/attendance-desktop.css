@@ -62,14 +62,25 @@
   .attendance-desktop-header a { color:var(--ink);text-decoration:none }
   .attendance-desktop-header nav { gap:clamp(12px,1.7vw,22px);font:700 13.5px/1.2 "DM Sans",sans-serif;white-space:nowrap }
   .attendance-tab-group {
-    gap:4px;padding:4px;border:1px solid var(--attendance-border);border-radius:999px;background:rgba(255,255,255,.03);
+    position:relative;isolation:isolate;gap:4px;padding:4px;border:1px solid var(--attendance-border);
+    border-radius:999px;background:rgba(255,255,255,.03);
   }
+  .attendance-tab-group::before {
+    content:"";position:absolute;z-index:-1;pointer-events:none;inset:4px auto 4px 0;
+    width:var(--tab-width,0px);transform:translateX(var(--tab-offset,0px));border-radius:999px;opacity:0;
+    background:linear-gradient(135deg,#ffa63d,#ff7552);box-shadow:0 4px 14px rgba(230,113,60,.28);
+    transition:transform .48s cubic-bezier(.23,1.24,.4,1),width .48s cubic-bezier(.23,1.24,.4,1),opacity .18s ease;
+  }
+  .attendance-tab-group:has(a[aria-current="page"])::before { opacity:1 }
   .attendance-tab-group a {
     color:var(--muted);padding:8px 16px;border-radius:999px;transition:color .18s ease,background .18s ease,box-shadow .18s ease;
   }
   .attendance-tab-group a:not([aria-current="page"]):hover { color:var(--ink);background:rgba(255,255,255,.05) }
   .attendance-tab-group a[aria-current="page"] {
-    background:linear-gradient(135deg,#ffa63d,#ff7552);color:#24150f;box-shadow:0 4px 14px rgba(230,113,60,.28);
+    color:#24150f;
+  }
+  @media (forced-colors:active) {
+    .attendance-tab-group a[aria-current="page"] { outline:2px solid Highlight;outline-offset:-2px }
   }
   .attendance-nav-divider { width:1px;height:22px;background:var(--attendance-border);flex:none }
   .attendance-site-links { gap:clamp(14px,1.8vw,24px) }
@@ -92,7 +103,8 @@
   :scope[data-theme="light"] .attendance-desktop-header { box-shadow:0 12px 40px rgba(130,90,50,.08) }
   :scope[data-theme="light"] .attendance-tab-group { background:rgba(117,105,102,.06);border-color:rgba(117,105,102,.2) }
   :scope[data-theme="light"] .attendance-tab-group a:not([aria-current="page"]):hover { background:rgba(117,105,102,.09) }
-  :scope[data-theme="light"] .attendance-tab-group a[aria-current="page"],
+  :scope[data-theme="light"] .attendance-tab-group::before { background:var(--attendance-orange) }
+  :scope[data-theme="light"] .attendance-tab-group a[aria-current="page"] { color:var(--accent-ink) }
   :scope[data-theme="light"] .attendance-account-link,
   :scope[data-theme="light"] .btn.primary,
   :scope[data-theme="light"] .attendance-schedule-grid .segc button.p.on { background:var(--attendance-orange);color:var(--accent-ink) }

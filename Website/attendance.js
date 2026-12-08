@@ -747,6 +747,17 @@ function showLayer(h){
   var o=$layer.firstElementChild;if(o&&!was)o.classList.add('enter');
   else if(o&&!reduced()){var mm=o.querySelector('.modal');if(mm)mm.classList.add('swap')}
 }
+var desktopTabs=document.querySelector('.attendance-tab-group');
+function positionDesktopTab(){
+  var active=desktopTabs?.querySelector('a[aria-current="page"]');
+  if(!active||!active.offsetWidth)return;
+  desktopTabs.style.setProperty('--tab-offset',active.offsetLeft+'px');
+  desktopTabs.style.setProperty('--tab-width',active.offsetWidth+'px');
+}
+if(desktopTabs){
+  var desktopTabObserver=new ResizeObserver(positionDesktopTab);
+  desktopTabs.querySelectorAll('a').forEach(function(a){desktopTabObserver.observe(a)});
+}
 function draw(mode){
   var r=route();
   if(r.name==='account'&&isDesktopDevice()&&window.DonutAccount?.getUser()){location.replace(window.DonutAccount.getSettingsUrl());return}
@@ -754,6 +765,7 @@ function draw(mode){
   $main.classList.toggle('today-view',r.name==='today');
   var current=r.name==='subject'?(homeTab==='all'?'subjects':'today'):r.name;
   document.querySelectorAll('a[data-tab]').forEach(function(a){if(a.getAttribute('data-tab')===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  positionDesktopTab();
   var html=r.name==='subject'?viewSubject(r.id):r.name==='prefs'?viewPrefs():r.name==='account'?viewAccount():r.name==='analytics'?viewAnalytics():viewHome();
   if(mode==='morph'){var tmp=document.createElement('main');tmp.innerHTML=html;morph($main,tmp);hydrate();return}
   $main.innerHTML=html;
