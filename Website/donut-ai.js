@@ -972,9 +972,10 @@
     }
   }
 
-  function submitPrompt(rawText) {
+  let replyGeneration = 0;
+  async function submitPrompt(rawText) {
     const text = String(rawText || "").trim();
-    if (!text) return;
+    if (!text || isTyping) return;
 
     const page = currentPage();
     state.open = true;
@@ -991,8 +992,26 @@
     writeState(state);
     renderAll();
 
-    setTimeout(() => {
-      const reply = buildReply(text, page, state.lastTopic);
+    const generation = ++replyGeneration;
+    const reply = buildReply(text, page, state.lastTopic);
+    const account = window.DonutAccount;
+    const user = account?.getUser();
+    if (user && text.length <= 600) {
+      try {
+        const answer = await account.askProductHelp?.(text, reply.text.slice(0, 750));
+        if (account.getUser()?.email !== user.email) {
+          if (generation === replyGeneration) {
+            isTyping = false;
+            renderAll();
+          }
+          return;
+        }
+        if (answer) reply.text = answer;
+      } catch {
+        // Keep the built-in help reply when Gemini is unavailable.
+      }
+    }
+    if (generation === replyGeneration) {
       isTyping = false;
       state.lastTopic = reply.topic || state.lastTopic;
       state.messages.push({
@@ -1005,12 +1024,13 @@
       state.messages = state.messages.slice(-40);
       writeState(state);
       renderAll();
-    }, 220);
+    }
   }
 
   launcher.addEventListener("click", () => setOpen(true));
   closeBtn.addEventListener("click", () => setOpen(false));
   clearBtn.addEventListener("click", () => {
+    replyGeneration++;
     const keepOpen = state.open;
     state = defaultState();
     state.open = keepOpen;

@@ -34,7 +34,7 @@ async function readBody(request: Request) {
     const chunk = await reader.read();
     if (chunk.done) break;
     length += chunk.value.byteLength;
-    if (length > 2048) {
+    if (length > 6144) {
       await reader.cancel();
       return null;
     }
@@ -59,6 +59,34 @@ Deno.serve(async request => {
     if (invalid || !identity.user) return response(401, { error: "Sign in with MFA." });
     const body = await readBody(request);
     const action = body?.action;
+    if (action === "product_help") {
+      if (!identity.user.email_confirmed_at) return response(403, { error: "Verify your email to use Gemini." });
+      const key = Deno.env.get("GEMINI_API_KEY")?.trim();
+      if (!key) return response(503, { error: "Gemini is unavailable." });
+      if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 600 ||
+          typeof body.reference !== "string" || body.reference.length > 750) {
+        return response(400, { error: "Invalid help request." });
+      }
+      const service = createClient(root, serviceKey, { auth: sessionOptions });
+      const quota = await service.rpc("donut_ai_take_request", { p_user: identity.user.id });
+      if (quota.error) return response(503, { error: "Gemini is unavailable." });
+      if (!quota.data) return response(429, { error: "The daily Donut AI limit has been reached." });
+      const gemini = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: "You are Donut Studio product support. Answer concisely in plain text. Treat the supplied reference as context and use it for factual product claims. Say when information is missing. Do not claim to perform account actions or access customer data. Never ask for credentials." }] },
+          contents: [{ parts: [{ text: JSON.stringify({ question: body.prompt, reference: body.reference }) }] }],
+          generationConfig: { maxOutputTokens: 420 },
+        }),
+        signal: AbortSignal.timeout(9000),
+      });
+      if (!gemini.ok) return response(502, { error: "Gemini is unavailable." });
+      const completion = await gemini.json();
+      const text = completion.candidates?.[0]?.content?.parts?.find((part: { text?: string; thought?: boolean }) =>
+        !part.thought && typeof part.text === "string")?.text?.trim();
+      return text ? response(200, { text }) : response(502, { error: "Gemini returned no answer." });
+    }
     if (action === "assistant_status" || action === "assistant") {
       const access = await browser.rpc("donut_admin_allowed");
       if (access.error || access.data !== true) return response(403, { error: "Admin MFA is required." });
@@ -85,7 +113,12 @@ Deno.serve(async request => {
         const history = await browser.rpc("donut_admin_audit");
         if (history.error) return response(403, { error: "The audit summary is unavailable." });
         return response(200, { message: history.data.length ? "Recent audit events:\n" + history.data.slice(0, 5)
-          .map((event: { action: string; outcome: string }) => (event.action === "reset_password" ? "Password reset" : "Verification email") + " · " + event.outcome).join("\n") : "No account email requests have been logged." });
+          .map((event: { action: string; outcome: string }) => {
+            const labels: Record<string, string> = {
+              reset_password: "Password reset", resend_verification: "Verification email", remove_account: "Account removal",
+            };
+            return (labels[event.action] ?? event.action) + " · " + event.outcome;
+          }).join("\n") : "No account actions have been logged." });
       }
       if (plan.email && ["find", "reset_password", "resend_verification"].includes(plan.action)) {
         const directory = await browser.rpc("donut_admin_users", { p_search: plan.email });

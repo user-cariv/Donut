@@ -418,6 +418,13 @@
   };
 
   window.DonutAccount = { getUser: readAccount, isReady: () => authReady, getSettingsUrl, open, updateName, updateUsername, updateEmail, signOut, sync: () => syncRemoteUser(true) };
+  window.DonutAccount.askProductHelp = async (prompt, reference) => {
+    if (!authUser?.email_confirmed_at || !supabaseClient) return null;
+    const { data, error } = await supabaseClient.functions.invoke("donut-admin", {
+      body: { action: "product_help", prompt, reference },
+    });
+    return !error && typeof data?.text === "string" ? data.text : null;
+  };
 
   buttons.forEach((button) => button.addEventListener("click", () => open()));
   if (manualTrigger || settingsPage) {
