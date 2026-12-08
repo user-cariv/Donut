@@ -13,6 +13,46 @@
   let authUser = null;
   let authReady = !supabaseClient;
   let recovering = false;
+  const adminHandoffKey = "donut-admin-signin";
+
+  async function signInFromAccount(email, password) {
+    const isolated = window.supabase.createClient(config.url, config.publishableKey, {
+      auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false, storageKey: "donut-account-signin" },
+    });
+    const result = await isolated.auth.signInWithPassword({ email, password });
+    if (result.error) throw result.error;
+    const session = result.data.session;
+    if (!session) throw new Error("No sign-in session returned");
+
+    let admin = false;
+    try {
+      const eligibility = await isolated.rpc("donut_admin_eligible").abortSignal(AbortSignal.timeout(4500));
+      admin = !eligibility.error && eligibility.data === true;
+    } catch {
+      // An unavailable eligibility check must not block a normal sign-in.
+    }
+    if (admin) {
+      const cleanRoutes = Boolean(document.querySelector("script[data-clean-path]"));
+      const destination = new URL(cleanRoutes ? "admin/" : "admin.html", document.baseURI);
+      try {
+        sessionStorage.setItem(adminHandoffKey, JSON.stringify({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+          issuedAt: Date.now(),
+        }));
+        destination.searchParams.set("from", "account");
+      } catch {
+        // The Admin sign-in form is available where session storage is blocked.
+      }
+      window.location.assign(destination.href);
+      return { redirected: true };
+    }
+
+    return supabaseClient.auth.setSession({
+      access_token: session.access_token,
+      refresh_token: session.refresh_token,
+    });
+  }
 
   function signupErrorMessage(error) {
     switch (error?.code) {
@@ -419,7 +459,8 @@
             password,
             options: { data: { full_name: name }, emailRedirectTo: redirectTo },
           })
-          : await supabaseClient.auth.signInWithPassword({ email, password });
+          : await signInFromAccount(email, password);
+        if (result.redirected) return;
         if (result.error) throw result.error;
         if (form.dataset.accountForm === "create" && !result.data.session) {
           message.textContent = "Check your email for a confirmation link to finish creating your account.";

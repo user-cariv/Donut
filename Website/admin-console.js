@@ -417,5 +417,34 @@
   client = window.supabase.createClient(config.url, config.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
-  login.hidden = false;
+
+  async function resumeAccountSignIn() {
+    const address = new URL(location.href);
+    if (address.searchParams.get('from') !== 'account') {
+      login.hidden = false;
+      return;
+    }
+    address.searchParams.delete('from');
+    history.replaceState(null, '', address);
+    try {
+      const raw = sessionStorage.getItem('donut-admin-signin');
+      sessionStorage.removeItem('donut-admin-signin');
+      const session = raw && JSON.parse(raw);
+      const age = Date.now() - session?.issuedAt;
+      if (!session || !Number.isFinite(age) || age < 0 || age > 90000 ||
+          typeof session.access_token !== 'string' || typeof session.refresh_token !== 'string') {
+        resetScreen('Sign in to continue to Admin.');
+        return;
+      }
+      authStatus.textContent = 'Checking your sign-in…';
+      const { error } = await client.auth.setSession({
+        access_token: session.access_token, refresh_token: session.refresh_token
+      });
+      if (error) throw error;
+      await prepareMfa();
+    } catch {
+      await signOut('The Account sign-in expired. Sign in to continue.');
+    }
+  }
+  resumeAccountSignIn();
 })();
