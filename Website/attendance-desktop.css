@@ -150,21 +150,5 @@
 
   .attendance-rail { grid-area:rail;display:grid;gap:24px;align-self:start }
   .attendance-analytics-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px }
-  .attendance-dashboard-card { padding:19px;text-align:center }
-  .attendance-dashboard-card h2 { font-size:1.15rem;text-align:left }
-  .attendance-gauge-status { margin-top:14px;font-size:.9rem;font-weight:700 }
-  .attendance-gauge { position:relative;max-width:165px;margin:14px auto 6px }
-  .attendance-gauge svg { display:block;width:100%;fill:none;stroke-linecap:round;stroke-width:10px }
-  .attendance-gauge-track { stroke:var(--surface2) }
-  .attendance-gauge-value { stroke:var(--accent);filter:drop-shadow(0 0 5px var(--attendance-wash)) }
-  .attendance-gauge strong { position:absolute;bottom:7px;left:0;right:0;font-size:1.72rem;line-height:1 }
-  .attendance-week { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;list-style:none;margin:14px 0 6px;padding:0 }
-  .attendance-week li { display:grid;gap:2px;min-height:41px;place-items:center;border:1px solid transparent;border-radius:10px;color:var(--muted);font-size:.88rem }
-  .attendance-week li[aria-current="date"] { border-color:var(--attendance-border);background:var(--surface2);color:var(--ink) }
-  .attendance-week-legend,.attendance-week-dots { display:flex;gap:8px;align-items:center;justify-content:center }
-  .attendance-week-dots { gap:3px;min-height:5px }
-  .attendance-week-legend span { display:inline-flex;align-items:center;gap:5px }
-  .attendance-week-dots i,.attendance-week-legend i { display:inline-block;width:5px;height:5px;border-radius:50% }
-  .attendance-week .present,.attendance-week-legend .present { background:var(--good) }
-  .attendance-week .absent,.attendance-week-legend .absent { background:var(--bad) }
+  .attendance-rail .attendance-dashboard-card:first-child { display:block }
 }

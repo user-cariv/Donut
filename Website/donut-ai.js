@@ -86,6 +86,12 @@
     ]);
   }
 
+  function attachmentIcon() {
+    return svgEl("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, [
+      svgEl("path", { d: "M21 11.5 12.5 20a5 5 0 0 1-7.1-7.1l9.2-9.2a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-2.8-2.8l8.1-8.1" })
+    ]);
+  }
+
   function welcomeActions() {
     return [
       { label: "Explore Apps", route: "./#apps", fallback: "index.html#apps" },
@@ -367,7 +373,7 @@
       if (/\b(import|ai|timetable|ocr|pdf|scan|jpg|png)\b/.test(words)) {
         return {
           topic: "attendance",
-          text: "Timetable AI inside Donut Attendance scans your class timetable from a JPG, PNG, or PDF right inside your browser.\n- It detects subjects, days, practical batches, and lecture time ranges so you can review and add them in seconds.",
+          text: "Donut Attendance reads PDF, JPG, PNG, WebP and CSV timetables in your browser. If the importer struggles, use the paperclip in Donut AI on the Attendance page to retry.\n- The chat adds clearly detected new subjects with days and times. It asks you to review uncertain results, lab batches and changes to existing subjects.",
           actions: [{ label: "Open Attendance", route: "attendance/", fallback: "attendance.html" }]
         };
       }
@@ -650,6 +656,31 @@
   sendBtn.setAttribute("aria-label", "Send message");
   sendBtn.appendChild(sendIcon());
 
+  const timetable = currentPage().id === "attendance" ? window.DonutAttendanceTimetable : null;
+  let timetableRequest = null;
+  let timetableReply = null;
+  let timetableFile;
+  let timetableButton;
+  if (timetable) {
+    timetableFile = document.createElement("input");
+    timetableFile.type = "file";
+    timetableFile.multiple = true;
+    timetableFile.accept = ".pdf,.jpg,.jpeg,.png,.webp,.csv,application/pdf,image/jpeg,image/png,image/webp,text/csv";
+    timetableFile.hidden = true;
+    timetableButton = document.createElement("button");
+    timetableButton.type = "button";
+    timetableButton.className = "donut-ai-icon-btn donut-ai-attach";
+    timetableButton.title = "Upload timetable";
+    timetableButton.setAttribute("aria-label", "Upload timetable");
+    timetableButton.appendChild(attachmentIcon());
+    timetableButton.addEventListener("click", () => openTimetable());
+    timetableFile.addEventListener("change", () => {
+      const files = Array.from(timetableFile.files);
+      timetableFile.value = "";
+      if (files.length) openTimetable(files);
+    });
+    inputWrap.append(timetableFile, timetableButton);
+  }
   inputWrap.append(input, sendBtn);
 
   const foot = document.createElement("div");
@@ -801,6 +832,29 @@
       msgList.appendChild(typingWrap);
     }
 
+    if (timetableReply) {
+      const msg = document.createElement("div");
+      msg.className = "donut-ai-msg is-assistant";
+      const bubble = document.createElement("div");
+      bubble.className = "donut-ai-bubble";
+      renderTextBlock(bubble, timetableReply.message);
+      msg.appendChild(bubble);
+      if (timetableReply.action || timetableReply.link) {
+        const actions = document.createElement("div");
+        actions.className = "donut-ai-actions";
+        if (timetableReply.action) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "donut-ai-action";
+          button.textContent = timetableReply.action.label;
+          button.addEventListener("click", timetableReply.action.run);
+          actions.appendChild(button);
+        }
+        if (timetableReply.link) actions.appendChild(createActionEl(timetableReply.link));
+        msg.appendChild(actions);
+      }
+      msgList.appendChild(msg);
+    }
     msgList.scrollTop = msgList.scrollHeight;
   }
 
@@ -842,7 +896,7 @@
     autoResizeInput();
   }
 
-  function setOpen(open) {
+  function setOpen(open, restoreFocus = true) {
     state.open = open;
     writeState(state);
     renderVisibility();
@@ -852,12 +906,69 @@
         msgList.scrollTop = msgList.scrollHeight;
       });
       setTimeout(() => {
-        if (state.open) input.focus({ preventScroll: true });
+        if (state.open && restoreFocus) input.focus({ preventScroll: true });
       }, 220);
     } else {
       setTimeout(() => {
-        if (!state.open) launcher.focus({ preventScroll: true });
+        if (!state.open && restoreFocus) launcher.focus({ preventScroll: true });
       }, 200);
+    }
+  }
+
+  async function openTimetable(files) {
+    if (!timetable || timetableRequest) return;
+    if (!state.open) setOpen(true, false);
+    if (!timetable.canImport()) {
+      const signedIn = Boolean(window.DonutAccount?.getUser?.());
+      timetableReply = signedIn
+        ? { message: "Attendance is still loading. Try uploading again in a moment." }
+        : { message: "Sign in to add the timetable to your Attendance account.", action: { label: "Sign in", run() {
+          setOpen(false, false);
+          window.DonutAccount?.open("signin");
+        } } };
+      renderMessages();
+      return;
+    }
+    if (!files) {
+      timetableFile.click();
+      return;
+    }
+    const request = new AbortController();
+    timetableRequest = request;
+    timetableButton.disabled = true;
+    timetableReply = { message: "Reading your timetable…", action: { label: "Cancel", run() {
+      request.abort();
+      timetableRequest = null;
+      timetableButton.disabled = false;
+      timetableReply = { message: "Timetable reading cancelled." };
+      renderMessages();
+    } } };
+    renderMessages();
+    try {
+      const result = await timetable.upload(files, request.signal);
+      if (timetableRequest !== request) return;
+      timetableReply = { message: result.message };
+      if (result.review) timetableReply.action = { label: "Review timetable", run() {
+        setOpen(false, false);
+        launcher.focus({ preventScroll: true });
+        if (result.review()) timetableReply = null;
+        else {
+          timetableReply = { message: "Your Attendance account changed. Upload the timetable again." };
+          setOpen(true);
+        }
+        renderMessages();
+      } };
+      if (result.added) timetableReply.link = { label: "View subjects", href: location.pathname + location.search + "#subjects" };
+      if (result.support) timetableReply.link = { label: "Send timetable to support", external: "mailto:" + SUPPORT_EMAIL + "?subject=Donut%20Attendance%20timetable%20import" };
+    } catch {
+      if (timetableRequest !== request) return;
+      timetableReply = { message: "Could not read this timetable. Try uploading the original file again." };
+    } finally {
+      if (timetableRequest === request) {
+        timetableRequest = null;
+        timetableButton.disabled = false;
+        renderMessages();
+      }
     }
   }
 
@@ -904,6 +1015,10 @@
     state = defaultState();
     state.open = keepOpen;
     isTyping = false;
+    timetableRequest?.abort();
+    timetableRequest = null;
+    timetableReply = null;
+    if (timetableButton) timetableButton.disabled = false;
     writeState(state);
     renderAll();
   });
@@ -981,7 +1096,8 @@
   window.DonutAI = {
     open: () => setOpen(true),
     close: () => setOpen(false),
-    ask: (prompt) => submitPrompt(prompt)
+    ask: (prompt) => submitPrompt(prompt),
+    openTimetable
   };
 
   renderAll();

@@ -21,7 +21,12 @@
     }
     if (record(local) && record(remote) && (base === undefined || record(base))) {
       return Object.fromEntries(Array.from(new Set([...Object.keys(local), ...Object.keys(remote)]))
-        .map(key => [key, reconcile(base?.[key], local[key], remote[key], preference, conflicts, [...path, key])])
+        .map(key => [key, reconcile(
+          base && Object.hasOwn(base, key) ? base[key] : undefined,
+          Object.hasOwn(local, key) ? local[key] : undefined,
+          Object.hasOwn(remote, key) ? remote[key] : undefined,
+          preference, conflicts, [...path, key]
+        )])
         .filter(([, value]) => value !== undefined));
     }
     conflicts.push(path);
@@ -46,7 +51,10 @@
     return Boolean(data);
   }
 
-  window.createAttendanceSync = ({ read, apply, switchUser, onStatus, storage }) => {
+  window.mergeAttendanceState = (base, local, remote) => reconcile(base, local, remote, "local", []);
+  window.sameAttendanceState = same;
+
+  window.createAttendanceSync = ({ read, apply, readDevice, persistLocal, switchUser, onStatus }) => {
     let active = null;
     let timer;
 
@@ -54,31 +62,26 @@
       if (active === context) onStatus(status, context?.user || null, conflicts);
     }
 
-    function persist(context) {
-      storage.set(context.key, { base: context.base });
-    }
-
     function schedule(delay = 500) {
       clearTimeout(timer);
       if (active) timer = setTimeout(() => sync(), delay);
     }
 
-    function setUser(client, user) {
+    async function setUser(client, user) {
       if (active?.user.id === user?.id) {
-        if (active) active.user = user;
+        if (active) { active.user = user; active.client = client; }
         else report(null, "off");
         return;
       }
       clearTimeout(timer);
-      active = null;
-      switchUser(user);
-      if (user) {
-        const key = "donut-attendance-sync:" + user.id;
-        const cached = storage.get(key);
-        active = { client, user, key, base: cached?.base || empty(), busy: false };
+      const context = user ? { client, user, busy: true } : null;
+      active = context;
+      report(context, context ? "pending" : "off");
+      await switchUser(user);
+      if (context && active === context) {
+        context.busy = false;
         schedule(0);
       }
-      report(active, active ? "pending" : "off");
     }
 
     async function sync(preference) {
@@ -95,9 +98,14 @@
         for (let attempt = 0; attempt < 4; attempt++) {
           const remote = await getSnapshot(context);
           if (active !== context) return;
+          const device = await readDevice();
+          if (active !== context) return;
+          if (device?.base?.revision > remote.revision && remote.revision) continue;
           const conflicts = [];
           const local = read();
-          const merged = reconcile(context.base, local, remote.payload, preference, conflicts);
+          const merged = remote.revision
+            ? reconcile(device?.base?.payload || empty(), local, remote.payload, preference, conflicts)
+            : local;
           if (conflicts.length && !preference) {
             context.conflicts = true;
             report(context, "conflict", conflicts);
@@ -105,17 +113,20 @@
           }
           context.conflicts = false;
           if (!same(local, merged)) apply(merged);
-          context.base = remote.payload;
-          persist(context);
+          await persistLocal(remote);
+          if (active !== context) return;
           if (same(merged, remote.payload)) {
-            report(context, "synced");
-            return;
+            if (same(merged, read())) {
+              report(context, "synced");
+              return;
+            }
+            continue;
           }
           const saved = await writeSnapshot(context, remote.revision, merged);
           if (active !== context) return;
           if (saved) {
-            context.base = merged;
-            persist(context);
+            await persistLocal({ revision: remote.revision + 1, payload: merged });
+            if (active !== context) return;
             if (same(merged, read())) {
               report(context, "synced");
               return;

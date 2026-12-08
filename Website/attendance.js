@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=8',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -39,12 +39,28 @@ function uid(){return 's'+Math.random().toString(36).slice(2,9)}
 function seed(){return {subjects:[],defaultTarget:75,theme:'auto',sample:false}}
 var attendanceKey=null;
 var storage={
-  get:function(key){try{return JSON.parse(localStorage.getItem(key))}catch(e){return null}},
-  set:function(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(e){}}
+  get:function(key){try{return JSON.parse(localStorage.getItem(key))}catch(e){return null}}
 };
-function load(key){var saved=storage.get(key);return saved&&!saved.sample&&Array.isArray(saved.subjects)?saved:null}
+function load(key){
+  var saved=storage.get(key);
+  if(!saved||saved.sample||!Array.isArray(saved.subjects))return null;
+  saved.defaultTarget=attendanceGoal(saved.defaultTarget);
+  saved.subjects.forEach(function(s){
+    s.target=attendanceGoal(s.target);
+    s.records=validAttendanceRecords(s.records);
+  });
+  return saved;
+}
 var S=seed();
-function save(){if(persistAttendance())cloudSync.changed()}
+function save(){
+  var session=deviceSession;
+  return persistAttendance().then(function(saved){
+    if(session!==deviceSession)return false;
+    if(!saved)toast('Could not save on this device. Keep this page open until attendance syncs.');
+    cloudSync.changed();
+    return saved;
+  });
+}
 var themePreference=window.DonutTheme;
 function syncAttendanceTheme(){
   var theme=document.documentElement.getAttribute('data-theme');
@@ -73,41 +89,130 @@ function fdel(id){return idb().then(function(db){return new Promise(function(res
 var urls={};
 function furl(id){if(urls[id])return Promise.resolve(urls[id]);return fget(id).then(function(b){if(!b)return null;urls[id]=URL.createObjectURL(b);return urls[id]})}
 
-async function clearLegacyGuestData(){
-  var raw=localStorage.getItem(KEY);
-  if(raw===null)return;
-  function fileIds(state){
-    if(!Array.isArray(state?.subjects))return [];
-    return state.subjects.flatMap(function(subject){
-      return Array.isArray(subject?.files)?subject.files.map(function(file){return file?.id}).filter(function(id){return typeof id==='string'}):[];
-    });
-  }
-  var guestFiles=new Set(fileIds(storage.get(KEY)));
-  if(guestFiles.size){
-    for(var i=0;i<localStorage.length;i++){
-      var key=localStorage.key(i);
-      if(key?.startsWith(KEY+':'))fileIds(storage.get(key)).forEach(function(id){guestFiles.delete(id)});
-    }
-    if(guestFiles.size){
-      var db=await idb();
-      await new Promise(function(resolve,reject){
-        var transaction=db.transaction('files','readwrite'),files=transaction.objectStore('files');
-        transaction.oncomplete=resolve;
-        transaction.onabort=function(){reject(transaction.error)};
-        guestFiles.forEach(function(id){files.delete(id)});
-      });
-    }
-  }
-  if(localStorage.getItem(KEY)===raw)localStorage.removeItem(KEY);
-}
-clearLegacyGuestData().catch(function(){});
-
 /* ---------- Donut account sync ---------- */
 var syncStatus='off',signedInUser=null,syncConflicts=[];
-function persistAttendance(){
-  if(!attendanceKey)return false;
-  storage.set(attendanceKey,S);
-  return true;
+var deviceSession=null,attendanceDb;
+var attendanceChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('donut-attendance-changes'):null;
+function deviceDatabase(){
+  if(!attendanceDb)attendanceDb=new Promise(function(resolve,reject){
+    var request=indexedDB.open('donut-attendance-state',1);
+    request.onupgradeneeded=function(){request.result.createObjectStore('accounts')};
+    request.onsuccess=function(){resolve(request.result)};
+    request.onerror=function(){reject(request.error)};
+  });
+  return attendanceDb;
+}
+async function deviceRecord(key,update){
+  var db=await deviceDatabase();
+  return new Promise(function(resolve,reject){
+    var transaction=db.transaction('accounts',update?'readwrite':'readonly');
+    var store=transaction.objectStore('accounts'),request=store.get(key),value;
+    request.onsuccess=function(){
+      try{
+        value=update?update(request.result):request.result;
+        if(update&&value!==request.result)store.put(value,key);
+      }catch(error){reject(error);transaction.abort()}
+    };
+    transaction.oncomplete=function(){resolve(value)};
+    transaction.onabort=function(){reject(transaction.error)};
+  });
+}
+function deviceSnapshot(state){
+  return structuredClone({
+    ...state,subjects:Object.fromEntries(state.subjects.map(function(subject){return [subject.id,subject]}))
+  });
+}
+function useDeviceState(session,state){
+  var current=deviceSnapshot(S);
+  var merged=window.mergeAttendanceState(session.tracked,current,state);
+  session.tracked=state;
+  if(window.sameAttendanceState(current,merged))return;
+  var view=structuredClone(merged);
+  S={...view,subjects:Object.values(view.subjects)};
+  refresh();
+}
+function persistAttendance(base){
+  var session=deviceSession;
+  if(!session)return Promise.resolve(false);
+  var previous=session.queued,requested=deviceSnapshot(S);
+  session.queued=requested;
+  var task=session.pending.then(async function(){
+    var changed=false;
+    var stored=await deviceRecord(session.key,function(device){
+      var baseline=session.failedBase||previous;
+      var state=window.mergeAttendanceState(baseline,requested,device?.state||baseline);
+      var savedBase=device?.base||session.base;
+      if(base&&(!savedBase||base.revision>savedBase.revision||!base.revision))savedBase=base;
+      changed=!window.sameAttendanceState(device?.state,state);
+      if(!changed&&device.base===savedBase)return device;
+      return {state:state,base:savedBase};
+    });
+    session.failedBase=null;
+    session.base=stored.base;
+    if(session===deviceSession&&session.queued===requested){
+      session.tracked=requested;
+      useDeviceState(session,stored.state);
+      session.queued=stored.state;
+    }
+    if(changed)attendanceChannel?.postMessage(session.key);
+    return true;
+  }).catch(function(){
+    session.failedBase=session.failedBase||previous;
+    if(base&&(!session.base||base.revision>=session.base.revision))session.base=base;
+    return false;
+  });
+  session.pending=task;
+  return task;
+}
+async function readAttendanceDevice(){
+  var session=deviceSession;
+  if(!session)return null;
+  var pending=session.pending;
+  await pending;
+  if(session!==deviceSession)return null;
+  if(pending!==session.pending)return readAttendanceDevice();
+  var stored=await deviceRecord(session.key).catch(function(){return null});
+  if(session!==deviceSession)return null;
+  if(pending!==session.pending)return readAttendanceDevice();
+  if(stored){
+    useDeviceState(session,stored.state);
+    session.queued=stored.state;
+    if(!session.base||stored.base?.revision>=session.base.revision)session.base=stored.base;
+  }
+  return {base:session.base};
+}
+if(attendanceChannel)attendanceChannel.onmessage=function(event){
+  if(event.data===attendanceKey)readAttendanceDevice();
+};
+async function switchAttendanceUser(user){
+  closeLayer(true);
+  var key=user?KEY+':'+user.id:null;
+  attendanceKey=null;
+  deviceSession=null;
+  S=seed();
+  adoptAttendanceTheme();draw();
+  if(!key)return;
+  var session={key:key,pending:Promise.resolve()};
+  deviceSession=session;
+  var legacySyncKey='donut-attendance-sync:'+user.id;
+  function legacyRecord(){
+    var saved=load(key),base=saved&&storage.get(legacySyncKey)?.base;
+    return {state:deviceSnapshot(saved||seed()),base:base?{revision:0,payload:base}:null};
+  }
+  var stored=await deviceRecord(key,function(record){
+    return record||legacyRecord();
+  }).catch(function(){return null});
+  if(session!==deviceSession)return;
+  if(stored){
+    try{localStorage.removeItem(key);localStorage.removeItem(legacySyncKey)}catch(error){}
+  }
+  var device=stored||legacyRecord();
+  session.tracked=session.queued=device.state;
+  session.base=device.base;
+  attendanceKey=key;
+  var view=structuredClone(session.tracked);
+  S={...view,subjects:Object.values(view.subjects)};
+  adoptAttendanceTheme();draw();
 }
 function canEditAttendance(){return Boolean(attendanceKey&&window.DonutAccount?.getUser())}
 function snapshot(state){
@@ -118,21 +223,57 @@ function snapshot(state){
     defaultTarget:state.defaultTarget
   }));
 }
+function normalizeSubject(id,subject,files){
+  if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||typeof subject?.name!=='string')return null;
+  return {
+      id:id,name:subject.name.slice(0,60),color:/^#[0-9a-f]{6}$/i.test(subject.color)?subject.color:COLORS[0],
+      target:attendanceGoal(subject.target),days:Array.isArray(subject.days)?subject.days.filter(function(d){return Number.isInteger(d)&&d>=0&&d<=6}):[],
+      slots:subject.slots||{},records:validAttendanceRecords(subject.records),files:files||[],
+      links:Array.isArray(subject.links)?subject.links.filter(function(link){return /^https?:\/\//i.test(link?.url)&&/^[a-zA-Z0-9_-]{1,80}$/.test(link?.id)}):[]
+  };
+}
+function validAttendanceRecords(records,strict){
+  if(records===undefined)return {};
+  if(!records||typeof records!=='object'||Array.isArray(records)){
+    if(strict)throw new Error('Invalid attendance records');
+    return {};
+  }
+  return Object.fromEntries(Object.entries(records).filter(function(entry){
+    var key=entry[0],status=entry[1];
+    var validKey=/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$/.test(key);
+    if(validKey){
+      var day=key.slice(0,10),date=new Date(day+'T00:00:00Z');
+      validKey=Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day;
+    }
+    var valid=validKey&&(status==='p'||status==='a'||status==='c');
+    if(!valid&&strict)throw new Error('Invalid attendance mark');
+    return valid;
+  }));
+}
 function applySnapshot(data){
   var files=new Map(S.subjects.map(function(subject){return [subject.id,subject.files||[]]}));
-  S.subjects=Object.entries(data.subjects).flatMap(function(entry){
-    var id=entry[0],subject=entry[1];
-    if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||typeof subject?.name!=='string')return [];
-    return [{
-      id:id,name:subject.name.slice(0,60),color:/^#[0-9a-f]{6}$/i.test(subject.color)?subject.color:COLORS[0],
-      target:Number(subject.target)||75,days:Array.isArray(subject.days)?subject.days.filter(function(d){return Number.isInteger(d)&&d>=0&&d<=6}):[],
-      slots:subject.slots||{},records:subject.records||{},files:files.get(id)||[],
-      links:Array.isArray(subject.links)?subject.links.filter(function(link){return /^https?:\/\//i.test(link?.url)&&/^[a-zA-Z0-9_-]{1,80}$/.test(link?.id)}):[]
-    }];
+  S.subjects=Object.entries(data.subjects).map(function(entry){
+    return normalizeSubject(entry[0],entry[1],files.get(entry[0]));
+  }).filter(Boolean);
+  S.defaultTarget=attendanceGoal(data.defaultTarget);
+  refresh();
+}
+function restoreAttendance(backup){
+  if(!Array.isArray(backup?.subjects))throw new Error('Invalid attendance backup');
+  var restored=new Map();
+  backup.subjects.forEach(function(subject){
+    var records=validAttendanceRecords(subject?.records,true);
+    var normalized=normalizeSubject(subject?.id,{...subject,records});
+    if(!normalized||restored.has(normalized.id))throw new Error('Invalid attendance subject');
+    restored.set(normalized.id,normalized);
   });
-  S.defaultTarget=Number(data.defaultTarget)||75;
-  persistAttendance();
-  draw();
+  if(!S.subjects.length)S.defaultTarget=attendanceGoal(backup.defaultTarget);
+  S.subjects.forEach(function(subject){
+    var previous=restored.get(subject.id);
+    restored.set(subject.id,previous?Object.assign({},subject,{records:{...previous.records,...subject.records}}):subject);
+  });
+  S.subjects=Array.from(restored.values());
+  S.sample=false;
 }
 function acctActions(){
   var user=window.DonutAccount?.getUser();
@@ -154,7 +295,7 @@ function acctActions(){
 function acctCard(){
   if(!signedInUser)return '<p><b>Sign in to save attendance</b></p><p class="meta">Your subjects, lecture times, and attendance will sync across devices.</p>'+
     '<button type="button" class="btn tint sm" data-donut-account="signin">Log in</button>';
-  var messages={pending:'Pending sync',syncing:'Syncing?',synced:'Synced',offline:'Offline ? changes are saved on this device',error:'Couldn?t sync. Your changes are saved on this device.'};
+  var messages={pending:'Pending sync',syncing:'Syncing?',synced:'Synced',offline:'Offline. Sync will resume when you reconnect.',error:'Could not sync. Try again when you are connected.'};
   var content='<p><b>'+esc(signedInUser.email||'Donut Studio account')+'</b></p>';
   if(syncStatus==='conflict'){
     var dates=syncConflicts.filter(function(path){return path[2]==='records'&&path[3]}).map(function(path){
@@ -175,20 +316,16 @@ function refreshAcct(){
 var cloudSync=window.createAttendanceSync({
   read:function(){return snapshot(S)},
   apply:applySnapshot,
-  switchUser:function(user){
-    closeLayer(true);
-    attendanceKey=user?KEY+':'+user.id:null;
-    S=(attendanceKey&&load(attendanceKey))||seed();
-    adoptAttendanceTheme();draw();
-  },
+  readDevice:readAttendanceDevice,
+  persistLocal:persistAttendance,
+  switchUser:switchAttendanceUser,
   onStatus:function(status,user,conflicts){
     var previous=syncStatus;
     syncStatus=status;signedInUser=user;syncConflicts=conflicts;refreshAcct();
     if(route().name!=='prefs'&&status!==previous&&status==='conflict'){
       toast('Open Settings to review your attendance sync.');
     }
-  },
-  storage:storage
+  }
 });
 window.addEventListener('donut-attendance-session',function(event){
   var sameUser=signedInUser&&event.detail.user&&signedInUser.id===event.detail.user.id;
@@ -224,8 +361,8 @@ $main.addEventListener('submit',async function(event){
 });
 
 function attendanceDataSummary(){
-  var rec=0,P=0,A=0;S.subjects.forEach(function(x){var t=stats(x);P+=t.p;A+=t.a;rec+=t.p+t.a+t.c});
-  var ov=P+A?Math.round(P/(P+A)*100)+'%':'–';
+  var total=overallAttendance();
+  var rec=total.total+total.c,ov=attendancePercent(total);
   function row(l,v){return '<div class="li" style="display:flex;justify-content:space-between;gap:12px"><span>'+l+'</span><b style="font-variant-numeric:tabular-nums">'+v+'</b></div>'}
   return '<section><div class="ghead">Your data</div><div class="group">'+row('Subjects',S.subjects.length)+row('Classes marked',rec)+row('Overall attendance',ov)+'</div></section>';
 }
@@ -236,21 +373,42 @@ function viewAccount(){
 }
 
 /* ---------- maths ---------- */
-function stats(s){var p=0,a=0,c=0;for(var k in s.records){var v=s.records[k];if(v==='p')p++;else if(v==='a')a++;else if(v==='c')c++}var t=p+a;return {p:p,a:a,c:c,total:t,pct:t?p/t*100:null}}
-function advice(s){return attendanceAdvice(stats(s),s.target)}
-function attendanceAdvice(x,T){
-  if(x.pct==null)return {text:'No classes marked yet',tone:'none'};
-  if(x.pct>=T){var skip=Math.floor(x.p*100/T-x.total+1e-9);return {text:skip>0?'On track. You can miss '+skip+' more class'+(skip===1?'':'es'):'On track. Don’t miss the next one',tone:'good'}}
-  if(T>=100)return {text:'Goal can’t be reached',tone:'bad'};
-  var need=Math.ceil((T*x.total-x.p*100)/(100-T)-1e-9);
-  return {text:'Attend the next '+need+' class'+(need===1?'':'es')+' to reach '+T+'%',tone:x.pct>=T-10?'warn':'bad'};
+function attendanceGoal(value){
+  return Math.min(100,Math.max(50,Math.round(Number(value)||75)));
 }
-function tone(pct,T){if(pct==null)return 'none';if(pct>=T)return 'good';return pct>=T-10?'warn':'bad'}
-function ring(pct,size,stroke,t,label){
+function attendanceTotals(p,a,c){
+  return {p:p,a:a,c:c,total:p+a,pct:p+a?100*p/(p+a):null};
+}
+function attendancePercent(x){
+  return x.total?Math.floor(10000*x.p/x.total)/100+'%':'–';
+}
+function stats(s){
+  var p=0,a=0,c=0;
+  Object.values(s.records).forEach(function(v){if(v==='p')p++;else if(v==='a')a++;else if(v==='c')c++});
+  return attendanceTotals(p,a,c);
+}
+function attendanceAdvice(x,T){
+  if(!x.total)return {text:'No classes marked yet',tone:'none'};
+  var margin=100*x.p-T*x.total;
+  if(margin>=0){
+    var skip=Math.floor(margin/T);
+    return {text:skip>0?'On track. You can miss '+skip+' more class'+(skip===1?'':'es'):'On track. Don’t miss the next one',tone:'good'};
+  }
+  if(T===100)return {text:'Goal can’t be reached',tone:'bad'};
+  var need=Math.ceil(-margin/(100-T));
+  return {text:'Attend the next '+need+' class'+(need===1?'':'es')+' to reach '+T+'%',tone:tone(x,T)};
+}
+function tone(x,T){
+  if(!x.total)return 'none';
+  if(100*x.p>=T*x.total)return 'good';
+  return 100*x.p>=(T-10)*x.total?'warn':'bad';
+}
+function ring(x,size,stroke,t,label){
+  var pct=x.pct;
   var r=42,c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct)),col=t==='none'?'var(--muted)':'var(--'+t+')';
   return '<div class="ring" style="width:'+size+'px;height:'+size+'px"><svg viewBox="0 0 100 100" width="'+size+'" height="'+size+'" aria-hidden="true"><circle cx="50" cy="50" r="'+r+'" fill="none" stroke="var(--track)" stroke-width="'+stroke+'"/>'+
     '<circle class="prog" cx="50" cy="50" r="'+r+'" fill="none" stroke-width="'+stroke+'" stroke-linecap="round" style="stroke:'+col+';stroke-dasharray:'+(c*v/100).toFixed(2)+' '+c.toFixed(2)+';opacity:'+(v>0?1:0)+'" transform="rotate(-90 50 50)"/>'+
-    '</svg><div class="txt" style="font-size:'+Math.round(size/4.2)+'px">'+(pct==null?'–':Math.round(pct)+'%')+(label?'<small>'+label+'</small>':'')+'</div></div>';
+    '</svg><div class="txt" style="font-size:'+Math.round(size/4.2)+'px">'+attendancePercent(x)+(label?'<small>'+label+'</small>':'')+'</div></div>';
 }
 function byId(id){for(var i=0;i<S.subjects.length;i++)if(S.subjects[i].id===id)return S.subjects[i];return null}
 function toast(m){clearTimeout(toast.t);clearTimeout(toast.t2);$toast.classList.remove('out');$toast.textContent=m;$toast.hidden=true;void $toast.offsetWidth;$toast.hidden=false;toast.t=setTimeout(function(){$toast.classList.add('out');toast.t2=setTimeout(function(){$toast.hidden=true;$toast.classList.remove('out')},260)},2200)}
@@ -258,9 +416,23 @@ function size(n){return n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.r
 function toMin(h,m,ap){if(ap==='pm'&&h<12)h+=12;if(ap==='am'&&h===12)h=0;return h*60+m}
 function guessMin(h,m){if(h>=13||h===0)return h*60+m;if(h>=7&&h<=11)return h*60+m;return (h===12?12:h+12)*60+m}
 function fmt12(min){var h=Math.floor(min/60)%24,m=min%60,ap=h>=12?'PM':'AM',hh=h%12||12;return hh+':'+(m<10?'0'+m:m)+' '+ap}
-function parseTimes(str){var re=/(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/gi,out=[],m;while(out.length<2&&(m=re.exec(str||''))){var h=+m[1],mi=m[2]?+m[2]:0;if(h>24||mi>59)continue;out.push({h:h,m:mi,ap:(m[3]||'').toLowerCase()})}return out}
+function parseTimes(str){
+  var parts=String(str||'').trim().split(/\s*[-–—]\s*/);
+  if(parts.length>2)return [];
+  var times=parts.map(function(part){
+    var m=/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/i.exec(part);
+    if(!m)return null;
+    var h=Number(m[1]),minute=Number(m[2]||0),ap=(m[3]||'').toLowerCase();
+    if(h>23||minute>59||(ap&&(h<1||h>12)))return null;
+    return {h:h,m:minute,ap:ap,military:!ap&&(h===0||h>12||m[1].startsWith('0'))};
+  });
+  return times.every(Boolean)?times:[];
+}
 function slotTimes(str){
   var p=parseTimes(str);if(!p.length)return null;
+  if(p.some(function(time){return time.military})&&!p.some(function(time){return time.ap})){
+    return [p[0].h*60+p[0].m,p[1]?p[1].h*60+p[1].m:null];
+  }
   var a=p[0],b=p[1],sa=a.ap?toMin(a.h,a.m,a.ap):null,sb=(b&&b.ap)?toMin(b.h,b.m,b.ap):null;
   if(sa==null){
     if(sb!=null){var c=[toMin(a.h,a.m,'am'),toMin(a.h,a.m,'pm')].filter(function(x){return sb-x>0&&sb-x<=480});sa=c.length?Math.max.apply(null,c):guessMin(a.h,a.m)}
@@ -272,6 +444,67 @@ function slotTimes(str){
 function startMin(t){if(Array.isArray(t))return Math.min.apply(null,t.map(startMin).concat(9999));var x=slotTimes(t);return x?x[0]:9999}
 function fmtSlot(t){if(Array.isArray(t))return t.slice().sort(function(a,b){return startMin(a)-startMin(b)}).map(fmtSlot).join(", ");var x=slotTimes(t);if(!x)return t||'';return x[1]!=null?fmt12(x[0])+' - '+fmt12(x[1]):fmt12(x[0])}
 function slotOf(s,d){return (s.slots&&s.slots[d])||''}
+function scheduledLectures(s,date){
+  var day=ymd(date),slot=slotOf(s,date.getDay());
+  var times=(Array.isArray(slot)?slot:[slot]).slice().sort(function(a,b){return startMin(a)-startMin(b)});
+  var seen=new Set();
+  return times.flatMap(function(time,i){
+    var minute=startMin(time);
+    if(seen.has(minute))return [];
+    seen.add(minute);
+    // Older records tracked one lecture per date. Associate that entry with the first slot.
+    var timedKey=lectureRecordKey(day,minute);
+    var key=minute===9999||(i===0&&s.records[day]&&!s.records[timedKey])?day:timedKey;
+    return [{key:key,time:time}];
+  });
+}
+function lectureRecordKey(day,minute){
+  return day+'T'+pad(Math.floor(minute/60))+':'+pad(minute%60);
+}
+function updateSubjectSchedule(subject,days,slots){
+  var now=new Date(),weekday=now.getDay();
+  var before=subject.days.includes(weekday)?scheduledLectures(subject,now):[];
+  var day=ymd(now),first=before[0];
+  if(first?.key===day&&subject.records[day]&&startMin(first.time)!==9999){
+    var timedKey=lectureRecordKey(day,startMin(first.time));
+    subject.records[timedKey]=subject.records[day];
+    delete subject.records[day];
+    first.key=timedKey;
+  }
+  subject.days=days;
+  subject.slots=slots;
+  if(!days.includes(weekday))return;
+  var after=scheduledLectures(subject,now);
+  var removed=before.filter(function(old){return !after.some(function(next){return next.key===old.key})});
+  var added=after.filter(function(next){return !before.some(function(old){return old.key===next.key})});
+  // After keeping unchanged slots, pair the remaining time corrections in schedule order.
+  removed.forEach(function(previous,index){
+    var next=added[index];
+    if(!next||!subject.records[previous.key]||subject.records[next.key])return;
+    subject.records[next.key]=subject.records[previous.key];
+    delete subject.records[previous.key];
+  });
+}
+function calendarLectures(s,date,recordKeys){
+  var lectures=scheduledLectures(s,date);
+  var scheduledKeys=new Set(lectures.map(function(lecture){return lecture.key}));
+  if(ymd(date)<ymd(new Date())&&recordKeys.some(function(key){return !scheduledKeys.has(key)}))lectures=[];
+  recordKeys.forEach(function(key){
+    if(lectures.some(function(lecture){return lecture.key===key}))return;
+    var minute=key.length===16?Number(key.slice(11,13))*60+Number(key.slice(14)):null;
+    lectures.push({key:key,time:minute===null?'':fmt12(minute)});
+  });
+  return lectures;
+}
+function recordsByDay(s){
+  var days=new Map();
+  Object.keys(s.records).forEach(function(key){
+    var day=key.slice(0,10);
+    if(!days.has(day))days.set(day,[]);
+    days.get(day).push(key);
+  });
+  return days;
+}
 function scheduleText(s){
   return s.days.slice().sort(function(a,b){return a-b}).map(function(d){
     var time=fmtSlot(slotOf(s,d));return DAYN[d]+(time?' '+time:'');
@@ -386,7 +619,7 @@ function openLectureClock(button){
 }
 
 /* ---------- AI timetable import ---------- */
-var imp={status:'idle',file:null,items:[],err:'',ctl:null};
+var imp={status:'idle',files:[],items:[],err:'',ctl:null};
 function cleanItems(arr){
   var out=[],map=new Map();
   if(!Array.isArray(arr))return out;
@@ -394,8 +627,9 @@ function cleanItems(arr){
     if(!it||typeof it.name!=='string')return;
     var name=it.name.replace(/\s+/g,' ').trim().slice(0,60);if(!name)return;
     var key=name.toLowerCase(),o=map.get(key);
-    if(!o){o={name:name,recognizedName:name,sourceLabels:[],slots:{},batch:it.batch===true,needsReview:true,keep:false};map.set(key,o);out.push(o)}
-    if(!it.needsReview){o.needsReview=false;o.keep=!o.batch}
+    if(!o){o={name:name,recognizedName:name,sourceLabels:[],slots:{},batch:it.batch===true,needsReview:false,keep:false};map.set(key,o);out.push(o)}
+    o.needsReview=o.needsReview||Boolean(it.needsReview);
+    o.keep=!o.batch&&!o.needsReview;
     if(typeof it.sourceLabel==='string'&&!o.sourceLabels.includes(it.sourceLabel))o.sourceLabels.push(it.sourceLabel);
     (Array.isArray(it.slots)?it.slots:[]).forEach(function(sl){
       if(!sl||!Number.isInteger(sl.day)||sl.day<0||sl.day>6)return;
@@ -408,25 +642,46 @@ function cleanItems(arr){
   return out.filter(function(o){return Object.keys(o.slots).length});
 }
 async function readTimetable(){
-  if(!imp.file||imp.status==='reading')return;
+  if(!imp.files.length||imp.status==='reading')return;
   var request=new AbortController();
   imp.status='reading';imp.err='';imp.ctl=request;renderImport();
   try{
-    var reader=await import('./attendance-timetable.mjs?v=6');
-    var result=await reader.readTimetableFile(imp.file,request.signal);
+    var result=await parseTimetableUpload(imp.files,request.signal);
     if(imp.ctl!==request||request.signal.aborted)return;
-    imp.items=cleanItems(result);imp.status='review';
+    imp.items=result;imp.status='review';
   }catch(error){
     if(imp.ctl!==request||request.signal.aborted)return;
     imp.status='error';
-    imp.err=/^(Choose a PDF|Unlock the PDF)/.test(error.message||'')?error.message:'Could not read this file. Check that it opens and try a clearer copy.';
+    imp.err=timetableError(error);
   }
   imp.ctl=null;
   renderImport();
 }
+async function parseTimetableUpload(files,signal,retry){
+  var list=Array.isArray(files)?files:[files];
+  if(list.some(function(file){return !file.size||file.size>20*1048576}))throw new Error('Choose PDF, JPG, PNG, WebP or CSV files up to 20 MB each.');
+  var reader=await import('./attendance-timetable.mjs?v=10');
+  var results=[];
+  for(var file of list){
+    signal.throwIfAborted();
+    try{
+      var detected=await reader.readTimetableFile(file,signal,{retry:retry});
+      if(!detected.length&&list.length>1)throw new Error('Could not read this file. Try a clearer copy or upload it separately.');
+      for(var subject of detected)results.push(subject);
+    }catch(error){
+      signal.throwIfAborted();
+      if(list.length===1)throw error;
+      throw new Error(timetableError(error)+' File: '+file.name,{cause:error});
+    }
+  }
+  return cleanItems(results);
+}
+function timetableError(error){
+  return /^(Choose|Unlock the PDF|Could not read this file)/.test(error.message||'')?error.message:'Could not read this file. Try the original PDF or a clearer photo.';
+}
 function resetImport(){
   if(imp.ctl)imp.ctl.abort();
-  imp={status:'idle',file:null,items:[],err:'',ctl:null};
+  imp={status:'idle',files:[],items:[],err:'',ctl:null};
 }
 function importSubjectRow(it,i,expanded){
   var days=Object.keys(it.slots).map(Number);
@@ -452,28 +707,58 @@ function updateImportSchedule(row){
   row.querySelector('summary').textContent=schedule.join(' · ')||'Set days and times';
 }
 function renderImport(){
-  var h='<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Import timetable"><h2 style="margin-bottom:4px">Import timetable</h2>';
+  var h='<div class="overlay" data-act="closemodal-bg"><div class="modal import-modal" role="dialog" aria-modal="true" aria-label="Import timetable"><h2 style="margin-bottom:4px">Import timetable</h2>';
+  var help='<p class="meta import-help">Having trouble importing your timetable? <a href="mailto:meetdonutsupport@gmail.com?subject=Donut%20Attendance%20timetable%20import">Send me your timetable</a> and I’ll help set it up. Attach the original file to your email.</p>';
+  if(imp.files.length&&(imp.status==='error'||(imp.status==='review'&&(!imp.items.length||imp.items.some(function(item){return item.needsReview}))))){
+    help='<p class="import-help"><button type="button" class="btn tint" data-act="impchat">Retry in Donut AI</button></p>'+help;
+  }
   if(imp.status==='idle'||imp.status==='error'){
-    h+='<p class="meta" style="margin-bottom:14px">Upload a JPG, PNG, or PDF of your weekly timetable. Review the detected subjects, days, and times before adding them.</p>';
+    h+='<p class="meta" style="margin-bottom:14px">Upload the original timetable PDF if you have it, or use a clear JPG, PNG or WebP image. You can also upload a CSV with Day, Subject and Time columns. Review the detected subjects, days, and times before adding them.</p>';
     if(imp.status==='error')h+='<p class="tone-bad" style="margin-bottom:12px;font-weight:600">'+esc(imp.err)+'</p>';
-    h+='<div class="card"><label class="lbl" for="imp-file">Timetable file</label><div style="margin-top:8px"><input id="imp-file" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"></div></div>';
+    h+='<div class="card"><label class="lbl" for="imp-file">Timetable files</label><div style="margin-top:8px"><input id="imp-file" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.csv,image/jpeg,image/png,image/webp,application/pdf,text/csv"></div></div>'+help;
     h+='<div class="acts" style="margin-top:14px"><button class="btn" data-act="closemodal">Cancel</button></div>';
   }else if(imp.status==='reading'){
-    h+='<div class="empty"><div class="spin" role="status" aria-label="Reading"></div><h2>Reading your timetable…</h2><p class="meta">Reading '+esc(imp.file.name)+'</p><button class="btn" data-act="stopread">Stop</button></div>';
+    h+='<div class="empty"><div class="spin" role="status" aria-label="Reading"></div><h2>Reading your timetable…</h2><p class="meta">'+(imp.files.length===1?esc(imp.files[0].name):imp.files.length+' files')+'</p><button class="btn" data-act="stopread">Stop</button></div>';
   }else{
     var n=importCount();
     var hasUntimedDays=imp.items.some(function(item){return Object.values(item.slots).some(function(times){return !times.length})});
     h+='<p class="meta" style="margin-bottom:12px">'+(!imp.items.length?'No subjects detected. Try a clearer file or enter the subjects below.':
-      (imp.items.some(function(item){return item.batch})?'Tick the practicals for your batch. ':'')+'Open a schedule to correct its days and times.')+'</p>'+
-      (hasUntimedDays?'<p class="meta" style="margin-bottom:12px">Some classes have a period number without a clock time. You can add their times before saving.</p>':'')+
+      (imp.items.some(function(item){return item.batch})?'Tick the practicals for your batch. ':'')+'Open a schedule to correct its days and times. Imported schedules replace the schedule for matching subjects and keep attendance marks.')+'</p>'+
+      (imp.items.some(function(item){return item.needsReview})?'<p class="meta tone-warn" style="margin-bottom:12px">Unclear subjects are unchecked. Correct their names before selecting them.</p>':'')+
+      (hasUntimedDays?'<p class="meta" style="margin-bottom:12px">Some classes are missing times. You can add their times before saving.</p>':'')+
       '<div class="group" id="imp-subjects">'+imp.items.map(function(item,i){return importSubjectRow(item,i,false)}).join('')+'</div>'+
-      '<div class="acts" style="margin-top:14px"><div class="seg-row"><button class="btn" data-act="impreset">Try another file</button>'+
+      help+
+      '<div class="acts import-actions"><div class="seg-row"><button class="btn" data-act="impreset">Try another file</button>'+
       '<button class="btn tint" data-act="impnew">Add missing subject</button></div><button class="btn primary" id="imp-add" data-act="impadd"'+(n?'':' disabled')+'>'+importCountLabel(n)+'</button></div>';
   }
   h+='</div></div>';
   showLayer(h);
 }
 function openImport(){resetImport();renderImport()}
+function matchingSubject(item){
+  var name=item.name.trim().toLowerCase();
+  var exact=S.subjects.find(function(s){return s.name.trim().toLowerCase()===name});
+  if(exact||item.name.trim()!==item.recognizedName)return exact;
+  var matchKey=function(text){return text.toLowerCase().replace(/0/g,'o').replace(/1/g,'i').replace(/[^a-z0-9]/g,'')};
+  var codes=new Set(item.sourceLabels.filter(function(label){return /^[a-z0-9 ]{2,12}$/i.test(label)}).map(matchKey));
+  var matches=S.subjects.filter(function(s){return codes.has(matchKey(s.name))});
+  if(matches.length===1)return matches[0];
+}
+function applyTimetable(kept){
+  if(S.sample){S.subjects=[];S.sample=false}
+  var added=0,merged=0;
+  kept.forEach(function(item){
+    var existing=matchingSubject(item),days=Object.keys(item.slots).map(Number).sort(function(a,b){return a-b});
+    if(existing){
+      if(days.length)updateSubjectSchedule(existing,days,item.slots);
+      merged++;
+    }else{
+      S.subjects.push({id:uid(),name:item.name.trim(),color:COLORS[S.subjects.length%COLORS.length],target:S.defaultTarget,days:days,slots:item.slots,records:{},links:[],files:[]});
+      added++;
+    }
+  });
+  return {added:added,merged:merged};
+}
 function addImported(){
   for(var row of $layer.querySelectorAll('[data-import-subject]')){
     var item=imp.items[+row.getAttribute('data-import-subject')];
@@ -482,34 +767,51 @@ function addImported(){
   }
   var kept=imp.items.filter(function(i){return i.keep&&i.name.trim()});
   if(!kept.length)return;
-  if(S.sample){S.subjects=[];S.sample=false}
-  var added=0,merged=0;
-  kept.forEach(function(it){
-    var nm=it.name.trim().toLowerCase();
-    var ex=S.subjects.find(function(s){return s.name.trim().toLowerCase()===nm});
-    if(!ex&&it.name.trim()===it.recognizedName){
-      var matchKey=function(name){return name.toLowerCase().replace(/0/g,'o').replace(/1/g,'i').replace(/[^a-z0-9]/g,'')};
-      var codes=new Set(it.sourceLabels.filter(function(label){return /^[a-z0-9 ]{2,12}$/i.test(label)}).map(matchKey));
-      var matches=S.subjects.filter(function(s){return codes.has(matchKey(s.name))});
-      if(matches.length===1)ex=matches[0];
-    }
-    var days=Object.keys(it.slots).map(Number);
-    if(ex){
-      ex.slots=ex.slots||{};
-      days.forEach(function(d){if(ex.days.indexOf(d)<0)ex.days.push(d);if(it.slots[d].length)ex.slots[d]=it.slots[d]});
-      merged++;
-    }else{
-      var sl={};days.forEach(function(d){sl[d]=it.slots[d]});
-      S.subjects.push({id:uid(),name:it.name.trim(),color:COLORS[S.subjects.length%COLORS.length],target:S.defaultTarget,days:days.sort(function(a,b){return a-b}),slots:sl,records:{},links:[],files:[]});
-      added++;
-    }
-  });
+  var result=applyTimetable(kept);
   save();closeLayer();
   location.hash==='#subjects'?render():(location.hash='#subjects');
-  toast(added+' added'+(merged?', '+merged+' updated':''));
+  toast(result.added+' added'+(result.merged?', '+result.merged+' updated':''));
 }
+window.DonutAttendanceTimetable={
+  canImport:canEditAttendance,
+  async upload(files,signal){
+    var session=deviceSession;
+    if(!canEditAttendance())return {message:'Sign in to add timetable subjects to Attendance.'};
+    try{
+      var items=await parseTimetableUpload(files,signal,true);
+      signal.throwIfAborted();
+      if(session!==deviceSession||!canEditAttendance())return {message:'Your Attendance account changed. Upload the timetable again.'};
+      if(!items.length)return {message:'I couldn’t detect subjects in this timetable. Try the original PDF or a clearer photo.',support:true};
+      var requiresReview=items.some(function(item){
+        return !item.keep||matchingSubject(item)||Object.values(item.slots).some(function(times){
+          return !times.length||times.some(function(time){return !slotTimes(time)});
+        });
+      });
+      if(requiresReview){
+        return {
+          message:'I found '+items.length+' subject'+(items.length===1?'':'s')+'. Review uncertain names, missing times, lab batches or matches with your existing subjects before saving.',
+          review:function(){
+            if(session!==deviceSession||!canEditAttendance())return false;
+            resetImport();
+            imp.items=items;imp.status='review';renderImport();
+            return true;
+          }
+        };
+      }
+      var count=applyTimetable(items).added;
+      refresh();
+      var saved=await save();
+      return saved
+        ? {message:'Added '+count+' subject'+(count===1?'':'s')+' with days and times to Donut Attendance.',added:true}
+        : {message:'Added the subjects on this page, but the device couldn’t save them. Keep the page open until Attendance syncs.'};
+    }catch(error){
+      signal.throwIfAborted();
+      return {message:timetableError(error),support:true};
+    }
+  }
+};
 function importCard(onToday){
-  return '<div class="group'+(onToday?' today-import':'')+'"><button class="sr" data-act="import" style="align-items:center"><span class="ai" style="padding:0">'+SPARK+'<span class="tx"><b>Import timetable with AI</b><span class="meta">Detect subjects and class times from a JPG, PNG, or PDF.</span></span></span><span class="desktop-only attendance-import-formats" aria-hidden="true"><span>PDF</span><span>JPG</span><span>PNG</span></span>'+CHEV+'</button></div>';
+  return '<div class="group'+(onToday?' today-import':'')+'"><button class="sr" data-act="import" style="align-items:center"><span class="ai" style="padding:0">'+SPARK+'<span class="tx"><b>Import timetable with AI</b><span class="meta">Detect subjects and class times from a PDF, image or CSV.</span></span></span><span class="desktop-only attendance-import-formats" aria-hidden="true"><span>PDF</span><span>JPG</span><span>PNG</span><span>WebP</span></span>'+CHEV+'</button></div>';
 }
 
 /* ---------- views ---------- */
@@ -576,37 +878,47 @@ var homeTab='today';
 function syncHome(r){if(r.name==='subjects')homeTab='all';else if(r.name==='today')homeTab='today'}
 
 function subjectList(){
-  var order=S.subjects.slice().sort(function(a,b){var pa=stats(a).pct,pb=stats(b).pct;return (pa==null?101:pa-a.target)-(pb==null?101:pb-b.target)});
-  return '<div class="group">'+order.map(function(s){
-    var x=stats(s),ad=advice(s),tn=tone(x.pct,s.target);
-    return '<div class="li" style="padding:0"><button class="sr" data-act="open" data-id="'+s.id+'">'+ring(x.pct,52,11,tn)+'<span class="info"><b>'+esc(s.name)+'</b>'+(s.days.length?'<span class="meta">'+esc(scheduleText(s))+'</span>':'')+'<span class="meta">'+x.p+' of '+x.total+' attended · goal '+s.target+'%</span><span class="meta tone-'+ad.tone+'">'+esc(ad.text)+'</span></span>'+CHEV+'</button></div>';
+  var order=S.subjects.map(function(s){
+    var x=stats(s);
+    return {subject:s,stats:x,margin:x.total?x.pct-s.target:101};
+  }).sort(function(a,b){return a.margin-b.margin});
+  return '<div class="group">'+order.map(function(item){
+    var s=item.subject,x=item.stats,ad=attendanceAdvice(x,s.target),tn=ad.tone;
+    return '<div class="li" style="padding:0"><button class="sr" data-act="open" data-id="'+s.id+'">'+ring(x,52,11,tn)+'<span class="info"><b>'+esc(s.name)+'</b>'+(s.days.length?'<span class="meta">'+esc(scheduleText(s))+'</span>':'')+'<span class="meta">'+x.p+' of '+x.total+' attended · goal '+s.target+'%</span><span class="meta tone-'+ad.tone+'">'+esc(ad.text)+'</span></span>'+CHEV+'</button></div>';
   }).join('')+'</div>';
 }
 
 function overallAttendance(){
-  var p=0,a=0;
-  S.subjects.forEach(function(s){var x=stats(s);p+=x.p;a+=x.a});
-  return {p:p,a:a,total:p+a,pct:p+a?p/(p+a)*100:null};
+  var p=0,a=0,c=0;
+  S.subjects.forEach(function(s){var x=stats(s);p+=x.p;a+=x.a;c+=x.c});
+  return attendanceTotals(p,a,c);
 }
 function attendanceGauge(total){
   var pct=total.pct,target=S.defaultTarget;
-  var label=pct==null?'No attendance recorded':pct>=target?'At or above your '+target+'% goal':'Below your '+target+'% goal';
+  var label=pct==null?'No attendance recorded':tone(total,target)==='good'?'At or above your '+target+'% goal':'Below your '+target+'% goal';
   var note=pct==null?'Mark a class to see your progress.':attendanceAdvice(total,target).text;
   return '<section class="group attendance-dashboard-card"><h2>Overall Attendance</h2>'+
-    '<p class="tone-'+tone(pct,target)+' attendance-gauge-status">'+label+'</p>'+
+    '<p class="tone-'+tone(total,target)+' attendance-gauge-status">'+label+'</p>'+
     '<div class="attendance-gauge"><svg viewBox="0 0 160 92" aria-hidden="true">'+
     '<path class="attendance-gauge-track" d="M 15 80 A 65 65 0 0 1 145 80" pathLength="100"/>'+
     (pct===null?'':'<path class="attendance-gauge-value" d="M 15 80 A 65 65 0 0 1 145 80" pathLength="100" stroke-dasharray="'+pct+' 100"/>')+
-    '</svg><strong>'+(pct==null?'–':Math.round(pct)+'%')+'</strong></div>'+
+    '</svg><strong>'+attendancePercent(total)+'</strong></div>'+
     '<p class="meta">'+note+'</p>'+(pct==null?'':'<p class="meta">'+total.p+' present · '+total.a+' absent</p>')+'</section>';
 }
 function attendanceWeek(now){
   var today=ymd(now),monday=new Date(now);
+  var records=S.subjects.map(function(s){return {subject:s,days:recordsByDay(s)}});
   monday.setDate(now.getDate()-(now.getDay()+6)%7);
   var days=Array.from({length:7},function(_,i){
     var date=new Date(monday);date.setDate(monday.getDate()+i);
     var key=ymd(date),p=0,a=0;
-    S.subjects.forEach(function(s){if(s.records[key]==='p')p++;if(s.records[key]==='a')a++});
+    records.forEach(function(item){
+      (item.days.get(key)||[]).forEach(function(recordKey){
+        var status=item.subject.records[recordKey];
+        if(status==='p')p++;
+        if(status==='a')a++;
+      });
+    });
     var label=DAYN[date.getDay()]+' '+date.getDate()+' '+MONTHS[date.getMonth()]+': '+p+' present, '+a+' absent';
     return '<li title="'+label+'" aria-label="'+label+'"'+(key===today?' aria-current="date"':'')+'><span aria-hidden="true">'+DAYN[date.getDay()][0]+'</span>'+
       '<span class="attendance-week-dots" aria-hidden="true">'+(p?'<i class="present"></i>':'')+(a?'<i class="absent"></i>':'')+'</span></li>';
@@ -620,29 +932,33 @@ function viewAnalytics(){
 }
 
 function viewHome(){
-  var now=new Date(),t=ymd(now),wd=now.getDay(),total=overallAttendance();
-  var P=total.p,A=total.a,ov=total.pct,T=S.defaultTarget,ot=tone(ov,T),isToday=homeTab==='today';
+  var now=new Date(),wd=now.getDay(),total=overallAttendance();
+  var P=total.p,A=total.a,ov=total.pct,T=S.defaultTarget,ot=tone(total,T),isToday=homeTab==='today';
   var date='<p class="sub">'+DAYN[wd]+', '+now.getDate()+' '+MONTHS[now.getMonth()]+' '+now.getFullYear()+'</p>';
   var heading=!isToday?'<div><h1>Subjects</h1>'+date+'</div>':
     '<div class="attendance-heading"><h1><span class="attendance-mobile-title">Donut Attendance</span><span class="desktop-only attendance-desktop-title">Today’s Class</span></h1>'+
     '<a class="attendance-website" href="./">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
-  var h=heading+banner()+installBanner(isToday)+(isToday?'<aside class="desktop-only attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'');
+  var h=heading+banner()+installBanner(isToday);
+  var overview=isToday?'<aside class="attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'';
   if(!S.subjects.length){return h+importCard(isToday)+'<div class="group today-schedule"><div class="empty"><h2>No subjects yet</h2><p>'+
     (attendanceKey?'Add your first subject to start tracking attendance.':'Sign in to save your timetable and attendance.')+
-    '</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'}
-  var sch=S.subjects.filter(function(s){return s.days.indexOf(wd)>=0}).sort(function(a,b){return startMin(slotOf(a,wd))-startMin(slotOf(b,wd))});
-  var marked=sch.filter(function(s){return s.records[t]}).length;
-  h+='<div class="group hero'+(isToday?' today-summary':'')+'">'+ring(ov,124,9,ot,'overall')+'<div class="stats"><h2>'+(ov==null?'Nothing marked yet':Math.round(ov)+'% attendance')+'</h2><p class="meta">Across '+S.subjects.length+' subject'+(S.subjects.length===1?'':'s')+'. Goal '+T+'%.</p><div class="pills"><span class="pill"><span class="dot" style="background:var(--good)"></span>'+P+' present</span><span class="pill"><span class="dot" style="background:var(--bad)"></span>'+A+' absent</span>'+(sch.length?'<span class="pill">'+marked+' of '+sch.length+' marked today</span>':'')+'</div></div></div>';
-  function row(s){
-      var st=s.records[t],x=stats(s),tm=slotOf(s,wd);
+    '</p><button class="btn primary" data-act="addsub">Add subject</button></div></div>'+overview}
+  var sch=S.subjects.filter(function(s){return s.days.includes(wd)}).flatMap(function(s){
+    var summary=stats(s);
+    return scheduledLectures(s,now).map(function(lecture){return {subject:s,summary:summary,lecture:lecture}});
+  }).sort(function(a,b){return startMin(a.lecture.time)-startMin(b.lecture.time)});
+  var marked=sch.filter(function(item){return item.subject.records[item.lecture.key]}).length;
+  h+='<div class="group hero'+(isToday?' today-summary':'')+'">'+ring(total,124,9,ot,'overall')+'<div class="stats"><h2>'+(ov==null?'Nothing marked yet':attendancePercent(total)+' attendance')+'</h2><p class="meta">Across '+S.subjects.length+' subject'+(S.subjects.length===1?'':'s')+'. Goal '+T+'%.</p><div class="pills"><span class="pill"><span class="dot" style="background:var(--good)"></span>'+P+' present</span><span class="pill"><span class="dot" style="background:var(--bad)"></span>'+A+' absent</span>'+(sch.length?'<span class="pill">'+marked+' of '+sch.length+' marked today</span>':'')+'</div></div></div>';
+  function row(item){
+      var s=item.subject,x=item.summary,tm=item.lecture.time,key=item.lecture.key,st=s.records[key];
       return '<div class="li cls"><div class="top"><span class="dot" style="background:'+s.color+'"></span><b>'+esc(s.name)+'</b>'+(tm?'<span class="t">'+esc(fmtSlot(tm))+'</span>':'')+'</div>'+
-        '<div class="segc m" style="--i:'+(st?{p:0,a:1,c:2}[st]:0)+';--ic:'+(st?{p:'var(--good)',a:'var(--bad)',c:'var(--muted)'}[st]:'var(--good)')+';--o:'+(st?1:0)+'" role="group" aria-label="Mark '+esc(s.name)+'">'+
-        ['p','a','c'].map(function(k){return '<button class="'+k+(st===k?' on':'')+'" aria-pressed="'+(st===k)+'" data-act="mark" data-id="'+s.id+'" data-st="'+k+'">'+{p:'Present',a:'Absent',c:'Cancelled'}[k]+'</button>'}).join('')+'</div>'+
-        '<span class="meta">'+(x.pct==null?'No classes marked':Math.round(x.pct)+'% · '+x.p+' of '+x.total+' attended')+'</span></div>';
+        '<div class="segc m" style="--i:'+(st?{p:0,a:1,c:2}[st]:0)+';--ic:'+(st?{p:'var(--good)',a:'var(--bad)',c:'var(--muted)'}[st]:'var(--good)')+';--o:'+(st?1:0)+'" role="group" aria-label="Mark '+esc(s.name+(tm?' '+fmtSlot(tm):''))+'">'+
+        ['p','a','c'].map(function(k){return '<button class="'+k+(st===k?' on':'')+'" aria-pressed="'+(st===k)+'" data-act="mark" data-id="'+s.id+'" data-date="'+key+'" data-st="'+k+'">'+{p:'Present',a:'Absent',c:'Cancelled'}[k]+'</button>'}).join('')+'</div>'+
+        '<span class="meta">'+(x.pct==null?'No classes marked':attendancePercent(x)+' · '+x.p+' of '+x.total+' attended')+'</span></div>';
   }
   if(isToday){
     h+=sch.length?'<section class="today-schedule"><div class="ghead"><span class="attendance-mobile-title">Today’s Class</span><span class="desktop-only attendance-desktop-title">Subject Schedule</span></div><div class="group attendance-schedule-grid">'+sch.map(row).join('')+'<button class="desktop-only attendance-add-card" data-act="addsub">+ Add subject</button></div><p class="gfoot">Had an extra class? Open the subject and tap today’s date.</p></section>':'<div class="group today-schedule"><div class="empty"><h2>No classes today</h2><p>Nothing is scheduled for '+DAYN[wd]+'. Open Subjects to see your attendance.</p><button class="desktop-only btn primary" data-act="addsub">Add subject</button></div></div>';
-    h+=importCard(true);
+    h+=importCard(true)+overview;
   }else{
     h+=importCard()+'<section><div class="head" style="margin:0 0 7px 16px;align-items:center"><div class="ghead" style="margin:0">All subjects</div><button class="btn sm" data-act="addsub">Add</button></div>'+subjectList()+'</section>';
   }
@@ -651,10 +967,10 @@ function viewHome(){
 
 function viewSubject(id){
   var s=byId(id);if(!s)return '<div class="group"><div class="empty"><p>Subject not found.</p><a class="btn" href="#subjects">Back to subjects</a></div></div>';
-  var x=stats(s),ad=advice(s),t=tone(x.pct,s.target);
+  var x=stats(s),ad=attendanceAdvice(x,s.target),t=tone(x,s.target);
   var days=scheduleText(s);
   var h='<a class="back" href="#subjects">‹ Subjects</a>'+
-    '<div class="group hero">'+ring(x.pct,124,9,t)+'<div class="stats"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:'+s.color+'"></span><h1 style="font-size:1.6rem;overflow-wrap:anywhere">'+esc(s.name)+'</h1></div><p class="tone-'+ad.tone+'" style="font-weight:600">'+esc(ad.text)+'</p><p class="meta">Goal '+s.target+'% · '+(days?esc(days):'No fixed days')+'</p><div><button class="btn sm tint" data-act="editsub" data-id="'+s.id+'">Edit subject</button></div></div></div>'+
+    '<div class="group hero">'+ring(x,124,9,t)+'<div class="stats"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:'+s.color+'"></span><h1 style="font-size:1.6rem;overflow-wrap:anywhere">'+esc(s.name)+'</h1></div><p class="tone-'+ad.tone+'" style="font-weight:600">'+esc(ad.text)+'</p><p class="meta">Goal '+s.target+'% · '+(days?esc(days):'No fixed days')+'</p><div><button class="btn sm tint" data-act="editsub" data-id="'+s.id+'">Edit subject</button></div></div></div>'+
     '<div class="facts"><div class="fact"><b>'+x.p+'</b><span>Present</span></div><div class="fact"><b>'+x.a+'</b><span>Absent</span></div><div class="fact"><b>'+x.c+'</b><span>Cancelled</span></div><div class="fact"><b>'+x.total+'</b><span>Counted</span></div></div>'+
     '<div class="segc two pill" style="--i:'+(tab==='attendance'?0:1)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="tablist"><button role="tab" aria-selected="'+(tab==='attendance')+'" data-act="tab" data-tab="attendance">Attendance</button><button role="tab" aria-selected="'+(tab==='files')+'" data-act="tab" data-tab="files">Files and links</button></div>';
   h+=tab==='attendance'?calendar(s):filesPane(s);
@@ -663,15 +979,32 @@ function viewSubject(id){
 
 function calendar(s){
   var first=new Date(cal.y,cal.m,1),days=new Date(cal.y,cal.m+1,0).getDate(),ts=ymd(new Date());
+  var records=recordsByDay(s);
   var h='<div class="group" style="padding:16px"><div class="cal-h"><button class="btn sm tint" data-act="calprev" aria-label="Previous month">‹</button><h2>'+MONTHS[cal.m]+' '+cal.y+'</h2><button class="btn sm tint" data-act="calnext" aria-label="Next month">›</button></div><div class="cal">';
   DAYL.forEach(function(d,i){h+='<div class="wd" aria-label="'+DAYN[i]+'">'+d+'</div>'});
   for(var i=0;i<first.getDay();i++)h+='<button class="day blank" tabindex="-1" aria-hidden="true"></button>';
   for(var d=1;d<=days;d++){
-    var dt=new Date(cal.y,cal.m,d),k=ymd(dt),st=s.records[k],fut=k>ts;
-    h+='<button class="day'+(st?' '+st:'')+(s.days.indexOf(dt.getDay())>=0?' sch':'')+(k===ts?' today':'')+'"'+(fut?' disabled':'')+' data-act="cal" data-id="'+s.id+'" data-date="'+k+'" aria-label="'+d+' '+MONTHS[cal.m]+(st?', '+{p:'present',a:'absent',c:'cancelled'}[st]:', not marked')+'">'+d+'</button>';
+    var dt=new Date(cal.y,cal.m,d),k=ymd(dt),fut=k>ts;
+    var lectures=calendarLectures(s,dt,records.get(k)||[]);
+    var statuses=lectures.map(function(lecture){return s.records[lecture.key]}).filter(Boolean);
+    var st=statuses.length===lectures.length&&statuses.every(function(status){return status===statuses[0]})?statuses[0]:null;
+    var label=lectures.length>1?', '+statuses.length+' of '+lectures.length+' marked':st?', '+{p:'present',a:'absent',c:'cancelled'}[st]:', not marked';
+    h+='<button class="day'+(st?' '+st:'')+(s.days.includes(dt.getDay())?' sch':'')+(k===ts?' today':'')+'"'+(fut?' disabled':'')+' data-act="cal" data-id="'+s.id+'" data-date="'+k+'" aria-label="'+d+' '+MONTHS[cal.m]+label+'">'+d+'</button>';
   }
-  h+='</div><div class="legend"><span><span class="dot" style="background:var(--good)"></span>Present</span><span><span class="dot" style="background:var(--bad)"></span>Absent</span><span><span class="dot" style="background:var(--muted)"></span>Cancelled</span><span><span class="dot" style="background:var(--surface2)"></span>Class day</span></div></div><p class="gfoot" style="margin-top:-12px">Tap a date to cycle present, absent, cancelled, then clear. Cancelled classes don’t count.</p>';
+  h+='</div><div class="legend"><span><span class="dot" style="background:var(--good)"></span>Present</span><span><span class="dot" style="background:var(--bad)"></span>Absent</span><span><span class="dot" style="background:var(--muted)"></span>Cancelled</span><span><span class="dot" style="background:var(--surface2)"></span>Class day</span></div></div><p class="gfoot" style="margin-top:-12px">Tap a date to cycle its status or edit multiple lectures. Cancelled classes don’t count.</p>';
   return h;
+}
+
+function editDayAttendance(s,day,lectures){
+  var rows=lectures.map(function(lecture){
+    var options=[['','Not marked'],['p','Present'],['a','Absent'],['c','Cancelled']];
+    return '<label class="li item"><span>'+esc(fmtSlot(lecture.time)||'Class without a time')+'</span>'+
+      '<select data-attendance-record="'+esc(lecture.key)+'" data-id="'+s.id+'">'+options.map(function(option){
+        return '<option value="'+option[0]+'"'+((s.records[lecture.key]||'')===option[0]?' selected':'')+'>'+option[1]+'</option>';
+      }).join('')+'</select></label>';
+  }).join('');
+  showLayer('<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Edit attendance">'+
+    '<h2>'+day+'</h2><div class="group">'+rows+'</div><div class="acts"><button class="btn primary" data-act="closemodal">Done</button></div></div></div>');
 }
 
 function filesPane(s){
@@ -687,7 +1020,7 @@ function filesPane(s){
 }
 
 function goalSlider(id,value){
-  value=Math.min(100,Math.max(50,Number(value)||75));
+  value=attendanceGoal(value);
   return '<input id="'+id+'" class="goal-range" type="range" min="50" max="100" step="0.1" value="'+value+'" style="--goal-progress:'+((value-50)*2)+'%" aria-valuetext="'+value+'%"'+(!attendanceKey?' disabled':'')+'>';
 }
 function showGoalValue(slider){
@@ -701,10 +1034,10 @@ function viewPrefs(){
   return '<div><h1>Settings</h1><p class="sub">Manage your timetable, appearance, and attendance data.</p></div>'+
   '<section><div class="ghead">Attendance sync</div><div class="group"><div class="li" id="attendance-sync-settings">'+acctCard()+'</div></div></section>'+attendanceDataSummary()+
 
-  '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Attendance goal for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label>'+goalSlider('p-target',S.defaultTarget)+'</div></div>'+
+  '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Overall attendance goal and default for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label>'+goalSlider('p-target',S.defaultTarget)+'</div></div>'+
   '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(selectedTheme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(selectedTheme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+
-  '<section><div class="ghead">Backup</div><div class="group"><div class="li"><p class="meta" style="margin-bottom:12px">Copy your data as text to move it to another browser or phone. Attached files are not included.</p><div class="seg-row" style="margin-bottom:12px"><button class="btn tint" data-act="backup">Copy backup</button><button class="btn tint" data-act="restore">Restore from text</button></div><textarea id="p-text" placeholder="Backup text appears here. To restore, paste it here and press Restore from text." aria-label="Backup text"></textarea></div></div></section>'+
-  '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Removes every subject, record, link and file from this browser.</p></section>';
+  '<section><div class="ghead">Backup</div><div class="group"><div class="li"><p class="meta" style="margin-bottom:12px">Copy your attendance as text to move it to another browser or phone. Restoring adds missing records and keeps current marks. Attached files are not included.</p><div class="seg-row" style="margin-bottom:12px"><button class="btn tint" data-act="backup">Copy backup</button><button class="btn tint" data-act="restore">Restore from text</button></div><textarea id="p-text" placeholder="Backup text appears here. To restore, paste it here and press Restore from text." aria-label="Backup text"></textarea></div></div></section>'+
+  '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Deletes all subjects, attendance records and links from your Donut account and removes attached files from this device.</p></section>';
 }
 
 function subjectForm(s){
@@ -732,10 +1065,17 @@ function go(fn,mode){
   try{activeTransition=document.startViewTransition(fn);activeTransition.finished.then(clear,clear)}catch(e){clear();fn()}
 }
 function render(){go(function(){draw()},'fade')}
+var layerOpener=null;
+var layerBackground=$layer.previousElementSibling;
 function closeLayer(now){
   if(lectureClock.open)lectureClock.close();
   resetImport();
   var o=$layer.firstElementChild;
+  if(layerOpener){
+    layerBackground.inert=false;
+    if(layerOpener.isConnected)layerOpener.focus({preventScroll:true});
+    layerOpener=null;
+  }
   if(!o||now||reduced()){$layer.innerHTML='';return}
   if(o.classList.contains('out'))return;
   o.classList.add('out');
@@ -743,9 +1083,14 @@ function closeLayer(now){
 }
 function showLayer(h){
   var cur=$layer.firstElementChild,was=!!cur&&!cur.classList.contains('out');
+  if(!was)layerOpener=document.activeElement;
   $layer.innerHTML=h;
   var o=$layer.firstElementChild;if(o&&!was)o.classList.add('enter');
   else if(o&&!reduced()){var mm=o.querySelector('.modal');if(mm)mm.classList.add('swap')}
+  var dialog=o.querySelector('[role="dialog"]')||o;
+  dialog.tabIndex=-1;
+  layerBackground.inert=true;
+  dialog.focus({preventScroll:true});
 }
 var desktopTabs=document.querySelector('.attendance-tab-group');
 function positionDesktopTab(){
@@ -840,16 +1185,32 @@ function hydrate(){
   $main.querySelectorAll('a[data-fa]').forEach(function(a){furl(a.getAttribute('data-fa')).then(function(u){if(u)a.href=u})});
 }
 function cycle(v){return v===undefined?'p':v==='p'?'a':v==='a'?'c':undefined}
+function setAttendance(subject,key,status){
+  if(status)subject.records[key]=status;
+  else delete subject.records[key];
+  save();
+  refresh();
+}
 
 /* ---------- events ---------- */
-var attendanceActions=new Set(['addsub','editsub','savesub','delsub','mark','cal','addlink','dellink','delfile','openimg','clearsample','import','impadd','backup','restore','reset']);
+var attendanceActions=new Set(['addsub','editsub','savesub','delsub','mark','cal','addlink','dellink','delfile','openimg','clearsample','import','impadd','impchat','backup','restore','reset','reset-confirm']);
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
   var act=el.getAttribute('data-act'),id=el.getAttribute('data-id'),s=id?byId(id):null;
   if(attendanceActions.has(act)&&!canEditAttendance()){window.DonutAccount?.open('signin');return}
   if(act==='closemodal-bg'){if(e.target===el)closeLayer();return}
-  if(act==='mark'){var k=ymd(new Date()),v=el.getAttribute('data-st');if(s.records[k]===v)delete s.records[k];else s.records[k]=v;save();refresh();return}
-  if(act==='cal'){var d=el.getAttribute('data-date'),n=cycle(s.records[d]);if(n)s.records[d]=n;else delete s.records[d];save();refresh();return}
+  if(act==='mark'){
+    var key=el.dataset.date,v=el.dataset.st;
+    if(key.slice(0,10)!==ymd(new Date())){render();return}
+    setAttendance(s,key,s.records[key]===v?'':v);return
+  }
+  if(act==='cal'){
+    var day=el.dataset.date,date=new Date(day+'T00:00:00');
+    var lectures=calendarLectures(s,date,recordsByDay(s).get(day)||[]);
+    if(lectures.length>1)editDayAttendance(s,day,lectures);
+    else{var key=lectures[0].key;setAttendance(s,key,cycle(s.records[key]))}
+    return
+  }
   if(act==='calprev'){cal.m--;if(cal.m<0){cal.m=11;cal.y--}refresh();calSlide('s-prev');return}
   if(act==='calnext'){cal.m++;if(cal.m>11){cal.m=0;cal.y++}refresh();calSlide('s-next');return}
   if(act==='hometab'){var hv=el.getAttribute('data-v');homeTab=hv;var hh=hv==='all'?'#subjects':'#today';if(location.hash===hh||(hh==='#today'&&!location.hash))render();else location.hash=hh;return}
@@ -873,7 +1234,7 @@ document.addEventListener('click',function(e){
     var tg=Math.round(+document.getElementById('f-target').value);
     var days=[].slice.call(document.querySelectorAll('#f-days .chip[aria-pressed="true"]')).map(function(b){return +b.getAttribute('data-d')});
     var slots=readLectureTimes(document.getElementById('f-times'));
-    if(s){s.name=name;s.color=col;s.target=tg;s.days=days;s.slots=slots}
+    if(s){s.name=name;s.color=col;s.target=tg;updateSubjectSchedule(s,days,slots)}
     else{if(S.sample){S.subjects=[];S.sample=false}S.subjects.push({id:uid(),name:name,color:col,target:tg,days:days,slots:slots,records:{},links:[],files:[]})}
     save();closeLayer();render();toast('Saved');return}
   if(act==='delsub'){
@@ -916,6 +1277,14 @@ document.addEventListener('click',function(e){
     return;
   }
   if(act==='impadd'){addImported();return}
+  if(act==='impchat'){
+    var files=imp.files;
+    if(files.length&&window.DonutAI?.openTimetable){
+      closeLayer(true);
+      window.DonutAI.openTimetable(files);
+    }
+    return;
+  }
   if(act==='backup'){
     var copy=JSON.parse(JSON.stringify(S));copy.subjects.forEach(function(x){x.files=[]});
     var txt=JSON.stringify(copy),ta=document.getElementById('p-text');ta.value=txt;ta.focus();ta.select();
@@ -923,10 +1292,16 @@ document.addEventListener('click',function(e){
     return}
   if(act==='restore'){
     var raw=document.getElementById('p-text').value.trim();
-    try{var o=JSON.parse(raw);if(!o||!Array.isArray(o.subjects))throw 0;o.subjects.forEach(function(x){x.files=[];x.links=x.links||[];x.records=x.records||{};x.days=x.days||[];x.slots=x.slots||{}});o.sample=false;o.defaultTarget=o.defaultTarget||75;S=o;save();render();toast('Backup restored')}
+    try{restoreAttendance(JSON.parse(raw));save();render();toast('Backup merged')}
     catch(err){toast('That text isn’t a valid backup')}return}
   if(act==='reset'){
-    if(el.getAttribute('data-sure')!=='1'){el.setAttribute('data-sure','1');el.textContent='Tap again to delete everything';return}
+    showLayer('<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Delete all attendance">'+
+      '<h2>Delete all attendance?</h2><p>This deletes subjects, attendance and links for your Donut account across synced devices. Attachments on this device will also be removed.</p>'+
+      '<div class="acts"><button class="btn" data-act="closemodal">Cancel</button><button class="btn danger tint" data-act="reset-confirm">Delete all attendance</button></div></div></div>');
+    return;
+  }
+  if(act==='reset-confirm'){
+    closeLayer();
     S.subjects.forEach(function(x){x.files.forEach(function(f){fdel(f.id)})});
     S={subjects:[],defaultTarget:75,theme:S.theme,sample:false};save();render();toast('All data deleted');return}
 });
@@ -941,6 +1316,11 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
+  if(t.hasAttribute('data-attendance-record')){
+    var subject=byId(t.dataset.id);
+    if(subject&&canEditAttendance())setAttendance(subject,t.dataset.attendanceRecord,t.value);
+    return;
+  }
   if(t.id==='p-target'){if(canEditAttendance()){S.defaultTarget=Math.round(+t.value);save()}return}
   if(t.classList&&t.classList.contains('imp-keep')){
     var it=imp.items[+t.getAttribute('data-i')];if(it)it.keep=t.checked;
@@ -948,11 +1328,8 @@ document.addEventListener('change',function(e){
     return}
   if(t.id==='imp-file'){
     if(!canEditAttendance())return;
-    var f=t.files&&t.files[0];if(!f)return;
-    if(!/\.(jpe?g|png|pdf)$/i.test(f.name)||!f.size||f.size>20*1048576){
-      imp.status='error';imp.err='Choose a JPG, PNG, or PDF file up to 20 MB.';renderImport();return;
-    }
-    imp.file=f;readTimetable();return}
+    var timetableFiles=Array.from(t.files||[]);if(!timetableFiles.length)return;
+    imp.files=timetableFiles;readTimetable();return}
   if(t.id!=='f-file'||!canEditAttendance())return;
   var s=byId(t.getAttribute('data-id')),files=[].slice.call(t.files||[]);if(!s||!files.length)return;
   var destination=attendanceKey,n=0;
@@ -968,6 +1345,17 @@ document.addEventListener('change',function(e){
 });
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&!lectureClock.open)closeLayer();
+  var dialog=$layer.querySelector('[role="dialog"]');
+  if(e.key==='Tab'&&layerOpener&&dialog&&!lectureClock.open){
+    var controls=Array.from(dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex="0"]'))
+      .filter(function(control){return control.getClientRects().length});
+    var index=controls.indexOf(document.activeElement);
+    if(index<0||(e.shiftKey?index===0:index===controls.length-1)){
+      e.preventDefault();
+      (controls[e.shiftKey?controls.length-1:0]||dialog).focus();
+    }
+    return;
+  }
   if(!e.target.classList?.contains('goal-range')||!canEditAttendance())return;
   var step={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];
   if(!step)return;

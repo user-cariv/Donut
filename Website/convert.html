@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="product-download.css?v=row-action-1">
   <link rel="stylesheet" href="scroll-progress.css?v=1">
   <link rel="stylesheet" href="donut-ai.css?v=2">
+  <link rel="stylesheet" href="site-motion.css?v=1">
 </head>
 <body data-analytics-product="convert">
   <script src="theme-sync.js?v=3"></script>
@@ -66,8 +67,8 @@
         <div class="orbit orbit-two"></div>
         <div class="glass-donut">
           <img class="logo-art"
-               src="donut-convert-wheel-transparent.png?v=1"
-               data-fallback="donut-mark.svg"
+               src="donut-convert-wheel-transparent.webp?v=1"
+               fetchpriority="high" decoding="async" data-fallback="donut-mark.svg"
                alt="Donut Converts liquid-glass logo showing PNG, JPG, PDF, WEBP, TIFF, and HEIC formats">
         </div>
         <div class="format-pill pill-top">Drop anywhere</div>
@@ -137,7 +138,7 @@
 
     <section class="section shell preview-section">
       <div class="product-preview">
-        <div class="preview-window"><div class="window-bar"><i></i><i></i><i></i><span>Donut Converts · Ready</span></div><div class="mock-hud"><img src="donut-convert-wheel-transparent.png?v=1" alt="Donut Converts app preview"><strong>Drop to convert</strong><small>Choose your format</small></div></div>
+        <div class="preview-window"><div class="window-bar"><i></i><i></i><i></i><span>Donut Converts · Ready</span></div><div class="mock-hud"><img src="donut-convert-wheel-transparent.webp?v=1" loading="lazy" decoding="async" alt="Donut Converts app preview"><strong>Drop to convert</strong><small>Choose your format</small></div></div>
         <div class="preview-copy"><p class="eyebrow">A quieter utility</p><h2>Designed to<br><em>disappear.</em></h2><p>Donut Converts lives in your menu bar or tray until the moment you need it. No dashboard. No clutter. Just a beautiful, focused action.</p><div class="shortcut-list"><span><b>⇧</b> Hold Shift + drag</span><span><b>⌘</b><b>⌃</b> Choose a format</span><span><b>✓</b> Original stays safe</span></div></div>
       </div>
     </section>
@@ -187,10 +188,10 @@
     <a href="index.html">Explore all Donut Studio apps</a>
     <a class="donut-footer-youtube" href="https://www.youtube.com/@Meet_Donut" target="_blank" rel="noopener noreferrer" aria-label="Visit Donut Studio on YouTube"><svg viewBox="0 0 24 18" aria-hidden="true"><path fill="currentColor" d="M23.5 2.8a3 3 0 0 0-2.1-2.1C19.5.2 12 .2 12 .2S4.5.2 2.6.7A3 3 0 0 0 .5 2.8 31 31 0 0 0 0 9s0 3.8.5 6.2a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 9s0-3.8-.5-6.2ZM9.6 12.8V5.2L16 9l-6.4 3.8Z"/></svg>YouTube</a>
   </footer>
-  <script src="app.js?v=clean-routes-1"></script>
-  <script src="supabase-config.js?v=auth-1"></script>
-  <script src="vendor/supabase-js-2.119.2.js"></script>
-  <script src="account.js?v=sync-2"></script>
+  <script src="app.js?v=clean-routes-1" defer></script>
+  <script src="supabase-config.js?v=auth-1" defer></script>
+  <script src="vendor/supabase-js-2.119.2.js" defer></script>
+  <script src="account.js?v=sync-2" defer></script>
   <script src="product-download.js?v=studio-1" defer></script>
   <script src="scroll-progress.js?v=1" defer></script>
   <script src="donut-ai.js?v=2" defer></script>

@@ -24,6 +24,28 @@ begin
     if found then
         raise exception 'A stale revision replaced newer attendance';
     end if;
+
+    update public.attendance_sync
+    set revision = 3, payload = jsonb_build_object('subjects', jsonb_build_object(
+        's1', jsonb_build_object('records', (
+            select jsonb_object_agg(to_char(date '1900-01-01' + day, 'YYYY-MM-DD'), 'p')
+            from generate_series(0, 69999) as dates(day)
+        ))
+    ))
+    where user_id = auth.uid() and revision = 2;
+    if not found or not exists (
+        select from public.attendance_sync
+        where user_id = auth.uid() and octet_length(payload::text) > 1048576
+    ) then
+        raise exception 'Attendance history over 1 MiB could not be saved';
+    end if;
+
+    begin
+        update public.attendance_sync set payload = '{"subjects":[]}' where user_id = auth.uid();
+        raise exception 'An invalid attendance payload was accepted';
+    exception when check_violation then
+        null;
+    end;
 end $$;
 
 set local "request.jwt.claim.sub" = '52c91836-369a-44d4-ba70-a25a5c510a02';

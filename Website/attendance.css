@@ -4,6 +4,11 @@ html{--ease:cubic-bezier(.32,.72,0,1);--attendance-bg:#F2F2F7;--attendance-top-s
 }
 html[data-theme="dark"]{--attendance-bg:#000;color-scheme:dark}
 .attendance-page{margin:0;background:var(--attendance-bg);overscroll-behavior-y:none}
+@media (hover:none) and (pointer:coarse){
+  html:has(.attendance-page){touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .attendance-page input:not([type=hidden]),.attendance-page textarea,.attendance-page select,
+  .attendance-page #donut-ai-root textarea.donut-ai-input{font-size:16px}
+}
 .attendance-page [hidden]:not([hidden=until-found i]){display:none!important}
 @media (display-mode:standalone){
   .attendance-page::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:80;background:#000;pointer-events:none}
@@ -197,9 +202,10 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .tabbar{background:var(--bar);border-radius:24px;-webkit-backdrop-filter:blur(20px) saturate(155%);backdrop-filter:blur(20px) saturate(155%);box-shadow:0 8px 28px rgba(0,0,0,.14),inset 0 1px rgba(255,255,255,.12)}
 .tabbar .in{position:relative;isolation:isolate;--active-slot:0}
 .tabbar .in:has([data-tab="subjects"][aria-current]){--active-slot:1}
-.tabbar .in:has([data-tab="prefs"][aria-current]){--active-slot:2}
-.tabbar .in:has([data-tab="account"][aria-current]){--active-slot:3}
-.tabbar .in::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:0 auto 0 0;width:25%;border-radius:19px;opacity:0;
+.tabbar .in:has([data-tab="analytics"][aria-current]){--active-slot:2}
+.tabbar .in:has([data-tab="prefs"][aria-current]){--active-slot:3}
+.tabbar .in:has([data-tab="account"][aria-current]){--active-slot:4}
+.tabbar .in::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:0 auto 0 0;width:20%;border-radius:19px;opacity:0;
   background:linear-gradient(155deg,rgba(255,255,255,.58),color-mix(in srgb,var(--accent) 13%,transparent) 65%);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.38),inset 0 1px 2px rgba(255,255,255,.48),0 2px 7px rgba(0,0,0,.13);
   transform:translateX(calc(var(--active-slot) * 100%));transition:transform .48s cubic-bezier(.23,1.24,.4,1),opacity .18s ease}
@@ -228,9 +234,32 @@ input[type=file]{font:inherit;font-size:.9rem;max-width:100%}
 .ai .tx b{display:block;font-weight:600}
 .preview{width:100%;max-height:200px;object-fit:contain;border-radius:12px;background:var(--surface2);margin-top:10px;display:block}
 .spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--track);border-top-color:var(--accent);animation:sp 0.9s linear infinite}
+.attendance-rail,.attendance-analytics-grid{display:grid;gap:14px}
+.attendance-rail .attendance-dashboard-card:first-child{display:none}
+  .attendance-dashboard-card { padding:19px;text-align:center }
+  .attendance-dashboard-card h2 { font-size:1.15rem;text-align:left }
+  .attendance-gauge-status { margin-top:14px;font-size:.9rem;font-weight:700 }
+  .attendance-gauge { position:relative;max-width:165px;margin:14px auto 6px }
+  .attendance-gauge svg { display:block;width:100%;fill:none;stroke-linecap:round;stroke-width:10px }
+  .attendance-gauge-track { stroke:var(--surface2) }
+  .attendance-gauge-value { stroke:var(--accent);filter:drop-shadow(0 0 5px var(--attendance-wash,transparent)) }
+  .attendance-gauge strong { position:absolute;bottom:7px;left:0;right:0;font-size:1.72rem;line-height:1 }
+  .attendance-week { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;list-style:none;margin:14px 0 6px;padding:0 }
+  .attendance-week li { display:grid;gap:2px;min-height:41px;place-items:center;border:1px solid transparent;border-radius:10px;color:var(--muted);font-size:.88rem }
+  .attendance-week li[aria-current="date"] { border-color:var(--attendance-border,var(--line));background:var(--surface2);color:var(--ink) }
+  .attendance-week-legend,.attendance-week-dots { display:flex;gap:8px;align-items:center;justify-content:center }
+  .attendance-week-dots { gap:3px;min-height:5px }
+  .attendance-week-legend span { display:inline-flex;align-items:center;gap:5px }
+  .attendance-week-dots i,.attendance-week-legend i { display:inline-block;width:5px;height:5px;border-radius:50% }
+  .attendance-week .present,.attendance-week-legend .present { background:var(--good) }
+  .attendance-week .absent,.attendance-week-legend .absent { background:var(--bad) }
 .imp-row{display:flex;gap:10px;align-items:center}
 .imp-row input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .imp-row .col{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.import-modal{max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - 12px));overscroll-behavior:contain}
+.import-modal .import-actions{position:sticky;bottom:0;z-index:1;background:var(--bg);margin-top:12px;padding-block:8px}
+.import-help{margin-top:14px}
+.import-help a{font-weight:700}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.5s}}
 @media (max-width:420px){.facts{grid-template-columns:repeat(2,1fr)}h1{font-size:1.85rem}}
 
@@ -264,8 +293,8 @@ button,a,[data-act]{touch-action:manipulation}
 .acct-t b{font-size:1.1rem;overflow-wrap:anywhere}
 .day.pop{animation:pop .45s var(--ease)}
 .cls .meta,.pill{transition:color .3s var(--ease),background-color .3s var(--ease)}
-.enter>*{animation:rise .6s var(--ease) both}
-.enter>*:nth-child(2){animation-delay:.025s}.enter>*:nth-child(3){animation-delay:.05s}.enter>*:nth-child(n+4){animation-delay:.075s}
+.enter>*{animation:rise .32s var(--ease) both}
+.enter>*:nth-child(2){animation-delay:.015s}.enter>*:nth-child(3){animation-delay:.03s}.enter>*:nth-child(n+4){animation-delay:.045s}
 .enter .prog,.enter-ring .prog{animation:ringin 1.1s var(--ease) .1s both}
 .overlay.enter{animation:fadein .3s var(--ease) both}
 .overlay.enter .modal{animation:sheetin .36s var(--ease) both}
@@ -277,7 +306,7 @@ button,a,[data-act]{touch-action:manipulation}
 @media (min-width:700px){.overlay.enter .modal{animation:popin .4s var(--ease) both}.overlay.out .modal{animation:popout .24s var(--ease) forwards}}
 .toast{animation:toastin .4s var(--ease) both}
 .toast.out{animation:toastout .25s var(--ease) forwards}
-main{view-transition-name:page}
+:root[data-vt] main{view-transition-name:page}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
 .tabbar .in{justify-content:center}
 }
@@ -288,7 +317,7 @@ main{view-transition-name:page}
 @keyframes calnext{from{opacity:0;transform:translateX(28px)}}
 @keyframes calprev{from{opacity:0;transform:translateX(-28px)}}
 @keyframes pop{0%{transform:scale(.82)}55%{transform:scale(1.09)}100%{transform:scale(1)}}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @keyframes ringin{from{stroke-dasharray:.01 264}}
 @keyframes fadein{from{opacity:0}}
 @keyframes fadeout{to{opacity:0}}

@@ -1,0 +1,21 @@
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  html:not([data-vt])::view-transition-old(root) {
+    animation: donut-page-out 170ms ease-out both;
+  }
+
+  html:not([data-vt])::view-transition-new(root) {
+    animation: donut-page-in 270ms cubic-bezier(.22, .8, .25, 1) both;
+  }
+}
+
+@keyframes donut-page-out {
+  to { opacity: 0; }
+}
+
+@keyframes donut-page-in {
+  from { opacity: 0; }
+}

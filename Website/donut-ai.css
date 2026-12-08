@@ -610,6 +610,18 @@ body.dark-mode .donut-ai-close,
   box-shadow: 0 0 0 3px rgba(244, 123, 50, .14);
 }
 
+#donut-ai-root button.donut-ai-attach {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  margin-left: -8px;
+}
+
+#donut-ai-root button.donut-ai-attach:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
 #donut-ai-root textarea.donut-ai-input {
   flex: 1 1 auto;
   min-width: 0;
