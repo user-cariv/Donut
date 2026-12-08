@@ -206,55 +206,6 @@
     }
   }
 
-  function safeSimpleMath(raw) {
-    const cleaned = raw.toLowerCase().replace(/^(what is|calculate|calc|solve)\s+/i, "").replace(/[?=\s]+$/g, "").trim();
-    if (!/^[0-9+\-*/().\s]{3,40}$/.test(cleaned) || !/[+\-*/]/.test(cleaned)) return null;
-    const tokens = cleaned.match(/\d+(?:\.\d+)?|[+\-*/()]/g);
-    if (!tokens || tokens.join("") !== cleaned.replace(/\s+/g, "")) return null;
-    let pos = 0;
-    const parseExpr = () => {
-      let left = parseTerm();
-      while (tokens[pos] === "+" || tokens[pos] === "-") {
-        const op = tokens[pos++];
-        const right = parseTerm();
-        left = op === "+" ? left + right : left - right;
-      }
-      return left;
-    };
-    const parseTerm = () => {
-      let left = parseFactor();
-      while (tokens[pos] === "*" || tokens[pos] === "/") {
-        const op = tokens[pos++];
-        const right = parseFactor();
-        if (op === "/" && right === 0) throw new Error("div0");
-        left = op === "*" ? left * right : left / right;
-      }
-      return left;
-    };
-    const parseFactor = () => {
-      if (tokens[pos] === "(") {
-        pos++;
-        const val = parseExpr();
-        if (tokens[pos++] !== ")") throw new Error("paren");
-        return val;
-      }
-      if (tokens[pos] === "-") {
-        pos++;
-        return -parseFactor();
-      }
-      const num = Number(tokens[pos++]);
-      if (!Number.isFinite(num)) throw new Error("nan");
-      return num;
-    };
-    try {
-      const value = parseExpr();
-      if (pos !== tokens.length || !Number.isFinite(value)) return null;
-      return `${cleaned} = ${Number.isInteger(value) ? value : Number(value.toFixed(6))}`;
-    } catch {
-      return null;
-    }
-  }
-
   function buildReply(query, page, lastTopic) {
     const raw = String(query || "").trim();
     const q = raw.toLowerCase();
@@ -492,34 +443,10 @@
       };
     }
 
-    // 10. Helpful general utilities (date/time/simple arithmetic) & honest general fallback
-    if (/\b(date|day|today|time)\b/.test(words) && words.length < 36) {
-      const now = new Date();
-      return {
-        topic: lastTopic,
-        text: `Right now it's ${now.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })} at ${now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.`,
-        actions: [{ label: "Open Today's Classes", route: "attendance/", fallback: "attendance.html" }]
-      };
-    }
-
-    const mathResult = safeSimpleMath(raw);
-    if (mathResult) {
-      return {
-        topic: lastTopic,
-        text: mathResult,
-        actions: []
-      };
-    }
-
-    // Topic-aware fallback if they asked a short question related to current page, or honest helpful answer otherwise
     return {
-      topic: page.id,
-      text: `I couldn't find an exact match for "${raw.slice(0, 60)}${raw.length > 60 ? "…" : ""}" in my built-in Donut Studio guide.\n\nI can answer anything about:\n- Apps & downloads (Converts, Island, Boosts, AdBlocker, Attendance)\n- Pricing, free trials & activation passes\n- Links: YouTube (@Meet_Donut), Support Email (${SUPPORT_EMAIL}), GitHub\n\nIf you have a specific request for Ariv or Donut Studio, just email ${SUPPORT_EMAIL}.`,
-      actions: [
-        { label: "Email Support", external: `mailto:${SUPPORT_EMAIL}` },
-        { label: "YouTube Channel", external: YOUTUBE_URL },
-        { label: "Explore All Apps", route: "./#apps", fallback: "index.html#apps" }
-      ]
+      topic: null,
+      text: "I can help with the Donut Studio website and its apps. Ask about a product, download, account, or setup.",
+      actions: welcomeActions()
     };
   }
 
@@ -1006,7 +933,13 @@
           }
           return;
         }
-        if (answer) reply.text = answer;
+        if (answer) {
+          reply.text = answer.text;
+          if (answer.offTopic) {
+            reply.actions = [];
+            reply.topic = null;
+          }
+        }
       } catch {
         // Keep the built-in help reply when Gemini is unavailable.
       }

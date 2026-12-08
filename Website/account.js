@@ -423,7 +423,7 @@
     const { data, error } = await supabaseClient.functions.invoke("donut-admin", {
       body: { action: "product_help", prompt, reference },
     });
-    return !error && typeof data?.text === "string" ? data.text : null;
+    return !error && typeof data?.text === "string" ? data : null;
   };
 
   buttons.forEach((button) => button.addEventListener("click", () => open()));
