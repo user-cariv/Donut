@@ -11,9 +11,9 @@
   <link rel="stylesheet" href="analytics.css">
   <link rel="stylesheet" href="scroll-progress.css?v=1">
   <link rel="stylesheet" href="donut-ai.css?v=2">
-  <script defer src="supabase-config.js?v=auth-1"></script>
-  <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="analytics.js?v=studio-2"></script>
+
+
+  <script defer src="analytics.js?v=admin-1"></script>
   <script defer src="scroll-progress.js?v=1"></script>
   <script defer src="donut-ai.js?v=2"></script>
   <link rel="stylesheet" href="site-motion.css?v=1">
@@ -26,33 +26,8 @@
   </header>
   <main class="metrics">
     <h1>Donut Studio Analytics</h1>
-    <p id="analytics-status" role="status">Checking access…</p>
-    <form id="analytics-login" hidden>
-      <label>Email <input type="email" name="email" autocomplete="username" required></label>
-      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-      <button class="hub-button">Sign in</button>
-    </form>
-    <section id="analytics-results" hidden>
-      <div class="metrics-actions">
-        <button class="hub-button" type="button" id="analytics-refresh">Refresh</button>
-        <button class="hub-button" type="button" id="analytics-logout">Sign out</button>
-      </div>
-      <p>Download clicks cover the last 30 days. Active counts include installations that opted in.</p>
-      <div class="metrics-table">
-        <table>
-          <thead><tr><th scope="col">Product</th><th scope="col">Platform</th><th scope="col">Version</th><th scope="col">Download clicks</th><th scope="col">Active · 7 days</th><th scope="col">Active · 30 days</th></tr></thead>
-          <tbody id="analytics-rows"></tbody>
-        </table>
-      </div>
-      <h2>GitHub release downloads</h2>
-      <p id="release-download-status" role="status">Includes downloads of recognized installers and extension files hosted on GitHub Releases.</p>
-      <div class="metrics-table">
-        <table>
-          <thead><tr><th scope="col">Product</th><th scope="col">Platform</th><th scope="col">Downloads · all time</th></tr></thead>
-          <tbody id="release-download-rows"></tbody>
-        </table>
-      </div>
-    </section>
+    <p>Analytics has moved to the Donut Studio Admin console.</p>
+    <p><a class="hub-button" href="admin.html">Open Admin</a></p>
   </main>
 </body>
 </html>

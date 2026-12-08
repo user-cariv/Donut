@@ -1,5 +1,7 @@
 (() => {
   const config = window.DONUT_SUPABASE_CONFIG || {};
+  const initialHash = new URLSearchParams(window.location.hash.slice(1));
+  let invitationToken = initialHash.get("type") === "invite" ? initialHash.get("access_token") : null;
   const supabaseClient = window.supabase?.createClient && config.url && config.publishableKey
     ? window.supabase.createClient(config.url, config.publishableKey, {
       auth: {
@@ -536,6 +538,9 @@
       setTab("signin");
       const signinMessage = layer.querySelector("#account-panel-signin .account-message");
       if (signinMessage) {
+        layer.querySelector(".account-title").textContent = "Sign in to Donut Studio.";
+        layer.querySelector(".account-copy").textContent = "Use your email and new password.";
+        layer.querySelector(".account-tabs").hidden = false;
         signinMessage.textContent = "Password updated. Sign in with your new password.";
         signinMessage.dataset.kind = "";
       }
@@ -552,7 +557,7 @@
     const hashParams = new URLSearchParams(window.location.hash.slice(1));
     const isRecoveryCallback = callbackParams.get("type") === "recovery" || hashParams.get("type") === "recovery";
     if (isRecoveryCallback) recovering = true;
-    const returningFromAuthLink = callbackParams.has("code") && !isRecoveryCallback;
+    const returningFromAuthLink = callbackParams.has("code") && !isRecoveryCallback && !invitationToken;
     const authNotice = callbackParams.get("message");
     const authError = callbackParams.get("error_description") || hashParams.get("error_description");
     supabaseClient.auth.onAuthStateChange((event, session) => {
@@ -567,13 +572,17 @@
       if (authUser && (event === "INITIAL_SESSION" || event === "SIGNED_IN")) {
         syncRemoteUser(true);
       }
-      if (event === "PASSWORD_RECOVERY") {
+      const invited = Boolean(invitationToken && session?.access_token === invitationToken);
+      if (event === "PASSWORD_RECOVERY" || invited) {
         recovering = true;
+        if (invited) invitationToken = null;
         layer.hidden = false;
         document.body.style.overflow = "hidden";
         layer.querySelector(".account-title").textContent = "Choose a new password.";
         layer.querySelector(".account-copy").textContent = "Use a new password for your Donut Studio account.";
-        layer.querySelector(".account-preview-note").textContent = "Your reset link is verified. Set a new password to continue.";
+        layer.querySelector(".account-preview-note").textContent = invited
+          ? "Your invitation is confirmed. Choose a password, then sign in with it."
+          : "Your reset link is verified. Set a new password to continue.";
         layer.querySelector(".account-tabs").hidden = true;
         panels.forEach((panel) => { panel.hidden = true; });
         layer.querySelector("#account-panel-reset").hidden = false;

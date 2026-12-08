@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
+import { interpretAdminRequest } from "./gemini.ts";
 
 const allowedOrigin = "https://user-cariv.github.io";
 const accountPage = allowedOrigin + "/Donut-Studio/";
@@ -58,6 +59,47 @@ Deno.serve(async request => {
     if (invalid || !identity.user) return response(401, { error: "Sign in with MFA." });
     const body = await readBody(request);
     const action = body?.action;
+    if (action === "assistant_status" || action === "assistant") {
+      const access = await browser.rpc("donut_admin_allowed");
+      if (access.error || access.data !== true) return response(403, { error: "Admin MFA is required." });
+      const geminiKey = Deno.env.get("GEMINI_API_KEY")?.trim();
+      if (action === "assistant_status") return response(200, { configured: Boolean(geminiKey) });
+      if (!geminiKey) return response(409, { error: "Gemini has not been configured on the server." });
+      if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 600) {
+        return response(400, { error: "Enter a request of up to 600 characters." });
+      }
+      const rate = await browser.rpc("donut_admin_ai_quota");
+      if (rate.error || rate.data !== true) return response(429, { error: "Wait a minute before trying again." });
+      const plan = await interpretAdminRequest(body.prompt, geminiKey);
+      if (plan.action === "activity") {
+        const metrics = await browser.rpc("donut_admin_activity", { p_days: plan.days });
+        if (metrics.error) return response(403, { error: "The report is unavailable." });
+        const rows = metrics.data.filter((row: { product: string }) => plan.product === "all" || row.product === plan.product);
+        const devices = rows.reduce((total: number, row: { installs: number }) => total + Number(row.installs), 0);
+        const downloads = rows.reduce((total: number, row: { downloads: number }) => total + Number(row.downloads), 0);
+        return response(200, { message: rows.length
+          ? "Last " + plan.days + " days (" + plan.product + "): " + devices.toLocaleString("en") + " active device counts and " + downloads.toLocaleString("en") + " download clicks."
+          : "This product has no reported data for that period." });
+      }
+      if (plan.action === "audit") {
+        const history = await browser.rpc("donut_admin_audit");
+        if (history.error) return response(403, { error: "The audit summary is unavailable." });
+        return response(200, { message: history.data.length ? "Recent audit events:\n" + history.data.slice(0, 5)
+          .map((event: { action: string; outcome: string }) => (event.action === "reset_password" ? "Password reset" : "Verification email") + " · " + event.outcome).join("\n") : "No account email requests have been logged." });
+      }
+      if (plan.email && ["find", "reset_password", "resend_verification"].includes(plan.action)) {
+        const directory = await browser.rpc("donut_admin_users", { p_search: plan.email });
+        if (directory.error) return response(403, { error: "The directory is unavailable." });
+        const user = directory.data.users.find((item: { email: string }) => item.email.toLowerCase() === plan.email);
+        if (!user) return response(200, { message: "No account matched that email address." });
+        if (plan.action === "find") return response(200, { message: user.email + " · " + (user.verified_at ? "Verified" : "Pending verification") });
+        if (user.protected) return response(403, { error: "Protected admin accounts cannot be edited here." });
+        return response(200, { message: "Review " + user.email + " before sending the account email.", proposed: {
+          user: { id: user.id, email: user.email }, action: plan.action
+        } });
+      }
+      return response(200, { message: "Ask for product activity, an audit summary, or give one account email to look up, reset, or verify." });
+    }
     const target = body?.userId;
     if (!["reset_password", "resend_verification"].includes(action) ||
         typeof target !== "string" || !uuid.test(target) ||

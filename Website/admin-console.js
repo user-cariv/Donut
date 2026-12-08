@@ -17,6 +17,8 @@
   const config = window.DONUT_SUPABASE_CONFIG;
   let client, factorId, signedIn = false, requestId = 0, reportDays = 30, userOffset = 0, userSearch = '', selectedAction;
   const usersPageSize = 40;
+  const idleLimit = 15 * 60 * 1000;
+  let lastActivity = 0, lockTimer, sessionDeadline = 0;
 
   function node(tag, value, className) {
     const item = document.createElement(tag);
@@ -142,6 +144,9 @@
   function resetScreen(message) {
     requestId++;
     signedIn = false;
+    clearTimeout(lockTimer);
+    lockTimer = undefined;
+    lastActivity = sessionDeadline = 0;
     factorId = undefined;
     selectedAction = null;
     login.reset();
@@ -160,6 +165,21 @@
     resetScreen(message);
     await client.auth.signOut({ scope: 'local' });
   }
+  function keepSessionVisible(touch = false) {
+    if (!signedIn) return;
+    const now = Date.now();
+    if (now >= Math.min(lastActivity + idleLimit, sessionDeadline)) {
+      void signOut('Your admin session locked. Sign in again with MFA.');
+      return;
+    }
+    if (touch) lastActivity = now;
+    clearTimeout(lockTimer);
+    lockTimer = setTimeout(keepSessionVisible, Math.min(lastActivity + idleLimit, sessionDeadline) - now);
+  }
+  window.addEventListener('pointerdown', () => keepSessionVisible(true), { passive: true });
+  window.addEventListener('keydown', () => keepSessionVisible(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepSessionVisible(); });
+  window.addEventListener('pageshow', () => keepSessionVisible());
   async function prepareMfa() {
     if (await rpc('donut_admin_eligible') !== true) {
       await signOut('This account has no admin access. Use the approved and confirmed Donut Studio account.');
@@ -229,9 +249,13 @@
         return;
       }
       signedIn = true;
+      lastActivity = Date.now();
+      const tokenDeadline = Number(result.data?.expires_at) * 1000;
+      sessionDeadline = Math.min(lastActivity + 30 * 60 * 1000, tokenDeadline || Infinity);
       byId('mfa-secret').textContent = '';
       authArea.hidden = true;
       portal.hidden = false;
+      keepSessionVisible();
       renderRoute();
     } catch {
       await signOut('Admin access could not be confirmed.');
@@ -341,6 +365,17 @@
     dialog.showModal();
     byId('action-cancel').focus();
   }
+  async function invokeAdmin(body) {
+    const result = await client.functions.invoke('donut-admin', { body });
+    if (!result.error) return result.data;
+    const context = result.error.context;
+    if (context instanceof Response && context.status === 401) {
+      await signOut('Your admin session ended. Sign in again with MFA.');
+      throw new Error('Your admin session ended.');
+    }
+    const payload = context instanceof Response ? await context.json().catch(() => null) : null;
+    throw new Error(payload?.error || 'The request could not be completed.');
+  }
   byId('action-cancel').addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', event => {
     if (byId('action-send').disabled) event.preventDefault();
@@ -350,23 +385,66 @@
     const send = byId('action-send'), cancel = byId('action-cancel');
     send.disabled = cancel.disabled = true;
     try {
-      const result = await client.functions.invoke('donut-admin', { body: selectedAction });
-      if (result.error) {
-        let reason = 'The email could not be requested. Check access or try again later.';
-        if (result.error.context instanceof Response) {
-          const payload = await result.error.context.json().catch(() => null);
-          if (payload?.error) reason = payload.error;
-        }
-        byId('action-status').textContent = reason;
-        return;
-      }
+      const result = await invokeAdmin(selectedAction);
       dialog.close();
-      portalStatus.textContent = result.data.message;
+      portalStatus.textContent = result.message;
       selectedAction = null;
-    } catch {
-      byId('action-status').textContent = 'The email request could not be completed.';
+    } catch (error) {
+      byId('action-status').textContent = error.message;
     } finally { send.disabled = cancel.disabled = false; }
   });
+
+  function renderAssistant(configured) {
+    const header = heading('Donut AI', 'Read product activity and prepare account email requests with Gemini.');
+    if (!configured) {
+      view.replaceChildren(header, section('Gemini connection pending', 'Live requests require the project’s server-side Gemini key.'));
+      return;
+    }
+    const chat = node('section', undefined, 'panel assistant-chat');
+    const messages = node('div', undefined, 'assistant-messages');
+    messages.setAttribute('aria-live', 'polite');
+    messages.append(node('p', 'Try “Show Donut Boosts activity for the last 30 days” or request a password reset for one email address.', 'assistant-bubble'));
+    const form = node('form');
+    form.id = 'assistant-form';
+    const prompt = node('textarea');
+    prompt.rows = 2;
+    prompt.maxLength = 600;
+    prompt.placeholder = 'Ask Donut AI to do a task';
+    prompt.setAttribute('aria-label', 'Message Donut AI');
+    const send = node('button', 'Send', 'primary');
+    send.type = 'submit';
+    form.append(prompt, send);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const text = prompt.value.trim();
+      if (!text || send.disabled) return;
+      const previousSuggestion = messages.querySelector('.assistant-message-actions');
+      previousSuggestion?.remove();
+      messages.append(node('p', text, 'assistant-bubble is-admin'));
+      const reply = node('div', 'Checking your request…', 'assistant-bubble');
+      messages.append(reply);
+      messages.scrollTop = messages.scrollHeight;
+      send.disabled = true;
+      prompt.value = '';
+      try {
+        const result = await invokeAdmin({ action: 'assistant', prompt: text });
+        reply.textContent = result.message;
+        const next = result.proposed;
+        if (next && ['reset_password', 'resend_verification'].includes(next.action)) {
+          const actions = node('div', undefined, 'assistant-message-actions');
+          actions.append(button('Review email request', 'user-edit', () => openAction(next.user, next.action)));
+          reply.append(actions);
+        }
+      } catch (error) {
+        reply.textContent = error.message;
+      } finally {
+        send.disabled = false;
+        messages.scrollTop = messages.scrollHeight;
+      }
+    });
+    chat.append(messages, form, node('p', 'Only recognized task words go to Gemini. Account details stay with Donut. Review required before sending any email.', 'dashboard-note muted'));
+    view.replaceChildren(header, chat);
+  }
 
   async function renderRoute() {
     if (!signedIn) return;
@@ -390,7 +468,9 @@
             event.outcome, event.actor || '—', event.account || '—'])));
         view.replaceChildren(heading('Audit log', 'Administrative account actions'), audit);
       } else if (route === 'ai') {
-        view.replaceChildren(heading('Donut AI', 'Admin assistant'), section('Gemini is unavailable', 'The live environment has no Gemini connection configured.'));
+        const availability = await invokeAdmin({ action: 'assistant_status' });
+        if (id !== requestId) return;
+        renderAssistant(availability.configured);
       } else {
         const rows = await rpc('donut_admin_activity', { p_days: reportDays });
         if (id !== requestId) return;
