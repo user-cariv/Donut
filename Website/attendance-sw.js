@@ -1,7 +1,7 @@
 'use strict';
 
 const cachePrefix = 'donut-attendance-shell-';
-const cacheName = cachePrefix + '11';
+const cacheName = cachePrefix + '12';
 const shell = [
   'attendance/', 'attendance.html', 'clean-route.js', 'site-motion.css', 'attendance.css',
   'attendance-desktop.css', 'account.css', 'scroll-progress.css', 'donut-ai.css',
@@ -45,5 +45,42 @@ self.addEventListener('fetch', function (event) {
       if (cached) return cached;
       throw error;
     }
+  })());
+});
+
+self.addEventListener('push', function (event) {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || 'Donut Attendance';
+  const options = {
+    body: payload.body || 'Tap to mark your class attendance.',
+    icon: new URL('donut-attendance-icon-192.png', self.location.href).href,
+    badge: new URL('donut-attendance-icon-192.png', self.location.href).href,
+    tag: payload.tag || 'donut-attendance-reminder',
+    renotify: true,
+    data: { url: new URL(payload.url || './attendance/#today', self.location.href).href }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || new URL('./attendance/#today', self.location.href).href;
+  event.waitUntil((async () => {
+    const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const targetPrefix = new URL('./attendance/', self.location.href).href;
+    const existing = allClients.find(client => client.url.startsWith(targetPrefix));
+    if (existing) {
+      await existing.focus();
+      if ('navigate' in existing && existing.url !== targetUrl) {
+        try { await existing.navigate(targetUrl); } catch {}
+      }
+      return;
+    }
+    await self.clients.openWindow(targetUrl);
   })());
 });

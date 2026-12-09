@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js?v=11',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=12',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -127,6 +127,119 @@ var attendanceChannel=typeof BroadcastChannel==='function'?new BroadcastChannel(
 if(attendanceChannel)attendanceChannel.onmessage=function(event){
   if(event.data&&event.data===signedInAccountId)cloudSync.sync();
 };
+var reminderBannerDismissed=false;
+var reminderState={checked:false,supported:false,permission:'default',subscribed:false,endpoint:'',busy:false};
+function currentTimeZone(){
+  try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch(e){return 'UTC'}
+}
+function urlBase64ToUint8Array(base64String){
+  var padding='='.repeat((4-base64String.length%4)%4);
+  var base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');
+  var raw=atob(base64),output=new Uint8Array(raw.length);
+  for(var i=0;i<raw.length;i++)output[i]=raw.charCodeAt(i);
+  return output;
+}
+function refreshReminderCard(){
+  var el=document.getElementById('attendance-reminders-settings');
+  if(el)el.innerHTML=reminderCard();
+  if(route().name==='today'&&!$layer.firstElementChild)refresh();
+}
+async function syncPushSubscription(){
+  var vapid=window.DONUT_SUPABASE_CONFIG?.vapidPublicKey;
+  var supported=Boolean('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window&&vapid);
+  reminderState.supported=supported;
+  reminderState.permission=supported?Notification.permission:'default';
+  reminderState.checked=true;
+  if(!supported){reminderState.subscribed=false;reminderState.endpoint='';refreshReminderCard();return}
+  try{
+    var reg=await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    reminderState.subscribed=Boolean(sub&&Notification.permission==='granted');
+    reminderState.endpoint=sub?.endpoint||'';
+    if(sub&&Notification.permission==='granted'&&activeClient&&signedInAccountId){
+      var json=sub.toJSON();
+      if(json.keys?.p256dh&&json.keys?.auth){
+        await activeClient.from('attendance_push_subscriptions').upsert({
+          user_id:signedInAccountId,endpoint:sub.endpoint,p256dh:json.keys.p256dh,auth:json.keys.auth,
+          timezone:currentTimeZone(),enabled:true,updated_at:new Date().toISOString()
+        },{onConflict:'user_id,endpoint'});
+      }
+    }
+  }catch(e){}
+  refreshReminderCard();
+}
+async function enableClassReminders(){
+  if(!canEditAttendance()){window.DonutAccount?.open('signin');return}
+  var vapid=window.DONUT_SUPABASE_CONFIG?.vapidPublicKey;
+  if(!('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window&&vapid)){
+    toast('Notifications are not supported in this browser');return;
+  }
+  reminderState.busy=true;refreshReminderCard();
+  try{
+    var perm=await Notification.requestPermission();
+    reminderState.permission=perm;
+    if(perm!=='granted'){
+      toast(perm==='denied'?'Notifications blocked in device settings':'Notification permission not granted');
+      return;
+    }
+    var reg=await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    if(!sub){
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(vapid)});
+    }
+    var json=sub.toJSON();
+    if(!json.keys?.p256dh||!json.keys?.auth)throw new Error('Missing push keys');
+    var res=await activeClient.from('attendance_push_subscriptions').upsert({
+      user_id:signedInAccountId,endpoint:sub.endpoint,p256dh:json.keys.p256dh,auth:json.keys.auth,
+      timezone:currentTimeZone(),enabled:true,updated_at:new Date().toISOString()
+    },{onConflict:'user_id,endpoint'});
+    if(res.error)throw res.error;
+    reminderState.subscribed=true;
+    reminderState.endpoint=sub.endpoint;
+    toast('Class reminders enabled');
+  }catch(e){
+    toast('Could not enable class reminders');
+  }finally{
+    reminderState.busy=false;
+    refreshReminderCard();
+  }
+}
+async function disableClassReminders(){
+  if(!canEditAttendance())return;
+  reminderState.busy=true;refreshReminderCard();
+  try{
+    var reg=await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    if(sub){
+      if(activeClient&&signedInAccountId){
+        await activeClient.from('attendance_push_subscriptions').delete().eq('user_id',signedInAccountId).eq('endpoint',sub.endpoint);
+      }
+      await sub.unsubscribe().catch(function(){});
+    }
+    reminderState.subscribed=false;
+    reminderState.endpoint='';
+    toast('Class reminders turned off');
+  }catch(e){
+    toast('Could not update reminder settings');
+  }finally{
+    reminderState.busy=false;
+    refreshReminderCard();
+  }
+}
+async function sendTestReminder(){
+  if(!activeClient||!signedInAccountId)return;
+  reminderState.busy=true;refreshReminderCard();
+  try{
+    var res=await activeClient.functions.invoke('attendance-reminders',{body:{action:'test',endpoint:reminderState.endpoint}});
+    if(res.error)throw res.error;
+    toast('Test notification sent');
+  }catch(e){
+    toast('Could not send test notification');
+  }finally{
+    reminderState.busy=false;
+    refreshReminderCard();
+  }
+}
 async function switchAttendanceUser(user,client){
   closeLayer(true);
   revokeFileUrls();
@@ -137,6 +250,7 @@ async function switchAttendanceUser(user,client){
   deviceSession=user?{key:key}:null;
   S=seed();
   adoptAttendanceTheme();draw();
+  void syncPushSubscription();
 }
 function canEditAttendance(){return Boolean(attendanceKey&&window.DonutAccount?.getUser())}
 function snapshot(state){
@@ -294,6 +408,9 @@ $main.addEventListener('submit',async function(event){
   button.disabled=true;
   message.textContent='';
   try{
+    if(form.dataset.profileField==='signout'&&reminderState.endpoint&&activeClient&&signedInAccountId){
+      await activeClient.from('attendance_push_subscriptions').delete().eq('user_id',signedInAccountId).eq('endpoint',reminderState.endpoint).catch(function(){});
+    }
     var result=form.dataset.profileField==='signout'
       ?await api.signOut({redirect:false})
       :await api[method](form.elements.value?.value);
@@ -893,6 +1010,37 @@ function viewAnalytics(){
     '<section><div class="ghead">Individual subject attendance</div>'+(S.subjects.length?'<div class="desktop-only">'+desktopSubjectGrid()+'</div><div class="attendance-mobile-only">'+subjectList()+'</div>':'<div class="group empty"><p>No subjects yet.</p><button class="btn primary" data-act="addsub">Add subject</button></div>')+'</section>';
 }
 
+function reminderBanner(onToday){
+  if(!onToday||isDesktopDevice()||reminderBannerDismissed||!canEditAttendance()||!reminderState.checked||!reminderState.supported||reminderState.subscribed||reminderState.permission==='denied')return '';
+  if(!S.subjects.some(function(s){return s.days.length}))return '';
+  return '<div class="group attendance-install attendance-mobile-only" id="attendance-reminder-banner">'+
+    '<img class="attendance-install-icon" src="donut-attendance-icon-192.png" alt="" width="44" height="44">'+
+    '<div class="attendance-install-copy"><b>Class-time reminders</b><span class="meta">Get notified when a class starts so you can tap to mark attendance</span></div>'+
+    '<button type="button" class="btn primary sm attendance-install-btn" data-act="enablereminders"'+(reminderState.busy?' disabled':'')+'>Enable</button>'+
+    '<button type="button" class="attendance-install-close" data-act="dismissreminders" aria-label="Dismiss reminder prompt"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>'+
+    '</div>';
+}
+function reminderCard(){
+  if(!signedInUser)return '<p><b>Sign in for class reminders</b></p><p class="meta">Receive a mobile notification at class start time and tap to mark attendance.</p>';
+  var ua=navigator.userAgent||'';
+  var isApple=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&(navigator.maxTouchPoints||0)>1);
+  if(isApple&&!isStandaloneApp()){
+    return '<p><b>Open from your Home Screen</b></p><p class="meta">On iPhone and iPad, class notifications work when you open Donut Attendance from your Home Screen icon.</p>';
+  }
+  if(!reminderState.supported){
+    return '<p><b>Notifications unavailable</b></p><p class="meta">This browser does not support mobile push notifications.</p>';
+  }
+  if(reminderState.permission==='denied'){
+    return '<p><b>Notifications are blocked</b></p><p class="meta">Allow notifications for Donut Attendance in your phone Settings, then reload this app.</p>';
+  }
+  if(reminderState.subscribed){
+    return '<p><b>Class reminders enabled</b></p><p class="meta">Active for '+esc(currentTimeZone())+'. You’ll be notified when scheduled classes start if not yet marked.</p>'+
+      '<div class="seg-row"><button type="button" class="btn tint sm" data-act="testreminder"'+(reminderState.busy?' disabled':'')+'>Send test notification</button>'+
+      '<button type="button" class="btn danger sm" data-act="disablereminders"'+(reminderState.busy?' disabled':'')+'>Turn off</button></div>';
+  }
+  return '<p><b>Class-time notifications</b></p><p class="meta">Get a push notification when each class starts so you can tap to mark attendance.</p>'+
+    '<button type="button" class="btn primary sm" data-act="enablereminders"'+(reminderState.busy?' disabled':'')+'>Enable class reminders</button>';
+}
 function viewHome(){
   var now=new Date(),wd=now.getDay(),total=overallAttendance();
   var P=total.p,A=total.a,ov=total.pct,T=S.defaultTarget,ot=tone(total,T),isToday=homeTab==='today';
@@ -900,7 +1048,7 @@ function viewHome(){
   var heading=!isToday?'<div><h1>Subjects</h1>'+date+'</div>':
     '<div class="attendance-heading"><h1><span class="attendance-mobile-title">Donut Attendance</span><span class="desktop-only attendance-desktop-title">Today’s Class</span></h1>'+
     '<a class="attendance-website" href="./">Website <span aria-hidden="true">↗</span></a>'+date+'</div>';
-  var h=heading+banner()+installBanner(isToday);
+  var h=heading+banner()+installBanner(isToday)+reminderBanner(isToday);
   var overview=isToday?'<aside class="attendance-rail" aria-label="Attendance overview">'+attendanceGauge(total)+attendanceWeek(now)+'</aside>':'';
   if(!S.subjects.length){return h+importCard(isToday)+'<div class="group today-schedule"><div class="empty"><h2>No subjects yet</h2><p>'+
     (attendanceKey?'Add your first subject to start tracking attendance.':'Sign in to save your timetable and attendance.')+
@@ -1001,7 +1149,8 @@ function viewPrefs(){
     return '<div class="li" data-id="'+s.id+'"><div class="field" style="margin:0"><div class="attendance-subject-goal-head"><label for="'+gid+'">'+esc(s.name)+' · <span data-goal-value>'+s.target+'</span>%</label><span class="meta tone-'+tone(x,s.target)+'">'+attendancePercent(x)+'</span></div>'+goalSlider(gid,s.target,s.id)+'</div></div>';
   }).join('')+'</div><p class="gfoot">Each subject starts at 75% and tracks independently from your overall goal.</p></section>':'';
   return '<div><h1>Settings</h1><p class="sub">Manage your timetable, appearance, and attendance data.</p></div>'+
-  '<section><div class="ghead">Attendance sync</div><div class="group"><div class="li" id="attendance-sync-settings">'+acctCard()+'</div></div></section>'+attendanceDataSummary()+
+  '<section><div class="ghead">Attendance sync</div><div class="group"><div class="li" id="attendance-sync-settings">'+acctCard()+'</div></div></section>'+
+  '<section class="attendance-mobile-only"><div class="ghead">Class reminders</div><div class="group"><div class="li attendance-reminder-card" id="attendance-reminders-settings">'+reminderCard()+'</div></div></section>'+attendanceDataSummary()+
 
   '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Overall attendance goal and default for new subjects: <span id="p-tv" data-goal-value>'+S.defaultTarget+'</span>%</label>'+goalSlider('p-target',S.defaultTarget)+'</div></div>'+
   '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(selectedTheme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(selectedTheme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+subjectGoals+
@@ -1225,6 +1374,10 @@ document.addEventListener('click',function(e){
   if(act==='closelb'){closeLayer();return}
   if(act==='dismissinstall'){installDismissed=true;render();return}
   if(act==='installapp'){triggerInstall();return}
+  if(act==='dismissreminders'){reminderBannerDismissed=true;render();return}
+  if(act==='enablereminders'){void enableClassReminders();return}
+  if(act==='disablereminders'){void disableClassReminders();return}
+  if(act==='testreminder'){void sendTestReminder();return}
   if(act==='clearsample'){S.subjects=[];S.sample=false;save();render();return}
   if(act==='theme'){themePreference.setPreference(el.getAttribute('data-v'));return}
   if(act==='syncnow'){cloudSync.sync();return}
@@ -1356,9 +1509,10 @@ window.addEventListener('hashchange',function(){
 
 var lastDay=ymd(new Date());
 function dayCheck(){var t=ymd(new Date());if(t!==lastDay){lastDay=t;render()}}
-document.addEventListener('visibilitychange',function(){if(!document.hidden)dayCheck()});
+document.addEventListener('visibilitychange',function(){if(!document.hidden){dayCheck();void syncPushSubscription()}});
 window.addEventListener('focus',dayCheck);
 setInterval(dayCheck,30000);
 
 syncHome(route());adoptAttendanceTheme();draw('rise');
+void syncPushSubscription();
 })();

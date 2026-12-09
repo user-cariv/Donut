@@ -62,6 +62,7 @@ main{min-width:0;display:flex;flex-direction:column;gap:22px}
 .attendance-section-head .ghead{margin:0}
 .attendance-section-link{font-size:.84rem;font-weight:600;text-decoration:none}
 .attendance-subject-goal-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.attendance-reminder-card{display:grid;gap:8px;justify-items:start}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .sub{color:var(--muted);margin-top:2px}
 .meta{font-size:.84rem;color:var(--muted)}
