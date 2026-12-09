@@ -285,7 +285,7 @@
       }
       return item;
     };
-    byId('admin-pages').replaceChildren(...[['home', 'Home'], ['users', 'Users'], ['audit', 'Audit log'], ['ai', 'Donut AI']].map(([key, title]) => link(key, title)));
+    byId('admin-pages').replaceChildren(...[['home', 'Home'], ['users', 'Users'], ['audit', 'Audit log']].map(([key, title]) => link(key, title)));
     byId('admin-products').replaceChildren(...products.map(([id, title, ext]) => link(id, title, 'admin-' + (icons[id] || id) + '.' + ext)));
   }
 
@@ -478,16 +478,28 @@
     }
   });
   quickClose.addEventListener('click', () => closeQuickChat());
-  byId('admin-ai-full').addEventListener('click', () => closeQuickChat(false));
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !quickPanel.hidden && !dialog.open) closeQuickChat();
   });
 
-  function renderAssistant(configured, history, target = view) {
-    const header = heading('Donut AI', 'Read product activity and prepare account email requests with Gemini.');
+  const allowedAttachmentTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']);
+  function readFileAsBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const raw = typeof reader.result === 'string' ? reader.result : '';
+        const comma = raw.indexOf(',');
+        if (comma < 0) reject(new Error('Could not read file.'));
+        else resolve(raw.slice(comma + 1));
+      };
+      reader.onerror = () => reject(new Error('Could not read file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderAssistant(configured, history, target = quickChat) {
     if (!configured) {
       target.replaceChildren(section('Gemini is not configured', 'Add GEMINI_API_KEY to the project’s Supabase Edge Function secrets to enable Donut AI.'));
-      if (target === view) target.prepend(header);
       return;
     }
     const chat = node('section', undefined, 'panel assistant-chat');
@@ -516,16 +528,59 @@
     } else {
       messages.append(welcome);
     }
+    let selectedFile = null;
     const form = node('form');
     form.className = 'assistant-form';
+    const chip = node('div', undefined, 'assistant-attachment-chip');
+    chip.hidden = true;
+    const chipLabel = node('span');
+    const chipRemove = button('×', '', () => {
+      selectedFile = null;
+      fileInput.value = '';
+      chip.hidden = true;
+    });
+    chipRemove.setAttribute('aria-label', 'Remove attachment');
+    chip.append(chipLabel, chipRemove);
+
+    const fileInput = node('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf';
+    fileInput.hidden = true;
+    fileInput.setAttribute('aria-label', 'Attach image or PDF');
+    const attach = button('📎', 'assistant-attach', () => fileInput.click());
+    attach.title = 'Attach image or PDF';
+    attach.setAttribute('aria-label', 'Attach image or PDF');
+
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      if (!allowedAttachmentTypes.has(file.type)) {
+        fileInput.value = '';
+        messages.append(node('p', 'Please choose a JPG, PNG, WebP, GIF, or PDF file.', 'assistant-bubble'));
+        messages.scrollTop = messages.scrollHeight;
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        fileInput.value = '';
+        messages.append(node('p', 'Please choose a file up to 5 MB.', 'assistant-bubble'));
+        messages.scrollTop = messages.scrollHeight;
+        return;
+      }
+      selectedFile = file;
+      chipLabel.textContent = file.name;
+      chip.hidden = false;
+    });
+
     const prompt = node('textarea');
     prompt.rows = 2;
     prompt.maxLength = 600;
-    prompt.placeholder = 'Ask about accounts, activity, or the audit log';
+    prompt.placeholder = 'Ask about accounts, activity, or attach an image/PDF';
     prompt.setAttribute('aria-label', 'Message Donut AI');
     const send = node('button', 'Send', 'primary');
     send.type = 'submit';
-    form.append(prompt, send);
+    const row = node('div', undefined, 'assistant-form-row');
+    row.append(fileInput, attach, prompt, send);
+    form.append(chip, row);
     prompt.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
@@ -535,22 +590,35 @@
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const text = prompt.value.trim();
-      if (!text || send.disabled) return;
+      const file = selectedFile;
+      if ((!text && !file) || send.disabled) return;
       welcome.remove();
       const previousSuggestion = messages.querySelector('.assistant-message-actions');
       previousSuggestion?.remove();
-      messages.append(node('p', text, 'assistant-bubble is-admin'));
-      const reply = node('div', 'Checking your request…', 'assistant-bubble assistant-pending');
+      const displayPrompt = file ? `[${file.name}]${text ? '\n' + text : ''}` : text;
+      messages.append(node('p', displayPrompt, 'assistant-bubble is-admin'));
+      const reply = node('div', file ? 'Analyzing your file…' : 'Checking your request…', 'assistant-bubble assistant-pending');
       messages.append(reply);
       messages.scrollTop = messages.scrollHeight;
-      send.disabled = true;
+      send.disabled = attach.disabled = true;
       send.textContent = 'Working…';
       prompt.value = '';
+      selectedFile = null;
+      fileInput.value = '';
+      chip.hidden = true;
       try {
-        const result = await invokeAdmin({ action: 'assistant', prompt: text });
+        const body = { action: 'assistant', prompt: text };
+        if (file) {
+          body.attachment = {
+            name: file.name,
+            mimeType: file.type,
+            data: await readFileAsBase64(file),
+          };
+        }
+        const result = await invokeAdmin(body);
         reply.textContent = result.message;
         try {
-          await rpc('donut_admin_save_chat', { p_prompt: text, p_reply: result.message.slice(0, 4000) });
+          await rpc('donut_admin_save_chat', { p_prompt: displayPrompt.slice(0, 600), p_reply: result.message.slice(0, 4000) });
         } catch {
           reply.append(node('p', 'This reply could not be saved to your account.', 'dashboard-note muted'));
         }
@@ -564,14 +632,13 @@
         reply.textContent = error.message;
       } finally {
         reply.classList.remove('assistant-pending');
-        send.disabled = false;
+        send.disabled = attach.disabled = false;
         send.textContent = 'Send';
         messages.scrollTop = messages.scrollHeight;
       }
     });
     chat.append(messages, form, node('p', 'Your latest 40 replies are saved to your admin account. Email actions require your approval.', 'dashboard-note muted'));
     target.replaceChildren(chat);
-    if (target === view) target.prepend(header);
     messages.scrollTop = messages.scrollHeight;
   }
 
@@ -586,9 +653,9 @@
     }
     const id = ++requestId;
     const requested = location.hash.slice(1);
-    const route = ['users', 'audit', 'ai', ...products.map(product => product[0])].includes(requested) ? requested : 'home';
+    const route = ['users', 'audit', ...products.map(product => product[0])].includes(requested) ? requested : 'home';
     navigation(route);
-    byId('admin-current').textContent = { home: 'Home', users: 'Users', audit: 'Audit log', ai: 'Donut AI' }[route] || 'Products';
+    byId('admin-current').textContent = { home: 'Home', users: 'Users', audit: 'Audit log' }[route] || 'Products';
     if (!silent) portalStatus.textContent = 'Loading…';
     liveRefreshBusy = true;
     try {
@@ -612,15 +679,6 @@
           }[event.action] || event.action,
             event.outcome, event.actor || '—', event.account || '—'])));
         view.replaceChildren(heading('Audit log', 'Administrative account actions'), audit);
-      } else if (route === 'ai') {
-        const [availability, history] = await Promise.all([
-          invokeAdmin({ action: 'assistant_status' }), rpc('donut_admin_chat_history'),
-        ]);
-        if (id !== requestId) return;
-        const signature = JSON.stringify(['ai', availability.configured, history]);
-        if (silent && view.dataset.liveSignature === signature) return;
-        view.dataset.liveSignature = signature;
-        renderAssistant(availability.configured, history);
       } else {
         const rows = await rpc('donut_admin_activity', { p_days: reportDays });
         if (id !== requestId) return;

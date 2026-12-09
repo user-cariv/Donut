@@ -189,9 +189,15 @@ tbody tr:last-child > * { border-bottom: 0; padding-bottom: 3px; }
 .assistant-chat textarea { border-color: transparent; resize: vertical; }
 .assistant-chat form:focus-within { border-color: #a76646; }
 .assistant-chat .assistant-pending { color: var(--muted); }
-.assistant-form { display: flex; align-items: flex-end; gap: 8px; }
-.assistant-form textarea { resize: vertical; }
-.assistant-form button { flex: none; padding: 8px 17px; }
+.assistant-form { display: flex; flex-direction: column; gap: 6px; }
+.assistant-form-row { display: flex; align-items: flex-end; gap: 6px; }
+.assistant-form textarea { resize: vertical; flex: 1; }
+.assistant-form button { flex: none; padding: 8px 14px; }
+.assistant-form .assistant-attach { min-width: 38px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font-size: 15px; line-height: 1; }
+.assistant-form .assistant-attach:hover { border-color: var(--orange); }
+.assistant-attachment-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 9px; border: 1px solid #70482f; border-radius: 9px; background: #28201b; font-size: 12px; color: #ffd2b5; }
+.assistant-attachment-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-attachment-chip button { padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font-size: 15px; line-height: 1; }
 .assistant-form button:disabled { opacity: .6; cursor: default; }
 .admin-ai-float { position: fixed; z-index: 10; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: grid; justify-items: end; gap: 10px; }
 .admin-ai-launcher { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px; border: 1px solid #70482f; border-radius: 999px; background: #251c16; color: var(--ink); font-weight: 700; box-shadow: 0 6px 24px #130b09ab; }

@@ -52,3 +52,45 @@ export async function interpretAdminRequest(prompt: string, apiKey: string, requ
   }
   return { action: plan.action, email: emails[0] || null, days: plan.days, product: plan.product };
 }
+
+export async function analyzeAdminAttachment(
+  prompt: string,
+  attachment: { name: string; mimeType: string; data: string },
+  apiKey: string,
+  request = fetch,
+) {
+  const userText = prompt.trim() || "Describe and summarize this uploaded image or PDF for the Donut Studio admin.";
+  const response = await request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", {
+    method: "POST",
+    signal: AbortSignal.timeout(25000),
+    redirect: "error",
+    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{
+          text: "You are Donut AI inside the Donut Studio Admin console. Help the admin analyze the attached image or PDF concisely and accurately. Answer the admin's question using the attached file. Never invent data or claim to perform account changes directly.",
+        }],
+      },
+      contents: [{
+        role: "user",
+        parts: [
+          { inlineData: { mimeType: attachment.mimeType, data: attachment.data } },
+          { text: `File: ${attachment.name}\nRequest: ${userText}` },
+        ],
+      }],
+      generationConfig: {
+        maxOutputTokens: 700,
+        thinkingConfig: { thinkingLevel: "MINIMAL" },
+      },
+    }),
+  });
+  if (!response.ok) throw new Error("Could not analyze the uploaded file right now.");
+  const result = await response.json();
+  const text = result.candidates?.[0]?.content?.parts
+    ?.filter((part: { text?: string; thought?: boolean }) => !part.thought && typeof part.text === "string")
+    .map((part: { text?: string }) => part.text)
+    .join("")
+    .trim();
+  if (!text) throw new Error("Gemini returned no analysis for that file.");
+  return text;
+}

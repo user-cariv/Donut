@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
-import { interpretAdminRequest } from "./gemini.ts";
+import { analyzeAdminAttachment, interpretAdminRequest } from "./gemini.ts";
 
 const allowedOrigin = "https://user-cariv.github.io";
 const accountPage = allowedOrigin + "/Donut-Studio/";
@@ -8,6 +8,13 @@ const publicKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const sessionOptions = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const allowedAttachmentMimeTypes = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+]);
 
 function response(status: number, value: object | null = null) {
   return new Response(value ? JSON.stringify(value) : null, {
@@ -30,11 +37,12 @@ async function readBody(request: Request) {
   const decoder = new TextDecoder();
   let text = "";
   let length = 0;
+  const maxBytes = 8 * 1024 * 1024;
   while (true) {
     const chunk = await reader.read();
     if (chunk.done) break;
     length += chunk.value.byteLength;
-    if (length > 6144) {
+    if (length > maxBytes) {
       await reader.cancel();
       return null;
     }
@@ -107,12 +115,33 @@ Deno.serve(async request => {
       const geminiKey = Deno.env.get("GEMINI_API_KEY")?.trim();
       if (action === "assistant_status") return response(200, { configured: Boolean(geminiKey) });
       if (!geminiKey) return response(409, { error: "Gemini has not been configured on the server." });
-      if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 600) {
-        return response(400, { error: "Enter a request of up to 600 characters." });
+      const rawPrompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+      const rawAtt = body.attachment;
+      const hasAttachment = rawAtt !== undefined && rawAtt !== null;
+      if ((!rawPrompt && !hasAttachment) || rawPrompt.length > 600) {
+        return response(400, { error: "Enter a request of up to 600 characters or attach an image or PDF." });
+      }
+      if (hasAttachment) {
+        if (
+          typeof rawAtt !== "object" ||
+          typeof rawAtt.name !== "string" || !rawAtt.name.trim() || rawAtt.name.length > 160 ||
+          typeof rawAtt.mimeType !== "string" || !allowedAttachmentMimeTypes.has(rawAtt.mimeType) ||
+          typeof rawAtt.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(rawAtt.data) || rawAtt.data.length > 7_500_000
+        ) {
+          return response(400, { error: "Upload a valid JPG, PNG, WebP, GIF, or PDF file up to 5 MB." });
+        }
       }
       const rate = await browser.rpc("donut_admin_ai_quota");
       if (rate.error || rate.data !== true) return response(429, { error: "Wait a minute before trying again." });
-      const plan = await interpretAdminRequest(body.prompt, geminiKey);
+      if (hasAttachment) {
+        const message = await analyzeAdminAttachment(rawPrompt, {
+          name: rawAtt.name.trim().slice(0, 160),
+          mimeType: rawAtt.mimeType,
+          data: rawAtt.data,
+        }, geminiKey);
+        return response(200, { message });
+      }
+      const plan = await interpretAdminRequest(rawPrompt, geminiKey);
       if (plan.action === "greeting") {
         return response(200, { message: "Hi! I can count registered accounts, check product activity, or summarize the audit log. What would you like to check?" });
       }
