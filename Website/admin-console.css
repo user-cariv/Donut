@@ -142,10 +142,10 @@ tbody tr:last-child > * { border-bottom: 0; padding-bottom: 3px; }
 .user-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 15px; }
 .directory-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 13px; }
 .search-field input { min-height: 39px; width: min(240px, 100%); padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); }
-.user-directory table { min-width: 760px; }
-.user-directory :is(th, td) { text-align: left; padding-inline: 0 16px; }
+.user-directory table { min-width: 820px; }
+.user-directory :is(th, td) { text-align: left; padding-inline: 0 18px; vertical-align: middle; }
 .user-directory :is(th, td):last-child { padding-inline-end: 0; }
-.user-directory td:nth-child(2) { overflow-wrap: anywhere; }
+.user-directory :is(td:nth-child(1), td:nth-child(2), td:nth-child(3), td:nth-child(5), td:nth-child(6)) { white-space: nowrap; }
 .user-directory .admin-page-controls { justify-content: flex-start; }
 .user-status { display: inline-block; padding: 4px 7px; border-radius: 6px; color: #ffd0ac; background: #3d2b20; font-size: 11px; }
 .user-status.is-verified { color: #acd7be; background: #28372e; }
@@ -173,6 +173,11 @@ tbody tr:last-child > * { border-bottom: 0; padding-bottom: 3px; }
 .edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .edit-actions button { width: auto; min-height: 40px; padding-inline: 14px; }
 .edit-actions button:disabled { opacity: .6; cursor: wait; }
+.edit-user-panel { display: grid; gap: 12px; margin: 16px 0 18px; }
+.edit-user-section { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #191614; display: grid; gap: 8px; }
+.edit-user-section h3 { margin: 0; font-size: 13px; color: var(--ink); }
+.edit-user-section p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.edit-user-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .reset-link-area { padding-top: 10px; border-top: 1px solid var(--line); }
 .reset-link-area p { margin-top: 8px; }
 .verification-area { padding-top: 10px; border-top: 1px solid var(--line); }

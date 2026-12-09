@@ -2,7 +2,7 @@
   const byId = id => document.getElementById(id);
   const authArea = byId('admin-auth'), login = byId('admin-login'), mfa = byId('admin-mfa');
   const authStatus = byId('auth-status'), portal = byId('admin-portal'), view = byId('admin-view');
-  const portalStatus = byId('admin-status'), dialog = byId('admin-action');
+  const portalStatus = byId('admin-status'), dialog = byId('admin-action'), userEditDialog = byId('admin-user-edit');
   const number = new Intl.NumberFormat('en');
   const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   const products = [
@@ -163,6 +163,7 @@
     mfa.reset();
     byId('mfa-secret').textContent = '';
     if (dialog.open) dialog.close();
+    if (userEditDialog?.open) userEditDialog.close();
     view.replaceChildren();
     closeAiPanel(false);
     if (aiRoot) aiRoot.hidden = true;
@@ -538,11 +539,7 @@
     const rows = data.users.map(user => {
       const actions = node('div', undefined, 'admin-row-actions');
       if (user.protected) actions.textContent = 'Protected admin';
-      else {
-        if (!user.verified_at) actions.append(button('Send verification', 'user-edit', () => openAction(user, 'resend_verification')));
-        actions.append(button('Send password reset', 'user-edit', () => openAction(user, 'reset_password')));
-        actions.append(button('Remove account', 'user-edit user-remove', () => openAction(user, 'remove_account')));
-      }
+      else actions.append(button('Edit', 'user-edit', () => openUserEdit(user)));
       return [user.name || '—', user.email, user.verified_at ? 'Verified' : 'Pending verification', formatUserApps(user.apps), dateText(user.joined), dateText(user.last_sign_in), actions];
     });
     const pagination = node('div', undefined, 'admin-page-controls');
@@ -554,6 +551,37 @@
     panel.append(filters, makeTable(['User', 'Email', 'Status', 'Apps', 'Joined', 'Last sign-in', 'Actions'], rows), pagination);
     view.replaceChildren(header, panel);
   }
+
+  let editedUser = null;
+  function openUserEdit(user) {
+    if (!userEditDialog) return;
+    editedUser = user;
+    byId('user-edit-title').textContent = user.name ? ('Edit ' + user.name) : 'Edit account';
+    byId('user-edit-subtitle').textContent = user.email + ' · ' + (user.verified_at ? 'Verified' : 'Pending verification');
+    const verifyBtn = byId('user-edit-verify');
+    if (verifyBtn) verifyBtn.hidden = Boolean(user.verified_at);
+    userEditDialog.showModal();
+    byId('user-edit-close')?.focus();
+  }
+  byId('user-edit-close')?.addEventListener('click', () => userEditDialog?.close());
+  byId('user-edit-verify')?.addEventListener('click', () => {
+    if (!editedUser) return;
+    const u = editedUser;
+    userEditDialog?.close();
+    openAction(u, 'resend_verification');
+  });
+  byId('user-edit-reset')?.addEventListener('click', () => {
+    if (!editedUser) return;
+    const u = editedUser;
+    userEditDialog?.close();
+    openAction(u, 'reset_password');
+  });
+  byId('user-edit-remove')?.addEventListener('click', () => {
+    if (!editedUser) return;
+    const u = editedUser;
+    userEditDialog?.close();
+    openAction(u, 'remove_account');
+  });
 
   function openAction(user, action) {
     selectedAction = { action, userId: user.id, email: user.email };
@@ -1011,7 +1039,7 @@
     }
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && aiOpen && !dialog.open) closeAiPanel();
+    if (event.key === 'Escape' && aiOpen && !dialog.open && !userEditDialog?.open) closeAiPanel();
   });
   renderAiVisibility();
   renderAiMessages();
@@ -1020,7 +1048,7 @@
   async function renderRoute({ silent = false } = {}) {
     if (!signedIn) return;
     if (silent) {
-      if (liveRefreshBusy || dialog.open) return;
+      if (liveRefreshBusy || dialog.open || userEditDialog?.open) return;
       const focusedInView = view.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
       if (focusedInView) return;
     }

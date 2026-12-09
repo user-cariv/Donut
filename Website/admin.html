@@ -17,10 +17,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Donut Admin">
   <link rel="stylesheet" href="donut-ai.css?v=6">
-  <link rel="stylesheet" href="admin-console.css?v=10">
+  <link rel="stylesheet" href="admin-console.css?v=11">
   <script defer src="supabase-config.js?v=auth-1"></script>
   <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="admin-console.js?v=15"></script>
+  <script defer src="admin-console.js?v=16"></script>
 </head>
 <body>
   <div id="admin-auth" class="login-page">
@@ -71,6 +71,27 @@
     </main>
     <aside id="donut-ai-root" class="donut-ai-root donut-ai-instant" aria-label="Donut AI assistant" hidden></aside>
   </div>
+  <dialog id="admin-user-edit" class="edit-user-dialog" aria-labelledby="user-edit-title">
+    <h2 id="user-edit-title">Edit account</h2>
+    <p id="user-edit-subtitle" class="muted"></p>
+    <div class="edit-user-panel">
+      <div class="edit-user-section">
+        <h3>View password</h3>
+        <p>Passwords are stored as one-way encrypted hashes and cannot be revealed in plain text. Use password reset below if the user forgot their password.</p>
+      </div>
+      <div class="edit-user-section">
+        <h3>Account actions</h3>
+        <div class="edit-user-buttons">
+          <button id="user-edit-verify" class="user-edit" type="button" hidden>Send verification</button>
+          <button id="user-edit-reset" class="user-edit" type="button">Send password reset</button>
+          <button id="user-edit-remove" class="user-edit user-remove" type="button">Remove account</button>
+        </div>
+      </div>
+    </div>
+    <div class="edit-actions">
+      <button id="user-edit-close" class="quiet" type="button">Close</button>
+    </div>
+  </dialog>
   <dialog id="admin-action" class="edit-user-dialog" aria-labelledby="action-title">
     <h2 id="action-title"></h2>
     <p id="action-message" class="muted"></p>
