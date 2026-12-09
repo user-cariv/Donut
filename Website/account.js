@@ -211,7 +211,10 @@
           <label class="account-label" for="account-email-signin">Email address</label>
           <input class="account-input" id="account-email-signin" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
           <label class="account-label" for="account-password-signin">Password</label>
-          <input class="account-input" id="account-password-signin" name="password" type="password" autocomplete="current-password" required>
+          <div class="account-password-wrap">
+            <input class="account-input" id="account-password-signin" name="password" type="password" autocomplete="current-password" required>
+            <button class="account-password-toggle" type="button" data-toggle-password aria-label="Show password" aria-pressed="false"></button>
+          </div>
           <button class="account-reset-link" type="button" data-reset-password>Forgot password?</button>
           <button class="account-primary" type="submit">Sign in</button>
           <p class="account-message" aria-live="polite"></p>
@@ -224,7 +227,10 @@
           <label class="account-label" for="account-email-create">Email address</label>
           <input class="account-input" id="account-email-create" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
           <label class="account-label" for="account-password-create">Password</label>
-          <input class="account-input" id="account-password-create" name="password" type="password" autocomplete="new-password" minlength="8" required>
+          <div class="account-password-wrap">
+            <input class="account-input" id="account-password-create" name="password" type="password" autocomplete="new-password" minlength="8" required>
+            <button class="account-password-toggle" type="button" data-toggle-password aria-label="Show password" aria-pressed="false"></button>
+          </div>
           <button class="account-primary" type="submit">Create account</button>
           <p class="account-message" aria-live="polite"></p>
         </form>
@@ -232,7 +238,10 @@
       <div class="account-panel" id="account-panel-reset" hidden>
         <form data-password-reset-form>
           <label class="account-label" for="account-password-new">New password</label>
-          <input class="account-input" id="account-password-new" name="password" type="password" autocomplete="new-password" minlength="8" required>
+          <div class="account-password-wrap">
+            <input class="account-input" id="account-password-new" name="password" type="password" autocomplete="new-password" minlength="8" required>
+            <button class="account-password-toggle" type="button" data-toggle-password aria-label="Show password" aria-pressed="false"></button>
+          </div>
           <button class="account-primary" type="submit">Save new password</button>
           <p class="account-message" aria-live="polite"></p>
         </form>
@@ -240,6 +249,22 @@
       ${welcomePrompt ? '<button class="account-reset-link account-guest" type="button" hidden>Continue without signing in</button>' : ""}
     </section>`;
   document.body.append(layer);
+
+  const eyeSvg = (visible) => visible
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-6.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-3.17 4.49"/><path d="M1 1l22 22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  layer.querySelectorAll("[data-toggle-password]").forEach((btn) => {
+    btn.innerHTML = eyeSvg(false);
+    btn.addEventListener("click", () => {
+      const input = btn.previousElementSibling;
+      if (!input) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.setAttribute("aria-pressed", String(show));
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      btn.innerHTML = eyeSvg(show);
+    });
+  });
 
   const dialog = layer.querySelector(".account-dialog");
   const closeButton = layer.querySelector(".account-close");

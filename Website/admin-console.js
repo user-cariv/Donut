@@ -150,12 +150,19 @@
     factorId = undefined;
     selectedAction = null;
     login.reset();
+    if (login.elements.password) login.elements.password.type = 'password';
+    if (passwordToggle) {
+      passwordToggle.setAttribute('aria-pressed', 'false');
+      passwordToggle.setAttribute('aria-label', 'Show password');
+      passwordToggle.innerHTML = eyeIcon(false);
+    }
     mfa.reset();
     byId('mfa-secret').textContent = '';
     if (dialog.open) dialog.close();
     view.replaceChildren();
-    closeQuickChat(false);
-    quickChat.replaceChildren();
+    closeAiPanel(false);
+    if (aiRoot) aiRoot.hidden = true;
+    aiHistoryLoaded = false;
     portal.hidden = true;
     authArea.hidden = false;
     mfa.hidden = true;
@@ -215,6 +222,24 @@
     mfa.elements.code.focus();
   }
 
+  const passwordToggle = byId('admin-password-toggle');
+  function eyeIcon(visible) {
+    return visible
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-6.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-3.17 4.49"/><path d="M1 1l22 22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  }
+  if (passwordToggle && login.elements.password) {
+    passwordToggle.innerHTML = eyeIcon(false);
+    passwordToggle.addEventListener('click', () => {
+      const input = login.elements.password;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      passwordToggle.setAttribute('aria-pressed', String(show));
+      passwordToggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      passwordToggle.innerHTML = eyeIcon(show);
+    });
+  }
+
   login.addEventListener('submit', async event => {
     event.preventDefault();
     const submit = login.querySelector('button[type=submit]');
@@ -257,6 +282,11 @@
       byId('mfa-secret').textContent = '';
       authArea.hidden = true;
       portal.hidden = false;
+      if (aiRoot) {
+        aiRoot.hidden = false;
+        requestAnimationFrame(() => requestAnimationFrame(() => aiRoot.classList.remove('donut-ai-instant')));
+        void loadAdminAiHistory({ silent: true });
+      }
       keepSessionVisible();
       renderRoute();
     } catch {
@@ -426,63 +456,36 @@
     } finally { send.disabled = cancel.disabled = confirmation.disabled = false; }
   });
 
-  const quickPanel = byId('admin-ai-panel'), quickChat = byId('admin-ai-quick-chat');
-  const launcher = byId('admin-ai-launcher'), quickClose = byId('admin-ai-close');
-  let quickGeneration = 0;
-  function closeQuickChat(restoreFocus = true) {
-    quickGeneration++;
-    quickPanel.hidden = true;
-    launcher.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) launcher.focus();
-  }
-  async function refreshQuickChat() {
-    if (!signedIn || quickPanel.hidden || dialog.open) return;
-    const activeField = quickChat.querySelector('textarea');
-    if (activeField && (document.activeElement === activeField || activeField.value.trim() || quickChat.querySelector('.assistant-pending'))) return;
-    const generation = ++quickGeneration;
-    try {
-      const [availability, history] = await Promise.all([
-        invokeAdmin({ action: 'assistant_status' }), rpc('donut_admin_chat_history'),
-      ]);
-      if (generation !== quickGeneration || !signedIn || quickPanel.hidden) return;
-      const latestField = quickChat.querySelector('textarea');
-      if (latestField && (document.activeElement === latestField || latestField.value.trim() || quickChat.querySelector('.assistant-pending'))) return;
-      const signature = JSON.stringify([availability.configured, history]);
-      if (quickChat.dataset.liveSignature === signature) return;
-      quickChat.dataset.liveSignature = signature;
-      renderAssistant(availability.configured, history, quickChat);
-    } catch {
-      // Keep current chat visible if a background refresh fails.
-    }
-  }
-  launcher.addEventListener('click', async () => {
-    if (!quickPanel.hidden) {
-      closeQuickChat();
-      return;
-    }
-    const generation = ++quickGeneration;
-    quickPanel.hidden = false;
-    launcher.setAttribute('aria-expanded', 'true');
-    quickClose.focus();
-    quickChat.replaceChildren(node('p', 'Connecting…', 'admin-ai-feedback'));
-    try {
-      const [availability, history] = await Promise.all([
-        invokeAdmin({ action: 'assistant_status' }), rpc('donut_admin_chat_history'),
-      ]);
-      if (generation === quickGeneration && signedIn) {
-        quickChat.dataset.liveSignature = JSON.stringify([availability.configured, history]);
-        renderAssistant(availability.configured, history, quickChat);
-      }
-    } catch (error) {
-      if (generation === quickGeneration) quickChat.replaceChildren(node('p', error.message, 'admin-ai-feedback'));
-    }
-  });
-  quickClose.addEventListener('click', () => closeQuickChat());
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !quickPanel.hidden && !dialog.open) closeQuickChat();
-  });
-
+  const aiRoot = byId('donut-ai-root');
   const allowedAttachmentTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']);
+  let aiOpen = false, aiConfigured = null, aiHistory = [], aiHistoryLoaded = false, aiBusy = false, aiGeneration = 0, selectedFile = null;
+
+  function svgEl(tag, attrs, children = []) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    for (const child of children) el.appendChild(child);
+    return el;
+  }
+  const sparkleIcon = () => svgEl('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' }, [
+    svgEl('path', { d: 'M12 2.5 14.35 8.65 20.5 11l-6.15 2.35L12 19.5l-2.35-6.15L3.5 11l6.15-2.35L12 2.5Zm6.75 12.75.95 2.45 2.45.95-2.45.95-.95 2.45-.95-2.45-2.45-.95 2.45-.95.95-2.45Z' }),
+  ]);
+  const refreshIcon = () => svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, [
+    svgEl('path', { d: 'M3 12a9 9 0 0 1 15.36-6.36L21 8' }),
+    svgEl('path', { d: 'M21 3v5h-5' }),
+    svgEl('path', { d: 'M21 12a9 9 0 0 1-15.36 6.36L3 16' }),
+    svgEl('path', { d: 'M3 21v-5h5' }),
+  ]);
+  const closeIcon = () => svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'aria-hidden': 'true' }, [
+    svgEl('path', { d: 'M6 6l12 12M18 6 6 18' }),
+  ]);
+  const sendIcon = () => svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, [
+    svgEl('path', { d: 'M12 19V5' }),
+    svgEl('path', { d: 'm6 11 6-6 6 6' }),
+  ]);
+  const attachmentIcon = () => svgEl('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, [
+    svgEl('path', { d: 'M21 11.5 12.5 20a5 5 0 0 1-7.1-7.1l9.2-9.2a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-2.8-2.8l8.1-8.1' }),
+  ]);
+
   function readFileAsBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -497,150 +500,357 @@
     });
   }
 
-  function renderAssistant(configured, history, target = quickChat) {
-    if (!configured) {
-      target.replaceChildren(section('Gemini is not configured', 'Add GEMINI_API_KEY to the project’s Supabase Edge Function secrets to enable Donut AI.'));
+  function renderTextBlock(container, text) {
+    const blocks = String(text || '').split('\n');
+    let currentList = null;
+    for (const line of blocks) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        currentList = null;
+        continue;
+      }
+      if (trimmed.startsWith('- ')) {
+        if (!currentList) {
+          currentList = document.createElement('ul');
+          container.appendChild(currentList);
+        }
+        const li = document.createElement('li');
+        li.textContent = trimmed.slice(2);
+        currentList.appendChild(li);
+      } else {
+        currentList = null;
+        const p = document.createElement('p');
+        p.textContent = trimmed;
+        container.appendChild(p);
+      }
+    }
+  }
+
+  const aiLauncher = button('', 'donut-ai-launcher', () => setAiOpen(true));
+  aiLauncher.id = 'donut-ai-launcher';
+  aiLauncher.setAttribute('aria-haspopup', 'dialog');
+  aiLauncher.setAttribute('aria-controls', 'donut-ai-panel');
+  const aiOrb = node('span', undefined, 'donut-ai-orb');
+  aiOrb.append(sparkleIcon());
+  const aiLauncherText = node('span', undefined, 'donut-ai-launcher-text');
+  const aiLauncherTitle = node('span', 'Donut AI', 'donut-ai-launcher-title');
+  const aiLauncherSub = node('span', undefined, 'donut-ai-launcher-sub');
+  const aiSyncDot = node('span', undefined, 'donut-ai-sync-dot');
+  const aiSyncLabel = node('span', 'Live');
+  aiLauncherSub.append(aiSyncDot, aiSyncLabel);
+  aiLauncherText.append(aiLauncherTitle, aiLauncherSub);
+  const aiCountBadge = node('span', '0', 'donut-ai-count');
+  aiCountBadge.hidden = true;
+  aiLauncher.append(aiOrb, aiLauncherText, aiCountBadge);
+
+  const aiPanel = node('div', undefined, 'donut-ai-panel');
+  aiPanel.id = 'donut-ai-panel';
+  aiPanel.setAttribute('role', 'dialog');
+  aiPanel.setAttribute('aria-label', 'Donut AI chat');
+
+  const aiHead = node('div', undefined, 'donut-ai-head');
+  const aiHeadBrand = node('div', undefined, 'donut-ai-head-brand');
+  const aiHeadOrb = node('span', undefined, 'donut-ai-orb');
+  aiHeadOrb.append(sparkleIcon());
+  const aiHeadMeta = node('div', undefined, 'donut-ai-head-meta');
+  const aiHeadTitle = node('h2', undefined, 'donut-ai-head-title');
+  const aiPageBadge = node('span', 'Admin', 'donut-ai-page-badge');
+  aiHeadTitle.append(node('span', 'Donut AI'), aiPageBadge);
+  const aiHeadStatus = node('p', undefined, 'donut-ai-head-status');
+  const aiHeadStatusText = node('span', 'Gemini · Synced');
+  aiHeadStatus.append(node('span', undefined, 'donut-ai-sync-dot'), aiHeadStatusText);
+  aiHeadMeta.append(aiHeadTitle, aiHeadStatus);
+  aiHeadBrand.append(aiHeadOrb, aiHeadMeta);
+
+  const aiHeadActions = node('div', undefined, 'donut-ai-head-actions');
+  const aiClearBtn = button('', 'donut-ai-icon-btn', async () => {
+    if (aiBusy) return;
+    aiGeneration++;
+    selectedFile = null;
+    aiFileInput.value = '';
+    aiChip.hidden = true;
+    aiHistory = [];
+    renderAiMessages();
+    try { await rpc('donut_admin_clear_chat'); } catch {}
+  });
+  aiClearBtn.setAttribute('aria-label', 'Start new conversation');
+  aiClearBtn.title = 'New conversation';
+  aiClearBtn.append(refreshIcon());
+
+  const aiCloseBtn = button('', 'donut-ai-icon-btn donut-ai-close', () => closeAiPanel());
+  aiCloseBtn.setAttribute('aria-label', 'Close Donut AI');
+  aiCloseBtn.title = 'Close';
+  aiCloseBtn.append(closeIcon());
+  aiHeadActions.append(aiClearBtn, aiCloseBtn);
+  aiHead.append(aiHeadBrand, aiHeadActions);
+
+  const aiMsgList = node('div', undefined, 'donut-ai-messages');
+  aiMsgList.setAttribute('aria-live', 'polite');
+
+  const aiChipsRow = node('div', undefined, 'donut-ai-chips');
+  for (const [label, question] of [
+    ['Newest member', 'Who is the newest member?'],
+    ['Count accounts', 'How many registered users are there?'],
+    ['Product activity', 'Show all product activity for the last 30 days'],
+    ['Audit log', 'Summarize the recent audit log'],
+  ]) {
+    const chipBtn = button(label, 'donut-ai-chip', () => {
+      aiInput.value = question;
+      updateAiComposerState();
+      aiForm.requestSubmit();
+    });
+    aiChipsRow.append(chipBtn);
+  }
+
+  const aiForm = node('form', undefined, 'donut-ai-composer');
+  const aiChip = node('div', undefined, 'donut-ai-attachment-chip');
+  aiChip.hidden = true;
+  const aiChipLabel = node('span');
+  const aiChipRemove = button('×', '', () => {
+    selectedFile = null;
+    aiFileInput.value = '';
+    aiChip.hidden = true;
+    updateAiComposerState();
+  });
+  aiChipRemove.setAttribute('aria-label', 'Remove attachment');
+  aiChip.append(aiChipLabel, aiChipRemove);
+
+  const aiInputWrap = node('div', undefined, 'donut-ai-input-wrap');
+  const aiFileInput = node('input');
+  aiFileInput.type = 'file';
+  aiFileInput.accept = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf';
+  aiFileInput.hidden = true;
+  aiFileInput.setAttribute('aria-label', 'Attach image or PDF');
+
+  const aiAttachBtn = button('', 'donut-ai-icon-btn donut-ai-attach', () => aiFileInput.click());
+  aiAttachBtn.title = 'Attach image or PDF';
+  aiAttachBtn.setAttribute('aria-label', 'Attach image or PDF');
+  aiAttachBtn.append(attachmentIcon());
+
+  const aiInput = node('textarea', undefined, 'donut-ai-input');
+  aiInput.rows = 1;
+  aiInput.maxLength = 600;
+  aiInput.placeholder = 'Ask Gemini anything or upload image/PDF…';
+  aiInput.setAttribute('aria-label', 'Message Donut AI');
+
+  const aiSendBtn = node('button', undefined, 'donut-ai-send');
+  aiSendBtn.type = 'submit';
+  aiSendBtn.setAttribute('aria-label', 'Send message');
+  aiSendBtn.append(sendIcon());
+  aiSendBtn.disabled = true;
+
+  aiInputWrap.append(aiFileInput, aiAttachBtn, aiInput, aiSendBtn);
+  const aiFoot = node('div', undefined, 'donut-ai-foot');
+  aiFoot.append(node('span', 'Powered by Gemini · Saved to admin'), node('span', 'Esc to minimize'));
+  aiForm.append(aiChip, aiInputWrap, aiFoot);
+
+  aiPanel.append(aiHead, aiMsgList, aiChipsRow, aiForm);
+  if (aiRoot) aiRoot.append(aiLauncher, aiPanel);
+
+  function updateAiComposerState() {
+    aiSendBtn.disabled = aiBusy || (!aiInput.value.trim() && !selectedFile) || aiConfigured === false;
+    if (!aiOpen || !aiInput.value) {
+      aiInput.style.height = '';
+      aiInput.style.overflowY = 'hidden';
       return;
     }
-    const chat = node('section', undefined, 'panel assistant-chat');
-    const messages = node('div', undefined, 'assistant-messages');
-    messages.setAttribute('aria-live', 'polite');
-    const welcome = node('div', undefined, 'assistant-welcome');
-    const mark = node('span', '✦', 'assistant-mark');
-    mark.setAttribute('aria-hidden', 'true');
-    welcome.append(mark, node('h2', 'What would you like to check?'));
-    const examples = node('div', undefined, 'assistant-examples');
-    for (const [label, question] of [
-      ['Count accounts', 'How many users?'],
-      ['Product activity', 'Show all product activity for the last 30 days'],
-      ['Recent audit events', 'Summarize the recent audit log'],
-    ]) {
-      examples.append(button(label, '', () => {
-        prompt.value = question;
-        form.requestSubmit();
-      }));
-    }
-    welcome.append(examples);
-    if (history.length) {
-      for (const turn of history) {
-        messages.append(node('p', turn.prompt, 'assistant-bubble is-admin'), node('p', turn.reply, 'assistant-bubble'));
-      }
-    } else {
-      messages.append(welcome);
-    }
-    let selectedFile = null;
-    const form = node('form');
-    form.className = 'assistant-form';
-    const chip = node('div', undefined, 'assistant-attachment-chip');
-    chip.hidden = true;
-    const chipLabel = node('span');
-    const chipRemove = button('×', '', () => {
-      selectedFile = null;
-      fileInput.value = '';
-      chip.hidden = true;
-    });
-    chipRemove.setAttribute('aria-label', 'Remove attachment');
-    chip.append(chipLabel, chipRemove);
-
-    const fileInput = node('input');
-    fileInput.type = 'file';
-    fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf';
-    fileInput.hidden = true;
-    fileInput.setAttribute('aria-label', 'Attach image or PDF');
-    const attach = button('📎', 'assistant-attach', () => fileInput.click());
-    attach.title = 'Attach image or PDF';
-    attach.setAttribute('aria-label', 'Attach image or PDF');
-
-    fileInput.addEventListener('change', () => {
-      const file = fileInput.files?.[0];
-      if (!file) return;
-      if (!allowedAttachmentTypes.has(file.type)) {
-        fileInput.value = '';
-        messages.append(node('p', 'Please choose a JPG, PNG, WebP, GIF, or PDF file.', 'assistant-bubble'));
-        messages.scrollTop = messages.scrollHeight;
-        return;
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        fileInput.value = '';
-        messages.append(node('p', 'Please choose a file up to 5 MB.', 'assistant-bubble'));
-        messages.scrollTop = messages.scrollHeight;
-        return;
-      }
-      selectedFile = file;
-      chipLabel.textContent = file.name;
-      chip.hidden = false;
-    });
-
-    const prompt = node('textarea');
-    prompt.rows = 2;
-    prompt.maxLength = 600;
-    prompt.placeholder = 'Ask about accounts, activity, or attach an image/PDF';
-    prompt.setAttribute('aria-label', 'Message Donut AI');
-    const send = node('button', 'Send', 'primary');
-    send.type = 'submit';
-    const row = node('div', undefined, 'assistant-form-row');
-    row.append(fileInput, attach, prompt, send);
-    form.append(chip, row);
-    prompt.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-        event.preventDefault();
-        form.requestSubmit();
-      }
-    });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const text = prompt.value.trim();
-      const file = selectedFile;
-      if ((!text && !file) || send.disabled) return;
-      welcome.remove();
-      const previousSuggestion = messages.querySelector('.assistant-message-actions');
-      previousSuggestion?.remove();
-      const displayPrompt = file ? `[${file.name}]${text ? '\n' + text : ''}` : text;
-      messages.append(node('p', displayPrompt, 'assistant-bubble is-admin'));
-      const reply = node('div', file ? 'Analyzing your file…' : 'Checking your request…', 'assistant-bubble assistant-pending');
-      messages.append(reply);
-      messages.scrollTop = messages.scrollHeight;
-      send.disabled = attach.disabled = true;
-      send.textContent = 'Working…';
-      prompt.value = '';
-      selectedFile = null;
-      fileInput.value = '';
-      chip.hidden = true;
-      try {
-        const body = { action: 'assistant', prompt: text };
-        if (file) {
-          body.attachment = {
-            name: file.name,
-            mimeType: file.type,
-            data: await readFileAsBase64(file),
-          };
-        }
-        const result = await invokeAdmin(body);
-        reply.textContent = result.message;
-        try {
-          await rpc('donut_admin_save_chat', { p_prompt: displayPrompt.slice(0, 600), p_reply: result.message.slice(0, 4000) });
-        } catch {
-          reply.append(node('p', 'This reply could not be saved to your account.', 'dashboard-note muted'));
-        }
-        const next = result.proposed;
-        if (next && ['reset_password', 'resend_verification'].includes(next.action)) {
-          const actions = node('div', undefined, 'assistant-message-actions');
-          actions.append(button('Review email request', 'user-edit', () => openAction(next.user, next.action)));
-          reply.append(actions);
-        }
-      } catch (error) {
-        reply.textContent = error.message;
-      } finally {
-        reply.classList.remove('assistant-pending');
-        send.disabled = attach.disabled = false;
-        send.textContent = 'Send';
-        messages.scrollTop = messages.scrollHeight;
-      }
-    });
-    chat.append(messages, form, node('p', 'Your latest 40 replies are saved to your admin account. Email actions require your approval.', 'dashboard-note muted'));
-    target.replaceChildren(chat);
-    messages.scrollTop = messages.scrollHeight;
+    aiInput.style.height = 'auto';
+    const nextHeight = Math.max(34, Math.min(aiInput.scrollHeight, 92));
+    aiInput.style.height = `${nextHeight}px`;
+    aiInput.style.overflowY = aiInput.scrollHeight > 92 ? 'auto' : 'hidden';
   }
+
+  function renderAiMessages() {
+    aiMsgList.replaceChildren();
+    if (aiConfigured === false) {
+      const wrap = node('div', undefined, 'donut-ai-msg is-assistant');
+      const bubble = node('div', undefined, 'donut-ai-bubble');
+      renderTextBlock(bubble, 'Gemini is not configured. Add GEMINI_API_KEY to your Supabase Edge Function secrets.');
+      wrap.append(bubble);
+      aiMsgList.append(wrap);
+      return;
+    }
+    if (!aiHistory.length && !aiBusy) {
+      const wrap = node('div', undefined, 'donut-ai-msg is-assistant');
+      const bubble = node('div', undefined, 'donut-ai-bubble');
+      renderTextBlock(bubble, 'Hi! I’m Donut AI with full Gemini access. Ask me anything, upload an image or PDF, or ask about Donut Studio users, product activity, and audit logs.');
+      wrap.append(bubble);
+      aiMsgList.append(wrap);
+    } else {
+      for (const turn of aiHistory) {
+        if (turn.prompt) {
+          const uWrap = node('div', undefined, 'donut-ai-msg is-user');
+          const uBubble = node('div', undefined, 'donut-ai-bubble');
+          renderTextBlock(uBubble, turn.prompt);
+          uWrap.append(uBubble);
+          aiMsgList.append(uWrap);
+        }
+        if (turn.reply) {
+          const aWrap = node('div', undefined, 'donut-ai-msg is-assistant');
+          const aBubble = node('div', undefined, 'donut-ai-bubble');
+          renderTextBlock(aBubble, turn.reply);
+          aWrap.append(aBubble);
+          if (turn.proposed && ['reset_password', 'resend_verification'].includes(turn.proposed.action)) {
+            const actions = node('div', undefined, 'donut-ai-actions');
+            actions.append(button('Review email request →', 'donut-ai-action', () => openAction(turn.proposed.user, turn.proposed.action)));
+            aWrap.append(actions);
+          }
+          aiMsgList.append(aWrap);
+        }
+      }
+    }
+    if (aiBusy) {
+      const tWrap = node('div', undefined, 'donut-ai-msg is-assistant');
+      const tBubble = node('div', undefined, 'donut-ai-bubble');
+      const dots = node('div', undefined, 'donut-ai-typing');
+      dots.setAttribute('aria-label', 'Donut AI is thinking');
+      dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
+      tBubble.append(dots);
+      tWrap.append(tBubble);
+      aiMsgList.append(tWrap);
+    }
+    aiCountBadge.textContent = String(aiHistory.length);
+    aiCountBadge.hidden = aiOpen || aiHistory.length === 0;
+    aiMsgList.scrollTop = aiMsgList.scrollHeight;
+  }
+
+  function renderAiVisibility() {
+    if (!aiRoot) return;
+    aiRoot.classList.toggle('is-open', aiOpen);
+    aiLauncher.setAttribute('aria-expanded', String(aiOpen));
+    aiLauncher.setAttribute('aria-hidden', String(aiOpen));
+    aiLauncher.tabIndex = aiOpen ? -1 : 0;
+    aiPanel.setAttribute('aria-hidden', String(!aiOpen));
+    aiPanel.inert = !aiOpen;
+    aiCountBadge.textContent = String(aiHistory.length);
+    aiCountBadge.hidden = aiOpen || aiHistory.length === 0;
+  }
+
+  async function loadAdminAiHistory({ silent = false } = {}) {
+    if (!signedIn) return;
+    const generation = ++aiGeneration;
+    if (!silent && !aiHistoryLoaded) aiHeadStatusText.textContent = 'Connecting…';
+    try {
+      const [availability, history] = await Promise.all([
+        invokeAdmin({ action: 'assistant_status' }),
+        rpc('donut_admin_chat_history'),
+      ]);
+      if (generation !== aiGeneration || !signedIn) return;
+      aiConfigured = Boolean(availability.configured);
+      aiHeadStatusText.textContent = aiConfigured ? 'Gemini · Synced' : 'Gemini unavailable';
+      const incoming = Array.isArray(history) ? history : [];
+      const sig = JSON.stringify([aiConfigured, incoming]);
+      if (!silent || aiRoot.dataset.liveSignature !== sig) {
+        aiRoot.dataset.liveSignature = sig;
+        aiHistory = incoming;
+        aiHistoryLoaded = true;
+        renderAiMessages();
+        updateAiComposerState();
+      }
+    } catch (error) {
+      if (generation === aiGeneration && !silent) {
+        aiHeadStatusText.textContent = error.message || 'Unavailable';
+      }
+    }
+  }
+
+  function setAiOpen(open, restoreFocus = true) {
+    aiOpen = open;
+    renderAiVisibility();
+    if (open) {
+      updateAiComposerState();
+      renderAiMessages();
+      void loadAdminAiHistory();
+      setTimeout(() => { if (aiOpen && restoreFocus) aiInput.focus({ preventScroll: true }); }, 220);
+    } else if (restoreFocus) {
+      setTimeout(() => { if (!aiOpen) aiLauncher.focus({ preventScroll: true }); }, 200);
+    }
+  }
+  function closeAiPanel(restoreFocus = true) {
+    aiGeneration++;
+    setAiOpen(false, restoreFocus);
+  }
+  async function refreshQuickChat() {
+    if (!signedIn || !aiOpen || dialog.open || aiBusy || aiInput.value.trim() || selectedFile) return;
+    await loadAdminAiHistory({ silent: true });
+  }
+
+  aiFileInput.addEventListener('change', () => {
+    const file = aiFileInput.files?.[0];
+    if (!file) return;
+    if (!allowedAttachmentTypes.has(file.type)) {
+      aiFileInput.value = '';
+      aiHistory.push({ reply: 'Please choose a JPG, PNG, WebP, GIF, or PDF file.' });
+      renderAiMessages();
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      aiFileInput.value = '';
+      aiHistory.push({ reply: 'Please choose a file up to 5 MB.' });
+      renderAiMessages();
+      return;
+    }
+    selectedFile = file;
+    aiChipLabel.textContent = file.name;
+    aiChip.hidden = false;
+    updateAiComposerState();
+  });
+
+  aiInput.addEventListener('input', updateAiComposerState);
+  aiInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      aiForm.requestSubmit();
+    }
+  });
+  aiForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const text = aiInput.value.trim();
+    const file = selectedFile;
+    if ((!text && !file) || aiBusy || aiConfigured === false) return;
+    const displayPrompt = file ? `[${file.name}]${text ? '\n' + text : ''}` : text;
+    aiHistory.push({ prompt: displayPrompt });
+    aiBusy = true;
+    aiInput.value = '';
+    selectedFile = null;
+    aiFileInput.value = '';
+    aiChip.hidden = true;
+    aiAttachBtn.disabled = true;
+    updateAiComposerState();
+    renderAiMessages();
+    try {
+      const body = { action: 'assistant', prompt: text };
+      if (file) {
+        body.attachment = {
+          name: file.name,
+          mimeType: file.type,
+          data: await readFileAsBase64(file),
+        };
+      }
+      const result = await invokeAdmin(body);
+      const last = aiHistory[aiHistory.length - 1];
+      last.reply = result.message;
+      last.proposed = result.proposed;
+      try {
+        await rpc('donut_admin_save_chat', { p_prompt: displayPrompt.slice(0, 600), p_reply: result.message.slice(0, 4000) });
+      } catch {
+        last.reply += '\n\n(Note: This reply could not be saved to your admin account.)';
+      }
+    } catch (error) {
+      const last = aiHistory[aiHistory.length - 1];
+      last.reply = error.message;
+    } finally {
+      aiBusy = false;
+      aiAttachBtn.disabled = false;
+      updateAiComposerState();
+      renderAiMessages();
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && aiOpen && !dialog.open) closeAiPanel();
+  });
+  renderAiVisibility();
+  renderAiMessages();
 
   let liveRefreshBusy = false;
   async function renderRoute({ silent = false } = {}) {
@@ -648,8 +858,7 @@
     if (silent) {
       if (liveRefreshBusy || dialog.open) return;
       const focusedInView = view.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-      const unsavedPrompt = view.querySelector('.assistant-form textarea')?.value?.trim();
-      if (focusedInView || unsavedPrompt || view.querySelector('.assistant-pending')) return;
+      if (focusedInView) return;
     }
     const id = ++requestId;
     const requested = location.hash.slice(1);

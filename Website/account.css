@@ -29,6 +29,13 @@ body.dark-mode .account-close,:root[data-theme="dark"] .account-close{border-col
 .account-panel[hidden]{display:none}
 .account-label{display:block;margin:14px 0 7px;color:#42362f;font-size:12px;font-weight:700}
 .account-input,.account-textarea{width:100%;min-height:47px;padding:12px 14px;border:1px solid #e6d9cd;border-radius:13px;background:#fff;color:#211915;font:500 14px "DM Sans",sans-serif;outline:none;transition:border-color .15s,box-shadow .15s}
+.account-password-wrap{position:relative;display:flex;align-items:center}
+.account-password-wrap .account-input{padding-right:44px}
+.account-password-toggle{position:absolute;right:8px;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:9px;background:transparent;color:#74675f;cursor:pointer}
+.account-password-toggle:hover{color:#211915;background:rgba(116,103,95,.1)}
+.account-password-toggle svg{width:18px;height:18px;display:block}
+body.dark-mode .account-password-toggle,:root[data-theme="dark"] .account-password-toggle{color:#c4b5aa}
+body.dark-mode .account-password-toggle:hover,:root[data-theme="dark"] .account-password-toggle:hover{color:#f7f0ea;background:rgba(255,255,255,.08)}
 .account-textarea{min-height:116px;resize:vertical;line-height:1.5}
 .account-input:focus,.account-textarea:focus{border-color:#ec8950;box-shadow:0 0 0 3px rgba(236,137,80,.15)}
 .account-primary,.account-secondary{width:100%;min-height:47px;margin-top:14px;border:0;border-radius:13px;font:700 14px "DM Sans",sans-serif;cursor:pointer}

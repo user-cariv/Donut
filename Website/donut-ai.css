@@ -610,6 +610,38 @@ body.dark-mode .donut-ai-close,
   box-shadow: 0 0 0 3px rgba(244, 123, 50, .14);
 }
 
+#donut-ai-root .donut-ai-attachment-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 7px;
+  padding: 5px 10px;
+  border: 1px solid var(--ai-border-strong);
+  border-radius: 10px;
+  background: var(--ai-surface-soft);
+  color: var(--ai-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#donut-ai-root .donut-ai-attachment-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#donut-ai-root .donut-ai-attachment-chip button {
+  border: 0;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--ai-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 #donut-ai-root button.donut-ai-attach {
   width: 34px;
   height: 34px;

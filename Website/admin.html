@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,10 +16,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Donut Admin">
-  <link rel="stylesheet" href="admin-console.css?v=7">
+  <link rel="stylesheet" href="donut-ai.css?v=5">
+  <link rel="stylesheet" href="admin-console.css?v=8">
   <script defer src="supabase-config.js?v=auth-1"></script>
   <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="admin-console.js?v=10"></script>
+  <script defer src="admin-console.js?v=11"></script>
 </head>
 <body>
   <div id="admin-auth" class="login-page">
@@ -30,7 +31,12 @@
       <p id="auth-status" class="login-error" role="status"></p>
       <form id="admin-login" hidden>
         <label>Email<input type="email" name="email" autocomplete="username" required></label>
-        <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+        <label>Password
+          <div class="password-field">
+            <input type="password" name="password" autocomplete="current-password" required>
+            <button type="button" id="admin-password-toggle" class="password-toggle" aria-label="Show password" aria-pressed="false"></button>
+          </div>
+        </label>
         <button class="primary" type="submit">Sign in</button>
       </form>
       <form id="admin-mfa" hidden>
@@ -63,18 +69,7 @@
         <section id="admin-view"></section>
       </div>
     </main>
-    <div class="admin-ai-float">
-      <section id="admin-ai-panel" class="admin-ai-panel" aria-labelledby="admin-ai-title" hidden>
-        <header class="admin-ai-panel-header">
-          <h2 id="admin-ai-title">Donut AI</h2>
-          <button type="button" id="admin-ai-close" aria-label="Close Donut AI">×</button>
-        </header>
-        <div id="admin-ai-quick-chat"></div>
-      </section>
-      <button type="button" id="admin-ai-launcher" class="admin-ai-launcher" aria-controls="admin-ai-panel" aria-expanded="false">
-        <span class="assistant-mark" aria-hidden="true">✦</span> Donut AI
-      </button>
-    </div>
+    <aside id="donut-ai-root" class="donut-ai-root donut-ai-instant" aria-label="Donut AI assistant" hidden></aside>
   </div>
   <dialog id="admin-action" class="edit-user-dialog" aria-labelledby="action-title">
     <h2 id="action-title"></h2>
