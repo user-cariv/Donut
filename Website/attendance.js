@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js?v=10',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=11',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -830,7 +830,23 @@ function subjectList(){
   }).sort(function(a,b){return a.margin-b.margin});
   return '<div class="group">'+order.map(function(item){
     var s=item.subject,x=item.stats,ad=attendanceAdvice(x,s.target),tn=ad.tone;
-    return '<div class="li" style="padding:0"><button class="sr" data-act="open" data-id="'+s.id+'">'+ring(x,52,11,tn)+'<span class="info"><b>'+esc(s.name)+'</b>'+(s.days.length?'<span class="meta">'+esc(scheduleText(s))+'</span>':'')+'<span class="meta">'+x.p+' of '+x.total+' attended · goal '+s.target+'%</span><span class="meta tone-'+ad.tone+'">'+esc(ad.text)+'</span></span>'+CHEV+'</button></div>';
+    return '<div class="li" data-id="'+s.id+'" style="padding:0"><button class="sr" data-act="open" data-id="'+s.id+'">'+ring(x,52,11,tn)+'<span class="info"><b>'+esc(s.name)+'</b>'+(s.days.length?'<span class="meta">'+esc(scheduleText(s))+'</span>':'')+'<span class="meta">'+x.p+' of '+x.total+' attended · Goal '+s.target+'%</span><span class="meta tone-'+ad.tone+'">'+esc(ad.text)+'</span></span>'+CHEV+'</button></div>';
+  }).join('')+'</div>';
+}
+function desktopSubjectGrid(){
+  var order=S.subjects.map(function(s){
+    var x=stats(s);
+    return {subject:s,stats:x,margin:x.total?x.pct-s.target:101};
+  }).sort(function(a,b){return a.margin-b.margin});
+  return '<div class="attendance-subject-grid">'+order.map(function(item){
+    var s=item.subject,x=item.stats,ad=attendanceAdvice(x,s.target),tn=ad.tone;
+    return '<button type="button" class="attendance-subject-card" data-act="open" data-id="'+s.id+'">'+
+      '<div class="attendance-subject-card-top"><span class="dot" style="background:'+s.color+'"></span><b>'+esc(s.name)+'</b><span class="pill attendance-goal-pill">Goal '+s.target+'%</span></div>'+
+      '<div class="attendance-subject-card-body">'+ring(x,56,10,tn)+'<div class="attendance-subject-card-meta">'+
+      '<span class="meta">'+x.p+' of '+x.total+' attended</span>'+
+      '<span class="meta tone-'+ad.tone+'">'+esc(ad.text)+'</span>'+
+      (s.days.length?'<span class="meta">'+esc(scheduleText(s))+'</span>':'')+
+      '</div></div></button>';
   }).join('')+'</div>';
 }
 
@@ -874,7 +890,7 @@ function attendanceWeek(now){
 }
 function viewAnalytics(){
   return '<h1>Analytics</h1><div class="attendance-analytics-grid">'+attendanceGauge(overallAttendance())+attendanceWeek(new Date())+'</div>'+
-    '<section><div class="ghead">Attendance by subject</div>'+(S.subjects.length?subjectList():'<div class="group empty"><p>No subjects yet.</p><button class="btn primary" data-act="addsub">Add subject</button></div>')+'</section>';
+    '<section><div class="ghead">Individual subject attendance</div>'+(S.subjects.length?'<div class="desktop-only">'+desktopSubjectGrid()+'</div><div class="attendance-mobile-only">'+subjectList()+'</div>':'<div class="group empty"><p>No subjects yet.</p><button class="btn primary" data-act="addsub">Add subject</button></div>')+'</section>';
 }
 
 function viewHome(){
@@ -894,19 +910,21 @@ function viewHome(){
     return scheduledLectures(s,now).map(function(lecture){return {subject:s,summary:summary,lecture:lecture}});
   }).sort(function(a,b){return startMin(a.lecture.time)-startMin(b.lecture.time)});
   var marked=sch.filter(function(item){return item.subject.records[item.lecture.key]}).length;
-  h+='<div class="group hero'+(isToday?' today-summary':'')+'">'+ring(total,124,9,ot,'overall')+'<div class="stats"><h2>'+(ov==null?'Nothing marked yet':attendancePercent(total)+' attendance')+'</h2><p class="meta">Across '+S.subjects.length+' subject'+(S.subjects.length===1?'':'s')+'. Goal '+T+'%.</p><div class="pills"><span class="pill"><span class="dot" style="background:var(--good)"></span>'+P+' present</span><span class="pill"><span class="dot" style="background:var(--bad)"></span>'+A+' absent</span>'+(sch.length?'<span class="pill">'+marked+' of '+sch.length+' marked today</span>':'')+'</div></div></div>';
+  h+='<div class="group hero'+(isToday?' today-summary':'')+'">'+ring(total,124,9,ot,'overall')+'<div class="stats"><h2>'+(ov==null?'Nothing marked yet':attendancePercent(total)+' overall')+'</h2><p class="meta">Across '+S.subjects.length+' subject'+(S.subjects.length===1?'':'s')+' · Overall goal '+T+'%.</p><div class="pills"><span class="pill"><span class="dot" style="background:var(--good)"></span>'+P+' present</span><span class="pill"><span class="dot" style="background:var(--bad)"></span>'+A+' absent</span>'+(sch.length?'<span class="pill">'+marked+' of '+sch.length+' marked today</span>':'')+'</div></div></div>';
   function row(item){
-      var s=item.subject,x=item.summary,tm=item.lecture.time,key=item.lecture.key,st=s.records[key];
+      var s=item.subject,x=item.summary,tm=item.lecture.time,key=item.lecture.key,st=s.records[key],tn=tone(x,s.target);
       return '<div class="li cls"><div class="top"><span class="dot" style="background:'+s.color+'"></span><b>'+esc(s.name)+'</b>'+(tm?'<span class="t">'+esc(fmtSlot(tm))+'</span>':'')+'</div>'+
         '<div class="segc m" style="--i:'+(st?{p:0,a:1,c:2}[st]:0)+';--ic:'+(st?{p:'var(--good)',a:'var(--bad)',c:'var(--muted)'}[st]:'var(--good)')+';--o:'+(st?1:0)+'" role="group" aria-label="Mark '+esc(s.name+(tm?' '+fmtSlot(tm):''))+'">'+
         ['p','a','c'].map(function(k){return '<button class="'+k+(st===k?' on':'')+'" aria-pressed="'+(st===k)+'" data-act="mark" data-id="'+s.id+'" data-date="'+key+'" data-st="'+k+'">'+{p:'Present',a:'Absent',c:'Cancelled'}[k]+'</button>'}).join('')+'</div>'+
-        '<span class="meta">'+(x.pct==null?'No classes marked':attendancePercent(x)+' · '+x.p+' of '+x.total+' attended')+'</span></div>';
+        '<span class="meta'+(x.pct==null?'':' tone-'+tn)+'">'+(x.pct==null?'No classes marked · Goal '+s.target+'%':attendancePercent(x)+' · '+x.p+' of '+x.total+' attended · Goal '+s.target+'%')+'</span></div>';
   }
   if(isToday){
     h+=sch.length?'<section class="today-schedule"><div class="ghead"><span class="attendance-mobile-title">Today’s Class</span><span class="desktop-only attendance-desktop-title">Subject Schedule</span></div><div class="group attendance-schedule-grid">'+sch.map(row).join('')+'<button class="desktop-only attendance-add-card" data-act="addsub">+ Add subject</button></div><p class="gfoot">Had an extra class? Open the subject and tap today’s date.</p></section>':'<div class="group today-schedule"><div class="empty"><h2>No classes today</h2><p>Nothing is scheduled for '+DAYN[wd]+'. Open Subjects to see your attendance.</p><button class="desktop-only btn primary" data-act="addsub">Add subject</button></div></div>';
+    h+='<section class="desktop-only attendance-subjects-section"><div class="ghead">Subject Attendance</div>'+desktopSubjectGrid()+'</section>';
+    h+='<section class="attendance-mobile-only"><div class="attendance-section-head"><div class="ghead">Subject Attendance</div><a class="attendance-section-link" href="#subjects">All subjects ›</a></div>'+subjectList()+'</section>';
     h+=importCard(true)+overview;
   }else{
-    h+=importCard()+'<section><div class="head" style="margin:0 0 7px 16px;align-items:center"><div class="ghead" style="margin:0">All subjects</div><button class="btn sm" data-act="addsub">Add</button></div>'+subjectList()+'</section>';
+    h+=importCard()+'<section><div class="head" style="margin:0 0 7px 16px;align-items:center"><div class="ghead" style="margin:0">All subjects</div><button class="btn sm" data-act="addsub">Add</button></div><div class="desktop-only">'+desktopSubjectGrid()+'</div><div class="attendance-mobile-only">'+subjectList()+'</div></section>';
   }
   return h;
 }
@@ -965,23 +983,28 @@ function filesPane(s){
   return h+'</div></section>';
 }
 
-function goalSlider(id,value){
+function goalSlider(id,value,subjectId){
   value=attendanceGoal(value);
-  return '<input id="'+id+'" class="goal-range" type="range" min="50" max="100" step="0.1" value="'+value+'" style="--goal-progress:'+((value-50)*2)+'%" aria-valuetext="'+value+'%"'+(!attendanceKey?' disabled':'')+'>';
+  return '<input '+(id?'id="'+id+'" ':'')+'class="goal-range" type="range" min="50" max="100" step="0.1" value="'+value+'" style="--goal-progress:'+((value-50)*2)+'%" aria-valuetext="'+value+'%"'+(subjectId?' data-subject-goal="'+subjectId+'"':'')+(!attendanceKey?' disabled':'')+'>';
 }
 function showGoalValue(slider){
   var value=Math.round(+slider.value);
   slider.style.setProperty('--goal-progress',((slider.value-50)*2)+'%');
   slider.setAttribute('aria-valuetext',value+'%');
-  document.getElementById(slider.id==='p-target'?'p-tv':'f-tv').textContent=value;
+  var targetEl=slider.closest('.field')?.querySelector('[data-goal-value]')||document.getElementById(slider.id==='p-target'?'p-tv':'f-tv');
+  if(targetEl)targetEl.textContent=value;
 }
 function viewPrefs(){
   var selectedTheme=themePreference.getPreference();
+  var subjectGoals=S.subjects.length?'<section><div class="ghead">Individual subject goals</div><div class="group">'+S.subjects.map(function(s){
+    var x=stats(s),gid='p-sub-goal-'+s.id;
+    return '<div class="li" data-id="'+s.id+'"><div class="field" style="margin:0"><div class="attendance-subject-goal-head"><label for="'+gid+'">'+esc(s.name)+' · <span data-goal-value>'+s.target+'</span>%</label><span class="meta tone-'+tone(x,s.target)+'">'+attendancePercent(x)+'</span></div>'+goalSlider(gid,s.target,s.id)+'</div></div>';
+  }).join('')+'</div><p class="gfoot">Each subject starts at 75% and tracks independently from your overall goal.</p></section>':'';
   return '<div><h1>Settings</h1><p class="sub">Manage your timetable, appearance, and attendance data.</p></div>'+
   '<section><div class="ghead">Attendance sync</div><div class="group"><div class="li" id="attendance-sync-settings">'+acctCard()+'</div></div></section>'+attendanceDataSummary()+
 
-  '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Overall attendance goal and default for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label>'+goalSlider('p-target',S.defaultTarget)+'</div></div>'+
-  '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(selectedTheme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(selectedTheme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+
+  '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Overall attendance goal and default for new subjects: <span id="p-tv" data-goal-value>'+S.defaultTarget+'</span>%</label>'+goalSlider('p-target',S.defaultTarget)+'</div></div>'+
+  '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(selectedTheme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(selectedTheme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+subjectGoals+
   '<section><div class="ghead">Backup</div><div class="group"><div class="li"><p class="meta" style="margin-bottom:12px">Copy your attendance as text to move it to another browser or phone. Restoring adds missing records and keeps current marks. Attached files are not included.</p><div class="seg-row" style="margin-bottom:12px"><button class="btn tint" data-act="backup">Copy backup</button><button class="btn tint" data-act="restore">Restore from text</button></div><textarea id="p-text" placeholder="Backup text appears here. To restore, paste it here and press Restore from text." aria-label="Backup text"></textarea></div></div></section>'+
   '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Deletes all subjects, attendance records, links, and attached files from your Donut account.</p></section>';
 }
@@ -1117,7 +1140,7 @@ function morph(from,to){
     if(o.getAttribute('data-id')!==n.getAttribute('data-id')||o.getAttribute('data-date')!==n.getAttribute('data-date')){from.replaceChild(n,o);ins(n);continue}
     syncAttrs(o,n);
     if(o.nodeName==='INPUT'||o.nodeName==='TEXTAREA'||o.nodeName==='SELECT'){
-      if(o.id==='p-target'&&document.activeElement!==o&&o.value!==n.value){o.value=n.value;showGoalValue(o);}
+      if(o.classList.contains('goal-range')&&document.activeElement!==o&&o.value!==n.value){o.value=n.value;showGoalValue(o);}
       continue;
     }
     morph(o,n);
@@ -1270,7 +1293,12 @@ document.addEventListener('change',function(e){
     if(subject&&canEditAttendance())setAttendance(subject,t.dataset.attendanceRecord,t.value);
     return;
   }
-  if(t.id==='p-target'){if(canEditAttendance()){S.defaultTarget=Math.round(+t.value);save()}return}
+  if(t.id==='p-target'){if(canEditAttendance()){S.defaultTarget=Math.round(+t.value);save();refresh()}return}
+  if(t.hasAttribute('data-subject-goal')){
+    var goalSubject=byId(t.getAttribute('data-subject-goal'));
+    if(goalSubject&&canEditAttendance()){goalSubject.target=attendanceGoal(t.value);save();refresh()}
+    return;
+  }
   if(t.classList&&t.classList.contains('imp-keep')){
     var it=imp.items[+t.getAttribute('data-i')];if(it)it.keep=t.checked;
     updateImportCount();
@@ -1311,7 +1339,11 @@ document.addEventListener('keydown',function(e){
   e.preventDefault();
   e.target.value=Math.round(+e.target.value)+step;
   showGoalValue(e.target);
-  if(e.target.id==='p-target'&&+e.target.value!==S.defaultTarget){S.defaultTarget=+e.target.value;save()}
+  if(e.target.id==='p-target'&&+e.target.value!==S.defaultTarget){S.defaultTarget=+e.target.value;save();refresh()}
+  if(e.target.hasAttribute('data-subject-goal')){
+    var keySubject=byId(e.target.getAttribute('data-subject-goal'));
+    if(keySubject&&attendanceGoal(e.target.value)!==keySubject.target){keySubject.target=attendanceGoal(e.target.value);save();refresh()}
+  }
 });
 window.addEventListener('hashchange',function(){
   var r=route(),mode='rise';
