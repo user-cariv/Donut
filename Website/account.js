@@ -448,7 +448,123 @@
     return remoteSyncPromise;
   };
 
-  window.DonutAccount = { getUser: readAccount, isReady: () => authReady, getSettingsUrl, open, updateName, updateUsername, updateEmail, signOut, sync: () => syncRemoteUser(true) };
+  let accountPrefs = { theme: "auto", boost_currency: "INR" };
+  let prefsUserId = null;
+  let prefsChannel = null;
+
+  const teardownPreferences = () => {
+    if (prefsChannel && supabaseClient) {
+      try { supabaseClient.removeChannel(prefsChannel); } catch (_) {}
+    }
+    prefsChannel = null;
+    prefsUserId = null;
+  };
+
+  const applyPreferenceRow = (row) => {
+    const theme = row?.theme === "dark" || row?.theme === "light" || row?.theme === "auto" ? row.theme : "auto";
+    const boost_currency = typeof row?.boost_currency === "string" && /^[A-Z]{3}$/.test(row.boost_currency) ? row.boost_currency : "INR";
+    accountPrefs = { theme, boost_currency };
+    window.DonutTheme?.applyAccountTheme?.(theme);
+    window.dispatchEvent(new CustomEvent("donut-preferences-change", { detail: { ...accountPrefs } }));
+  };
+
+  const loadPreferences = async (userId) => {
+    if (!supabaseClient || !userId) return;
+    try {
+      const { data, error } = await supabaseClient
+        .from("account_preferences")
+        .select("theme, boost_currency")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error || authUser?.id !== userId) return;
+      if (data) {
+        applyPreferenceRow(data);
+      } else {
+        const initialTheme = window.DonutTheme?.hasPreference?.() ? window.DonutTheme.getPreference() : "auto";
+        await savePreferences({ theme: initialTheme, boost_currency: accountPrefs.boost_currency });
+      }
+    } catch {
+      // Ignore transient preference read failures.
+    }
+  };
+
+  const subscribePreferences = (userId) => {
+    if (!supabaseClient?.channel || !userId) return;
+    teardownPreferences();
+    prefsUserId = userId;
+    try {
+      prefsChannel = supabaseClient
+        .channel(`account-prefs-${userId}`)
+        .on("postgres_changes", {
+          event: "*",
+          schema: "public",
+          table: "account_preferences",
+          filter: `user_id=eq.${userId}`,
+        }, (payload) => {
+          if (authUser?.id !== userId) return;
+          if (payload.eventType === "DELETE") applyPreferenceRow(null);
+          else if (payload.new) applyPreferenceRow(payload.new);
+        })
+        .subscribe();
+    } catch {
+      prefsChannel = null;
+    }
+  };
+
+  const syncAccountPreferences = (user) => {
+    const nextId = user?.id || null;
+    if (!nextId) {
+      teardownPreferences();
+      accountPrefs = { theme: "auto", boost_currency: "INR" };
+      window.DonutTheme?.applyAccountTheme?.(null);
+      window.dispatchEvent(new CustomEvent("donut-preferences-change", { detail: { ...accountPrefs } }));
+      return;
+    }
+    if (prefsUserId !== nextId) {
+      subscribePreferences(nextId);
+      loadPreferences(nextId);
+    }
+  };
+
+  const savePreferences = async (patch) => {
+    if (!patch || typeof patch !== "object") return false;
+    const next = {
+      theme: patch.theme === "dark" || patch.theme === "light" || patch.theme === "auto" ? patch.theme : accountPrefs.theme,
+      boost_currency: typeof patch.boost_currency === "string" && /^[A-Z]{3}$/.test(patch.boost_currency)
+        ? patch.boost_currency : accountPrefs.boost_currency,
+    };
+    accountPrefs = next;
+    if (!supabaseClient || !authUser?.id) return false;
+    try {
+      const { error } = await supabaseClient
+        .from("account_preferences")
+        .upsert({ user_id: authUser.id, ...next, updated_at: new Date().toISOString() });
+      return !error;
+    } catch {
+      return false;
+    }
+  };
+
+  window.addEventListener("donut-theme-user-change", (event) => {
+    const nextTheme = event.detail?.theme;
+    if (nextTheme) void savePreferences({ theme: nextTheme });
+  });
+
+  window.DonutAccount = {
+    getUser: readAccount,
+    getUserId: () => authUser?.id || null,
+    getClient: () => supabaseClient,
+    getPreferences: () => ({ ...accountPrefs }),
+    savePreferences,
+    isReady: () => authReady,
+    getSettingsUrl,
+    open,
+    updateName,
+    updateUsername,
+    updateEmail,
+    signOut,
+    sync: () => syncRemoteUser(true),
+  };
   window.DonutAccount.askProductHelp = async (prompt, reference) => {
     if (!authUser?.email_confirmed_at || !supabaseClient) return null;
     const { data, error } = await supabaseClient.functions.invoke("donut-admin", {
@@ -607,6 +723,7 @@
         updateTriggers();
         notifyAttendanceSession();
       }
+      syncAccountPreferences(authUser);
       if (authUser && (event === "INITIAL_SESSION" || event === "SIGNED_IN")) {
         syncRemoteUser(true);
       }
@@ -636,9 +753,10 @@
         open("create", true);
       }
     });
-    window.addEventListener("focus", () => { syncRemoteUser(); });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) syncRemoteUser(); });
-    window.addEventListener("pageshow", (event) => { if (event.persisted) syncRemoteUser(true); });
+    window.addEventListener("focus", () => { syncRemoteUser(); if (authUser?.id) loadPreferences(authUser.id); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncRemoteUser(); if (authUser?.id) loadPreferences(authUser.id); } });
+    window.addEventListener("pageshow", (event) => { if (event.persisted) { syncRemoteUser(true); if (authUser?.id) loadPreferences(authUser.id); } });
+    setInterval(() => { if (!document.hidden && authUser) syncRemoteUser(); }, 20000);
     window.addEventListener("storage", (event) => {
       if (event.key !== "donut-auth") return;
       supabaseClient.auth.getSession().then(({ data }) => {
@@ -647,6 +765,7 @@
           authUser = null;
           updateTriggers();
           notifyAttendanceSession();
+          syncAccountPreferences(null);
           resetProfile();
           return;
         }
@@ -654,6 +773,7 @@
           authUser = nextUser;
           updateTriggers();
           notifyAttendanceSession();
+          syncAccountPreferences(authUser);
         }
         if (nextUser) syncRemoteUser(true);
       }).catch(() => {});

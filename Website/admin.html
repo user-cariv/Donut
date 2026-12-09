@@ -2,16 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://qigzqfntaokxnsfcejiy.supabase.co; form-action 'self'; base-uri 'self'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://qigzqfntaokxnsfcejiy.supabase.co; form-action 'self'; base-uri 'self'; object-src 'none'">
   <title>Donut Studio Admin</title>
   <link rel="icon" href="admin-bookmark.ico">
-  <link rel="stylesheet" href="admin-console.css?v=5">
+  <link rel="shortcut icon" href="admin-bookmark.ico">
+  <link rel="manifest" href="admin.webmanifest?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="admin-home-180.png?v=1">
+  <meta name="theme-color" content="#171412">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Donut Admin">
+  <link rel="stylesheet" href="admin-console.css?v=6">
   <script defer src="supabase-config.js?v=auth-1"></script>
   <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="admin-console.js?v=6"></script>
+  <script defer src="admin-console.js?v=9"></script>
 </head>
 <body>
   <div id="admin-auth" class="login-page">
@@ -55,10 +63,26 @@
         <section id="admin-view"></section>
       </div>
     </main>
+    <div class="admin-ai-float">
+      <section id="admin-ai-panel" class="admin-ai-panel" aria-labelledby="admin-ai-title" hidden>
+        <header class="admin-ai-panel-header">
+          <h2 id="admin-ai-title">Donut AI</h2>
+          <a href="#ai" id="admin-ai-full">Full chat</a>
+          <button type="button" id="admin-ai-close" aria-label="Close Donut AI">×</button>
+        </header>
+        <div id="admin-ai-quick-chat"></div>
+      </section>
+      <button type="button" id="admin-ai-launcher" class="admin-ai-launcher" aria-controls="admin-ai-panel" aria-expanded="false">
+        <span class="assistant-mark" aria-hidden="true">✦</span> Donut AI
+      </button>
+    </div>
   </div>
   <dialog id="admin-action" class="edit-user-dialog" aria-labelledby="action-title">
     <h2 id="action-title"></h2>
     <p id="action-message" class="muted"></p>
+    <label id="action-confirmation" hidden>Type the account’s email to confirm
+      <input id="action-confirm-email" type="email" autocomplete="off" spellcheck="false">
+    </label>
     <p id="action-status" role="alert"></p>
     <div class="edit-actions">
       <button id="action-cancel" class="quiet" type="button">Cancel</button>

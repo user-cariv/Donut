@@ -5,16 +5,13 @@
   if (!currencySelect || !status || !amounts.length) return;
 
   const endpoint = 'https://open.er-api.com/v6/latest/INR';
-  const currencyKey = 'donut-boost-currency';
-  const selectedRateKey = 'donut-boost-selected-fx';
   const maxAge = 24 * 60 * 60 * 1000;
+  const rateCache = new Map();
   let requestId = 0;
 
   try {
-    const savedCurrency = localStorage.getItem(currencyKey);
-    if (savedCurrency && [...currencySelect.options].some(option => option.value === savedCurrency)) {
-      currencySelect.value = savedCurrency;
-    }
+    localStorage.removeItem('donut-boost-currency');
+    localStorage.removeItem('donut-boost-selected-fx');
   } catch (_) {}
 
   function format(amount, currency) {
@@ -27,7 +24,7 @@
     }
   }
 
-  function applyRate(currency, rate, updatedAt, cached = false) {
+  function applyRate(currency, rate, updatedAt) {
     amounts.forEach(element => {
       const inr = Number(element.dataset.inr);
       element.textContent = currency === 'INR' ? format(inr, currency) : format(inr * rate, currency);
@@ -37,22 +34,23 @@
       return;
     }
     const timestamp = updatedAt ? new Date(updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
-    status.textContent = `₹1 = ${format(rate, currency)} · Daily reference rate${timestamp ? ` · Updated ${timestamp}` : ''}${cached ? ' · Saved rate' : ''}`;
+    status.textContent = `₹1 = ${format(rate, currency)} · Daily reference rate${timestamp ? ` · Updated ${timestamp}` : ''}`;
   }
 
-  async function updatePrices() {
+  async function updatePrices({ persist = false } = {}) {
     const id = ++requestId;
     const currency = currencySelect.value;
-    try { localStorage.setItem(currencyKey, currency); } catch (_) {}
+    if (persist) {
+      window.DonutAccount?.savePreferences?.({ boost_currency: currency });
+    }
     if (currency === 'INR') {
       applyRate(currency, 1);
       return;
     }
 
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(selectedRateKey) || 'null'); } catch (_) {}
-    if (saved && saved.currency === currency && Number.isFinite(saved.rate) && Date.now() - saved.savedAt < maxAge) {
-      applyRate(currency, saved.rate, saved.updatedAt, true);
+    const saved = rateCache.get(currency);
+    if (saved && Number.isFinite(saved.rate) && Date.now() - saved.savedAt < maxAge) {
+      applyRate(currency, saved.rate, saved.updatedAt);
       return;
     }
 
@@ -67,13 +65,13 @@
       }
       if (id !== requestId) return;
       const record = { currency, rate, updatedAt: data.time_last_update_utc, savedAt: Date.now() };
-      try { localStorage.setItem(selectedRateKey, JSON.stringify(record)); } catch (_) {}
+      rateCache.set(currency, record);
       applyRate(currency, rate, record.updatedAt);
     } catch (_) {
       if (id !== requestId) return;
-      if (saved && saved.currency === currency && Number.isFinite(saved.rate)) {
-        applyRate(currency, saved.rate, saved.updatedAt, true);
-        status.textContent += ' · Offline; using saved rate';
+      if (saved && Number.isFinite(saved.rate)) {
+        applyRate(currency, saved.rate, saved.updatedAt);
+        status.textContent += ' · Offline; using live session rate';
       } else {
         applyRate('INR', 1);
         status.textContent = 'Exchange rates are unavailable right now. Prices are shown in INR.';
@@ -81,6 +79,22 @@
     }
   }
 
-  currencySelect.addEventListener('change', updatePrices);
+  function applyAccountCurrency(nextCurrency) {
+    if (!nextCurrency || ![...currencySelect.options].some(option => option.value === nextCurrency)) return;
+    if (currencySelect.value !== nextCurrency) {
+      currencySelect.value = nextCurrency;
+      updatePrices();
+    }
+  }
+
+  window.addEventListener('donut-preferences-change', (event) => {
+    const nextCurrency = event.detail?.boost_currency || window.DonutAccount?.getPreferences?.()?.boost_currency;
+    if (nextCurrency) applyAccountCurrency(nextCurrency);
+  });
+
+  const initialAccountCurrency = window.DonutAccount?.getPreferences?.()?.boost_currency;
+  if (initialAccountCurrency) applyAccountCurrency(initialAccountCurrency);
+
+  currencySelect.addEventListener('change', () => updatePrices({ persist: true }));
   updatePrices();
 })();

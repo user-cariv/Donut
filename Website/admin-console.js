@@ -154,6 +154,8 @@
     byId('mfa-secret').textContent = '';
     if (dialog.open) dialog.close();
     view.replaceChildren();
+    closeQuickChat(false);
+    quickChat.replaceChildren();
     portal.hidden = true;
     authArea.hidden = false;
     mfa.hidden = true;
@@ -323,6 +325,7 @@
   function renderUsers(data) {
     const header = heading('Users', 'Donut Studio accounts');
     const panel = section('User directory', number.format(data.total) + ' matching accounts');
+    panel.classList.add('user-directory');
     const filters = node('form', undefined, 'admin-filters');
     const input = node('input');
     input.type = 'search';
@@ -344,6 +347,7 @@
       else {
         if (!user.verified_at) actions.append(button('Send verification', 'user-edit', () => openAction(user, 'resend_verification')));
         actions.append(button('Send password reset', 'user-edit', () => openAction(user, 'reset_password')));
+        actions.append(button('Remove account', 'user-edit user-remove', () => openAction(user, 'remove_account')));
       }
       return [user.name || '—', user.email, user.verified_at ? 'Verified' : 'Pending verification', dateText(user.joined), dateText(user.last_sign_in), actions];
     });
@@ -359,8 +363,18 @@
 
   function openAction(user, action) {
     selectedAction = { action, userId: user.id, email: user.email };
-    byId('action-title').textContent = action === 'reset_password' ? 'Send password reset' : 'Send verification email';
-    byId('action-message').textContent = 'Send an account email to ' + user.email + '?';
+    const removing = action === 'remove_account';
+    byId('action-title').textContent = removing ? 'Remove account' :
+      action === 'reset_password' ? 'Send password reset' : 'Send verification email';
+    byId('action-message').textContent = removing
+      ? 'Permanently remove ' + user.email + ' and its synced attendance data?'
+      : 'Send an account email to ' + user.email + '?';
+    byId('action-confirmation').hidden = !removing;
+    byId('action-confirm-email').value = '';
+    const send = byId('action-send');
+    send.textContent = removing ? 'Remove account' : 'Send email';
+    send.classList.toggle('user-remove', removing);
+    send.disabled = removing;
     byId('action-status').textContent = '';
     dialog.showModal();
     byId('action-cancel').focus();
@@ -377,27 +391,103 @@
     throw new Error(payload?.error || 'The request could not be completed.');
   }
   byId('action-cancel').addEventListener('click', () => dialog.close());
+  function removalConfirmed() {
+    return byId('action-confirm-email').value.trim().toLowerCase() === selectedAction?.email.toLowerCase();
+  }
+  byId('action-confirm-email').addEventListener('input', () => {
+    if (selectedAction?.action === 'remove_account') byId('action-send').disabled = !removalConfirmed();
+  });
   dialog.addEventListener('cancel', event => {
-    if (byId('action-send').disabled) event.preventDefault();
+    if (byId('action-cancel').disabled) event.preventDefault();
   });
   byId('action-send').addEventListener('click', async () => {
     if (!selectedAction) return;
     const send = byId('action-send'), cancel = byId('action-cancel');
+    const removing = selectedAction.action === 'remove_account';
+    const confirmation = byId('action-confirm-email');
+    if (removing && !removalConfirmed()) return;
     send.disabled = cancel.disabled = true;
+    confirmation.disabled = true;
     try {
-      const result = await invokeAdmin(selectedAction);
+      let message;
+      if (removing) {
+        await rpc('donut_admin_remove_account', { p_target: selectedAction.userId, p_confirm_email: confirmation.value });
+        userOffset = 0;
+        await renderRoute();
+        message = 'Account removed.';
+      } else {
+        message = (await invokeAdmin(selectedAction)).message;
+      }
       dialog.close();
-      portalStatus.textContent = result.message;
+      portalStatus.textContent = message;
       selectedAction = null;
     } catch (error) {
       byId('action-status').textContent = error.message;
-    } finally { send.disabled = cancel.disabled = false; }
+    } finally { send.disabled = cancel.disabled = confirmation.disabled = false; }
   });
 
-  function renderAssistant(configured) {
+  const quickPanel = byId('admin-ai-panel'), quickChat = byId('admin-ai-quick-chat');
+  const launcher = byId('admin-ai-launcher'), quickClose = byId('admin-ai-close');
+  let quickGeneration = 0;
+  function closeQuickChat(restoreFocus = true) {
+    quickGeneration++;
+    quickPanel.hidden = true;
+    launcher.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) launcher.focus();
+  }
+  async function refreshQuickChat() {
+    if (!signedIn || quickPanel.hidden || dialog.open) return;
+    const activeField = quickChat.querySelector('textarea');
+    if (activeField && (document.activeElement === activeField || activeField.value.trim() || quickChat.querySelector('.assistant-pending'))) return;
+    const generation = ++quickGeneration;
+    try {
+      const [availability, history] = await Promise.all([
+        invokeAdmin({ action: 'assistant_status' }), rpc('donut_admin_chat_history'),
+      ]);
+      if (generation !== quickGeneration || !signedIn || quickPanel.hidden) return;
+      const latestField = quickChat.querySelector('textarea');
+      if (latestField && (document.activeElement === latestField || latestField.value.trim() || quickChat.querySelector('.assistant-pending'))) return;
+      const signature = JSON.stringify([availability.configured, history]);
+      if (quickChat.dataset.liveSignature === signature) return;
+      quickChat.dataset.liveSignature = signature;
+      renderAssistant(availability.configured, history, quickChat);
+    } catch {
+      // Keep current chat visible if a background refresh fails.
+    }
+  }
+  launcher.addEventListener('click', async () => {
+    if (!quickPanel.hidden) {
+      closeQuickChat();
+      return;
+    }
+    const generation = ++quickGeneration;
+    quickPanel.hidden = false;
+    launcher.setAttribute('aria-expanded', 'true');
+    quickClose.focus();
+    quickChat.replaceChildren(node('p', 'Connecting…', 'admin-ai-feedback'));
+    try {
+      const [availability, history] = await Promise.all([
+        invokeAdmin({ action: 'assistant_status' }), rpc('donut_admin_chat_history'),
+      ]);
+      if (generation === quickGeneration && signedIn) {
+        quickChat.dataset.liveSignature = JSON.stringify([availability.configured, history]);
+        renderAssistant(availability.configured, history, quickChat);
+      }
+    } catch (error) {
+      if (generation === quickGeneration) quickChat.replaceChildren(node('p', error.message, 'admin-ai-feedback'));
+    }
+  });
+  quickClose.addEventListener('click', () => closeQuickChat());
+  byId('admin-ai-full').addEventListener('click', () => closeQuickChat(false));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !quickPanel.hidden && !dialog.open) closeQuickChat();
+  });
+
+  function renderAssistant(configured, history, target = view) {
     const header = heading('Donut AI', 'Read product activity and prepare account email requests with Gemini.');
     if (!configured) {
-      view.replaceChildren(header, section('Gemini is not configured', 'Add GEMINI_API_KEY to the project’s Supabase Edge Function secrets to enable Donut AI.'));
+      target.replaceChildren(section('Gemini is not configured', 'Add GEMINI_API_KEY to the project’s Supabase Edge Function secrets to enable Donut AI.'));
+      if (target === view) target.prepend(header);
       return;
     }
     const chat = node('section', undefined, 'panel assistant-chat');
@@ -419,9 +509,15 @@
       }));
     }
     welcome.append(examples);
-    messages.append(welcome);
+    if (history.length) {
+      for (const turn of history) {
+        messages.append(node('p', turn.prompt, 'assistant-bubble is-admin'), node('p', turn.reply, 'assistant-bubble'));
+      }
+    } else {
+      messages.append(welcome);
+    }
     const form = node('form');
-    form.id = 'assistant-form';
+    form.className = 'assistant-form';
     const prompt = node('textarea');
     prompt.rows = 2;
     prompt.maxLength = 600;
@@ -453,6 +549,11 @@
       try {
         const result = await invokeAdmin({ action: 'assistant', prompt: text });
         reply.textContent = result.message;
+        try {
+          await rpc('donut_admin_save_chat', { p_prompt: text, p_reply: result.message.slice(0, 4000) });
+        } catch {
+          reply.append(node('p', 'This reply could not be saved to your account.', 'dashboard-note muted'));
+        }
         const next = result.proposed;
         if (next && ['reset_password', 'resend_verification'].includes(next.action)) {
           const actions = node('div', undefined, 'assistant-message-actions');
@@ -468,49 +569,85 @@
         messages.scrollTop = messages.scrollHeight;
       }
     });
-    chat.append(messages, form, node('p', 'Account details stay with Donut. Email actions require your approval.', 'dashboard-note muted'));
-    view.replaceChildren(header, chat);
+    chat.append(messages, form, node('p', 'Your latest 40 replies are saved to your admin account. Email actions require your approval.', 'dashboard-note muted'));
+    target.replaceChildren(chat);
+    if (target === view) target.prepend(header);
+    messages.scrollTop = messages.scrollHeight;
   }
 
-  async function renderRoute() {
+  let liveRefreshBusy = false;
+  async function renderRoute({ silent = false } = {}) {
     if (!signedIn) return;
+    if (silent) {
+      if (liveRefreshBusy || dialog.open) return;
+      const focusedInView = view.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+      const unsavedPrompt = view.querySelector('.assistant-form textarea')?.value?.trim();
+      if (focusedInView || unsavedPrompt || view.querySelector('.assistant-pending')) return;
+    }
     const id = ++requestId;
     const requested = location.hash.slice(1);
     const route = ['users', 'audit', 'ai', ...products.map(product => product[0])].includes(requested) ? requested : 'home';
     navigation(route);
     byId('admin-current').textContent = { home: 'Home', users: 'Users', audit: 'Audit log', ai: 'Donut AI' }[route] || 'Products';
-    portalStatus.textContent = 'Loading…';
+    if (!silent) portalStatus.textContent = 'Loading…';
+    liveRefreshBusy = true;
     try {
       if (route === 'users') {
         const data = await rpc('donut_admin_users', { p_search: userSearch, p_offset: userOffset });
         if (id !== requestId) return;
+        const signature = JSON.stringify(['users', userSearch, userOffset, data]);
+        if (silent && view.dataset.liveSignature === signature) return;
+        view.dataset.liveSignature = signature;
         renderUsers(data);
       } else if (route === 'audit') {
         const rows = await rpc('donut_admin_audit');
         if (id !== requestId) return;
+        const signature = JSON.stringify(['audit', rows]);
+        if (silent && view.dataset.liveSignature === signature) return;
+        view.dataset.liveSignature = signature;
         const audit = section('Recent events', 'Account email requests and delivery outcomes.');
         audit.append(makeTable(['Time', 'Action', 'Outcome', 'Admin', 'Account'],
-          rows.map(event => [dateText(event.timestamp), event.action === 'reset_password' ? 'Password reset' : 'Verification email',
+          rows.map(event => [dateText(event.timestamp), {
+            remove_account: 'Account removal', reset_password: 'Password reset', resend_verification: 'Verification email'
+          }[event.action] || event.action,
             event.outcome, event.actor || '—', event.account || '—'])));
         view.replaceChildren(heading('Audit log', 'Administrative account actions'), audit);
       } else if (route === 'ai') {
-        const availability = await invokeAdmin({ action: 'assistant_status' });
+        const [availability, history] = await Promise.all([
+          invokeAdmin({ action: 'assistant_status' }), rpc('donut_admin_chat_history'),
+        ]);
         if (id !== requestId) return;
-        renderAssistant(availability.configured);
+        const signature = JSON.stringify(['ai', availability.configured, history]);
+        if (silent && view.dataset.liveSignature === signature) return;
+        view.dataset.liveSignature = signature;
+        renderAssistant(availability.configured, history);
       } else {
         const rows = await rpc('donut_admin_activity', { p_days: reportDays });
         if (id !== requestId) return;
+        const signature = JSON.stringify(['activity', route, reportDays, rows]);
+        if (silent && view.dataset.liveSignature === signature) return;
+        view.dataset.liveSignature = signature;
         renderActivity(route, rows);
       }
       portalStatus.textContent = '';
     } catch (error) {
       if (id !== requestId) return;
-      view.replaceChildren();
+      if (!silent) view.replaceChildren();
       if (error.code === '42501' || error.code === 'PGRST301') await signOut('Your admin session ended. Sign in again with MFA.');
-      else portalStatus.textContent = 'This page could not load. Try again.';
+      else if (!silent) portalStatus.textContent = 'This page could not load. Try again.';
+    } finally {
+      liveRefreshBusy = false;
     }
   }
-  window.addEventListener('hashchange', renderRoute);
+  function liveRefresh() {
+    if (!signedIn || document.hidden) return;
+    void renderRoute({ silent: true });
+    void refreshQuickChat();
+  }
+  window.addEventListener('hashchange', () => renderRoute());
+  window.addEventListener('focus', liveRefresh);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) liveRefresh(); });
+  setInterval(liveRefresh, 15000);
 
   if (window.self !== window.top) {
     authStatus.textContent = 'Open the Admin page in its own tab.';

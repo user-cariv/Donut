@@ -1,8 +1,8 @@
 (() => {
   if (!document.body || document.getElementById("donut-ai-root")) return;
 
-  const STORAGE_KEY = "donut-studio-ai-state-v1";
   const CHANNEL_NAME = "donut-studio-ai";
+  try { localStorage.removeItem("donut-studio-ai-state-v1"); } catch {}
   const YOUTUBE_URL = "https://www.youtube.com/@Meet_Donut";
   const SUPPORT_EMAIL = "meetdonutsupport@gmail.com";
   const GITHUB_URL = "https://github.com/user-cariv/Donut-Studio";
@@ -119,37 +119,165 @@
     };
   }
 
-  function readState() {
+  function normalizeState(parsed, fallbackOpen = false) {
+    if (!parsed || !Array.isArray(parsed.messages) || !parsed.messages.length) {
+      const fresh = defaultState();
+      fresh.open = fallbackOpen;
+      return fresh;
+    }
+    return {
+      open: typeof parsed.open === "boolean" ? parsed.open : fallbackOpen,
+      draft: typeof parsed.draft === "string" ? parsed.draft : "",
+      lastTopic: typeof parsed.lastTopic === "string" ? parsed.lastTopic : null,
+      updatedAt: Number(parsed.updatedAt) || Date.now(),
+      messages: parsed.messages.slice(-40)
+    };
+  }
+
+  let activeUserId = null;
+  let aiChannel = null;
+  let aiSaveTimer = null;
+  let aiDirty = false;
+  let aiSyncStatus = "guest";
+
+  function teardownRealtimeAI() {
+    if (aiChannel) {
+      const client = window.DonutAccount?.getClient?.();
+      if (client) {
+        try { client.removeChannel(aiChannel); } catch {}
+      }
+    }
+    aiChannel = null;
+  }
+
+  async function flushRemoteAI() {
+    clearTimeout(aiSaveTimer);
+    aiSaveTimer = null;
+    const client = window.DonutAccount?.getClient?.();
+    const userId = window.DonutAccount?.getUserId?.();
+    if (!client || !userId || userId !== activeUserId || !aiDirty) return;
+    aiDirty = false;
+    const payload = {
+      draft: state.draft || "",
+      lastTopic: state.lastTopic || null,
+      updatedAt: state.updatedAt || Date.now(),
+      messages: state.messages.slice(-40)
+    };
+    aiSyncStatus = "syncing";
+    renderAccountSyncLabel();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultState();
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.messages) || !parsed.messages.length) return defaultState();
-      return {
-        open: Boolean(parsed.open),
-        draft: typeof parsed.draft === "string" ? parsed.draft : "",
-        lastTopic: typeof parsed.lastTopic === "string" ? parsed.lastTopic : null,
-        updatedAt: Number(parsed.updatedAt) || Date.now(),
-        messages: parsed.messages.slice(-40)
-      };
+      const { error } = await client
+        .from("donut_ai_state")
+        .upsert({ user_id: userId, state: payload, updated_at: new Date(payload.updatedAt).toISOString() });
+      if (userId !== activeUserId) return;
+      aiSyncStatus = error ? "error" : "synced";
     } catch {
-      return defaultState();
+      if (userId !== activeUserId) return;
+      aiSyncStatus = "error";
+      aiDirty = true;
+    }
+    renderAccountSyncLabel();
+  }
+
+  async function pullRemoteAI(userId) {
+    const client = window.DonutAccount?.getClient?.();
+    if (!client || !userId || userId !== activeUserId) return;
+    try {
+      const { data, error } = await client
+        .from("donut_ai_state")
+        .select("state, updated_at")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error || userId !== activeUserId) return;
+      if (data?.state) {
+        const incoming = normalizeState({ ...data.state, open: state.open }, state.open);
+        if (incoming.updatedAt >= state.updatedAt || state.messages.length <= 1) {
+          state = incoming;
+          renderAll();
+        }
+      }
+      aiSyncStatus = "synced";
+      renderAccountSyncLabel();
+    } catch {
+      if (userId === activeUserId) {
+        aiSyncStatus = "error";
+        renderAccountSyncLabel();
+      }
     }
   }
 
-  function writeState(nextState, broadcast = true) {
-    nextState.updatedAt = Date.now();
+  function setupRealtimeAI(userId) {
+    teardownRealtimeAI();
+    const client = window.DonutAccount?.getClient?.();
+    if (!client?.channel || !userId) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+      aiChannel = client
+        .channel(`donut-ai-state-${userId}`)
+        .on("postgres_changes", {
+          event: "*",
+          schema: "public",
+          table: "donut_ai_state",
+          filter: `user_id=eq.${userId}`
+        }, (payload) => {
+          if (activeUserId !== userId) return;
+          if (payload.eventType === "DELETE") {
+            state = defaultState();
+            renderAll();
+            return;
+          }
+          const remote = payload.new?.state;
+          if (remote) {
+            const incoming = normalizeState({ ...remote, open: state.open }, state.open);
+            if (incoming.updatedAt > state.updatedAt) {
+              state = incoming;
+              renderAll();
+            }
+          }
+        })
+        .subscribe();
     } catch {
-      // Ignore storage quota errors in restricted browsing contexts.
+      aiChannel = null;
     }
+  }
+
+  function syncAccountAI() {
+    const nextUserId = window.DonutAccount?.getUserId?.() || null;
+    if (nextUserId === activeUserId) {
+      renderAccountSyncLabel();
+      return;
+    }
+    clearTimeout(aiSaveTimer);
+    aiSaveTimer = null;
+    aiDirty = false;
+    teardownRealtimeAI();
+    activeUserId = nextUserId;
+    if (!nextUserId) {
+      aiSyncStatus = "guest";
+      const keepOpen = state.open;
+      state = defaultState();
+      state.open = keepOpen;
+      renderAll();
+      return;
+    }
+    aiSyncStatus = "syncing";
+    renderAccountSyncLabel();
+    setupRealtimeAI(nextUserId);
+    void pullRemoteAI(nextUserId);
+  }
+
+  function writeState(nextState, { broadcast = true, remote = true, delay = 0 } = {}) {
+    nextState.updatedAt = Date.now();
     if (broadcast && channel) {
       try {
-        channel.postMessage({ type: "sync", state: nextState });
+        channel.postMessage({ type: "sync", userId: activeUserId, state: nextState });
       } catch {
         // Ignore clone failures.
       }
+    }
+    if (remote && activeUserId) {
+      aiDirty = true;
+      clearTimeout(aiSaveTimer);
+      aiSaveTimer = setTimeout(() => { void flushRemoteAI(); }, delay);
     }
   }
 
@@ -195,7 +323,7 @@
       case "attendance":
         return {
           topic: "attendance",
-          text: "Donut Attendance tracks your subjects, lecture schedules, and attendance percentage goals right in the browser.\n- Timetable AI imports subjects & timings from a JPG, PNG, or PDF.\n- Android, iPhone & iPad: Tap Install on Today's page (or Share -> Add to Home Screen) to run it full screen as an app.\n- Sign into a Donut Studio account so subjects and attendance sync across laptop & mobile (attached subject files stay private on each device).",
+          text: "Donut Attendance tracks your subjects, lecture schedules, and attendance percentage goals right in the browser.\n- Timetable AI imports subjects & timings from a JPG, PNG, or PDF.\n- Android, iPhone & iPad: Tap Install on Today's page (or Share -> Add to Home Screen) to run it full screen as an app.\n- Sign into a Donut Studio account so subjects, attendance, links, and attached subject files sync live across laptop & mobile.",
           actions: [
             { label: "Open Donut Attendance", route: "attendance/", fallback: "attendance.html" },
             { label: "Account Settings", route: "account-settings/", fallback: "account-settings.html" }
@@ -460,7 +588,7 @@
     syncHeaderScroll();
   }
 
-  let state = readState();
+  let state = defaultState();
   let isTyping = false;
 
   const root = document.createElement("aside");
@@ -661,8 +789,16 @@
 
   function renderAccountSyncLabel() {
     const acct = resolvedAccountLabel();
-    headStatusText.textContent = acct ? `Synced · ${acct}` : "Synced across all pages";
-    syncLabel.textContent = "Synced";
+    if (!acct) {
+      headStatusText.textContent = "Sign in to save & sync";
+      syncLabel.textContent = "Live";
+      footLeft.textContent = "Sign in to save chat to your account";
+      return;
+    }
+    const suffix = aiSyncStatus === "syncing" ? " · Syncing…" : aiSyncStatus === "error" ? " · Retry pending" : "";
+    headStatusText.textContent = `Synced · ${acct}${suffix}`;
+    syncLabel.textContent = aiSyncStatus === "syncing" ? "Syncing" : "Synced";
+    footLeft.textContent = "Saved in your Donut account";
   }
 
   function renderChips() {
@@ -825,7 +961,7 @@
 
   function setOpen(open, restoreFocus = true) {
     state.open = open;
-    writeState(state);
+    writeState(state, { remote: false });
     renderVisibility();
     if (open) {
       autoResizeInput();
@@ -984,7 +1120,7 @@
   input.addEventListener("input", () => {
     state.draft = input.value;
     autoResizeInput();
-    writeState(state);
+    writeState(state, { delay: 350 });
   });
 
   input.addEventListener("keydown", (event) => {
@@ -1000,41 +1136,38 @@
     }
   });
 
-  window.addEventListener("storage", (event) => {
-    if (event.key !== STORAGE_KEY) return;
-    const incoming = readState();
-    if (incoming.updatedAt >= state.updatedAt) {
-      state = incoming;
-      renderAll();
-    }
-  });
-
   window.addEventListener("pageshow", () => {
     root.classList.add("donut-ai-instant");
-    state = readState();
+    if (activeUserId) void pullRemoteAI(activeUserId);
     renderAll();
     requestAnimationFrame(() => root.classList.remove("donut-ai-instant"));
   });
 
+  window.addEventListener("pagehide", () => {
+    if (aiDirty) void flushRemoteAI();
+  });
+
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      state = readState();
-      renderAll();
+    if (document.hidden) {
+      if (aiDirty) void flushRemoteAI();
+    } else if (activeUserId) {
+      void pullRemoteAI(activeUserId);
     }
   });
 
   if (channel) {
     channel.addEventListener("message", (event) => {
       if (event.data?.type !== "sync" || !event.data.state) return;
+      if ((event.data.userId || null) !== activeUserId) return;
       if ((event.data.state.updatedAt || 0) >= state.updatedAt) {
-        state = event.data.state;
+        state = normalizeState(event.data.state, state.open);
         renderAll();
       }
     });
   }
 
-  window.addEventListener("donut-attendance-session", renderAccountSyncLabel);
-  window.addEventListener("donut-account-change", renderAccountSyncLabel);
+  window.addEventListener("donut-attendance-session", syncAccountAI);
+  window.addEventListener("donut-account-change", syncAccountAI);
   const acctTarget = document.querySelector(".account-trigger, [data-account-link]");
   if (acctTarget && "MutationObserver" in window) {
     new MutationObserver(renderAccountSyncLabel).observe(acctTarget, {
@@ -1054,6 +1187,7 @@
     openTimetable
   };
 
+  syncAccountAI();
   renderAll();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {

@@ -1,26 +1,18 @@
 (() => {
-  const themeKey = "donut-theme";
   const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const channel = "BroadcastChannel" in window ? new BroadcastChannel("donut-theme-live") : null;
 
-  const savedTheme = () => {
-    try {
-      const saved = localStorage.getItem(themeKey);
-      if (saved === "dark" || saved === "light" || saved === "auto") return saved;
+  try {
+    localStorage.removeItem("donut-theme");
+    localStorage.removeItem("di_theme");
+  } catch (_) {}
 
-      // Carry forward the old Donut Island preference into the shared setting.
-      const islandSaved = localStorage.getItem("di_theme");
-      if (islandSaved === "dark" || islandSaved === "light") {
-        localStorage.setItem(themeKey, islandSaved);
-        return islandSaved;
-      }
-    } catch (_) {}
-    return null;
-  };
+  let preference = null;
 
   const applyTheme = (theme) => {
     const dark = theme === "dark";
     document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-    document.body.classList.toggle("dark-mode", dark);
+    document.body?.classList.toggle("dark-mode", dark);
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) {
       themeColor.content = themeColor.getAttribute(dark ? "data-theme-dark" : "data-theme-light") || (dark ? "#080808" : "#ffffff");
@@ -28,20 +20,34 @@
     window.dispatchEvent(new Event("donut-theme-change"));
   };
 
-  let preference = savedTheme();
   const syncFromPreference = () => applyTheme(preference === "dark" || preference === "light"
     ? preference : (media.matches ? "dark" : "light"));
-  const setPreference = (value) => {
+
+  const applyAccountTheme = (value) => {
+    const normalized = value === "dark" || value === "light" || value === "auto" ? value : null;
+    if (preference === normalized) return;
+    preference = normalized;
+    syncFromPreference();
+  };
+
+  const setPreference = (value, { persist = true, broadcast = true } = {}) => {
     if (value !== "dark" && value !== "light" && value !== "auto") return;
     preference = value;
-    try { localStorage.setItem(themeKey, value); } catch (_) {}
     syncFromPreference();
+    if (broadcast && channel) {
+      try { channel.postMessage({ type: "theme", value }); } catch (_) {}
+    }
+    if (persist) {
+      window.dispatchEvent(new CustomEvent("donut-theme-user-change", { detail: { theme: value } }));
+    }
   };
-  const syncFromStorage = () => {
-    preference = savedTheme();
-    syncFromPreference();
+
+  window.DonutTheme = {
+    getPreference: () => preference || "auto",
+    hasPreference: () => preference !== null,
+    setPreference: (value) => setPreference(value),
+    applyAccountTheme,
   };
-  window.DonutTheme = { getPreference: () => preference || "auto", hasPreference: () => preference !== null, setPreference };
   syncFromPreference();
 
   document.addEventListener("click", (event) => {
@@ -49,13 +55,13 @@
     setPreference(document.body.classList.contains("dark-mode") ? "light" : "dark");
   });
 
-  window.addEventListener("storage", (event) => {
-    if (event.key === themeKey || event.key === null) syncFromStorage();
-  });
-
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) syncFromStorage();
-  });
+  if (channel) {
+    channel.addEventListener("message", (event) => {
+      if (event.data?.type === "theme") {
+        setPreference(event.data.value, { persist: false, broadcast: false });
+      }
+    });
+  }
 
   const handleSystemThemeChange = () => {
     if (!preference || preference === "auto") syncFromPreference();

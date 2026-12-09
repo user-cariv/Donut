@@ -54,7 +54,7 @@
   window.mergeAttendanceState = (base, local, remote) => reconcile(base, local, remote, "local", []);
   window.sameAttendanceState = same;
 
-  window.createAttendanceSync = ({ read, apply, readDevice, persistLocal, switchUser, onStatus }) => {
+  window.createAttendanceSync = ({ read, apply, switchUser, onStatus, onSynced }) => {
     let active = null;
     let timer;
     let queuedSync = false;
@@ -62,6 +62,7 @@
     let dirty = false;
     let realtimeChannel = null;
     let realtimeClient = null;
+    let activePromise = null;
 
     function report(context, status, conflicts = []) {
       if (active === context) onStatus(status, context?.user || null, conflicts);
@@ -88,7 +89,7 @@
             table: "attendance_sync",
             filter: `user_id=eq.${context.user.id}`,
           }, () => {
-            if (active === context) schedule(120);
+            if (active === context) schedule(50);
           })
           .subscribe();
       } catch {
@@ -96,9 +97,9 @@
       }
     }
 
-    function schedule(delay = 500, preference) {
+    function schedule(delay = 120, preference) {
       clearTimeout(timer);
-      if (active) timer = setTimeout(() => sync(preference), delay);
+      if (active) timer = setTimeout(() => { void sync(preference); }, delay);
     }
 
     async function setUser(client, user) {
@@ -118,10 +119,10 @@
       queuedSync = false;
       queuedPreference = undefined;
       dirty = false;
-      const context = user ? { client, user, busy: true } : null;
+      const context = user ? { client, user, busy: true, loaded: false, base: { revision: 0, payload: empty() } } : null;
       active = context;
       report(context, context ? "pending" : "off");
-      await switchUser(user);
+      await switchUser(user, client);
       if (context && active === context) {
         context.busy = false;
         setupRealtime(context);
@@ -131,74 +132,87 @@
 
     async function sync(preference) {
       const context = active;
-      if (!context) return;
+      if (!context) return false;
       if (context.busy) {
         queuedSync = true;
         if (preference !== undefined) queuedPreference = preference;
-        return;
+        return activePromise ? activePromise : false;
       }
       if (navigator.onLine === false) {
         report(context, "offline");
-        return;
+        return false;
       }
-      if (context.conflicts && !preference) return;
+      if (context.conflicts && !preference) return false;
       context.busy = true;
       report(context, "syncing");
-      try {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const remote = await getSnapshot(context);
-          if (active !== context) return;
-          const device = await readDevice();
-          if (active !== context) return;
-          if (device?.base?.revision > remote.revision && remote.revision) continue;
-          const conflicts = [];
-          const local = read();
-          const merged = remote.revision
-            ? reconcile(device?.base?.payload || empty(), local, remote.payload, preference, conflicts)
-            : local;
-          if (conflicts.length && !preference) {
-            context.conflicts = true;
-            report(context, "conflict", conflicts);
-            return;
-          }
-          context.conflicts = false;
-          if (!same(local, merged)) apply(merged);
-          await persistLocal(remote);
-          if (active !== context) return;
-          if (same(merged, remote.payload)) {
-            if (same(merged, read())) {
-              dirty = false;
+      const task = (async () => {
+        try {
+          for (let attempt = 0; attempt < 4; attempt++) {
+            const remote = await getSnapshot(context);
+            if (active !== context) return false;
+            const local = read();
+            if (!context.loaded && !dirty) {
+              context.base = remote;
+              context.loaded = true;
+              if (!same(local, remote.payload)) apply(remote.payload);
               report(context, "synced");
-              return;
+              return true;
             }
-            continue;
-          }
-          const saved = await writeSnapshot(context, remote.revision, merged);
-          if (active !== context) return;
-          if (saved) {
-            await persistLocal({ revision: remote.revision + 1, payload: merged });
-            if (active !== context) return;
-            if (same(merged, read())) {
-              dirty = false;
-              report(context, "synced");
-              return;
+            const conflicts = [];
+            const basePayload = context.base?.payload || empty();
+            const merged = remote.revision
+              ? reconcile(basePayload, local, remote.payload, preference, conflicts)
+              : local;
+            if (conflicts.length && !preference) {
+              context.conflicts = true;
+              report(context, "conflict", conflicts);
+              return false;
             }
+            context.conflicts = false;
+            context.loaded = true;
+            if (!same(local, merged)) apply(merged);
+            context.base = remote;
+            if (same(merged, remote.payload)) {
+              if (same(merged, read())) {
+                dirty = false;
+                report(context, "synced");
+                return true;
+              }
+              continue;
+            }
+            const saved = await writeSnapshot(context, remote.revision, merged);
+            if (active !== context) return false;
+            if (saved) {
+              context.base = { revision: remote.revision + 1, payload: merged };
+              if (same(merged, read())) {
+                dirty = false;
+                report(context, "synced");
+                onSynced?.(context.user.id);
+                return true;
+              }
+            }
+            if (!saved) preference = undefined;
           }
-          if (!saved) preference = undefined;
+          report(context, "pending");
+          schedule(1200);
+          return false;
+        } catch {
+          report(context, navigator.onLine === false ? "offline" : "error");
+          return false;
+        } finally {
+          context.busy = false;
+          if (queuedSync && active === context) {
+            const nextPref = queuedPreference;
+            queuedSync = false;
+            queuedPreference = undefined;
+            schedule(0, nextPref);
+          }
         }
-        report(context, "pending");
-        schedule(1200);
-      } catch {
-        report(context, navigator.onLine === false ? "offline" : "error");
-      } finally {
-        context.busy = false;
-        if (queuedSync && active === context) {
-          const nextPref = queuedPreference;
-          queuedSync = false;
-          queuedPreference = undefined;
-          schedule(0, nextPref);
-        }
-      }
+      })();
+      activePromise = task;
+      const result = await task;
+      if (activePromise === task) activePromise = null;
+      return result;
     }
 
     function flushOrRefresh() {
@@ -218,16 +232,23 @@
       if (active && dirty && !active.conflicts) schedule(0);
     });
     document.addEventListener("visibilitychange", flushOrRefresh);
-    setInterval(() => { if (!document.hidden) sync(); }, 20000);
+    setInterval(() => { if (!document.hidden) void sync(); }, 20000);
+
     function changed() {
       if (!active) return;
       dirty = true;
       if (!active.conflicts) {
         report(active, navigator.onLine === false ? "offline" : "pending");
       }
-      schedule();
+      schedule(120);
     }
 
-    return { setUser, changed, sync };
+    async function flush() {
+      if (!active) return false;
+      clearTimeout(timer);
+      return sync();
+    }
+
+    return { setUser, changed, sync, flush };
   };
 })();

@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js?v=8',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=9',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -35,30 +35,28 @@ function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function uid(){return 's'+Math.random().toString(36).slice(2,9)}
 
-/* ---------- storage ---------- */
+/* ---------- storage (memory-only; synced to Donut account) ---------- */
 function seed(){return {subjects:[],defaultTarget:75,theme:'auto',sample:false}}
-var attendanceKey=null;
-var storage={
-  get:function(key){try{return JSON.parse(localStorage.getItem(key))}catch(e){return null}}
-};
-function load(key){
-  var saved=storage.get(key);
-  if(!saved||saved.sample||!Array.isArray(saved.subjects))return null;
-  saved.defaultTarget=attendanceGoal(saved.defaultTarget);
-  saved.subjects.forEach(function(s){
-    s.target=attendanceGoal(s.target);
-    s.records=validAttendanceRecords(s.records);
+var attendanceKey=null,signedInAccountId=null,activeClient=null;
+try{
+  Object.keys(localStorage).forEach(function(k){
+    if(k.indexOf('donut-attendance-')===0)localStorage.removeItem(k);
   });
-  return saved;
-}
+}catch(e){}
+try{
+  if(typeof indexedDB!=='undefined'&&indexedDB.deleteDatabase){
+    indexedDB.deleteDatabase('donut-attendance-state');
+    indexedDB.deleteDatabase('donut-attendance');
+  }
+}catch(e){}
 var S=seed();
 function save(){
   var session=deviceSession;
-  return persistAttendance().then(function(saved){
+  if(!session)return Promise.resolve(false);
+  cloudSync.changed();
+  return cloudSync.flush().then(function(saved){
     if(session!==deviceSession)return false;
-    if(!saved)toast('Could not save on this device. Keep this page open until attendance syncs.');
-    cloudSync.changed();
-    return saved;
+    return Boolean(saved);
   });
 }
 var themePreference=window.DonutTheme;
@@ -80,155 +78,90 @@ function adoptAttendanceTheme(){
 }
 window.addEventListener('donut-theme-change',syncAttendanceTheme);
 
-/* file store (IndexedDB) */
-var dbp;
-function idb(){if(!dbp)dbp=new Promise(function(res,rej){try{var r=indexedDB.open('donut-attendance',1);r.onupgradeneeded=function(){r.result.createObjectStore('files')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}}catch(e){rej(e)}});return dbp}
-function fput(id,blob){return idb().then(function(db){return new Promise(function(res,rej){var t=db.transaction('files','readwrite');t.objectStore('files').put(blob,id);t.oncomplete=res;t.onerror=function(){rej(t.error)}})})}
-function fget(id){return idb().then(function(db){return new Promise(function(res,rej){var q=db.transaction('files').objectStore('files').get(id);q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)}})})}
-function fdel(id){return idb().then(function(db){return new Promise(function(res){var t=db.transaction('files','readwrite');t.objectStore('files').delete(id);t.oncomplete=res;t.onerror=res})}).catch(function(){})}
-var urls={};
-function furl(id){if(urls[id])return Promise.resolve(urls[id]);return fget(id).then(function(b){if(!b)return null;urls[id]=URL.createObjectURL(b);return urls[id]})}
+/* file store (Supabase Storage in user's Donut account) */
+var urls={},urlPromises={};
+function revokeFileUrls(){
+  Object.values(urls).forEach(function(u){try{URL.revokeObjectURL(u)}catch(e){}});
+  urls={};urlPromises={};
+}
+function storagePath(id){return signedInAccountId?signedInAccountId+'/'+id:null}
+function fput(id,blob){
+  var path=storagePath(id);
+  if(!activeClient||!path)return Promise.reject(new Error('Sign in required'));
+  return activeClient.storage.from('attendance-files').upload(path,blob,{
+    upsert:true,contentType:blob.type||'application/octet-stream'
+  }).then(function(res){
+    if(res.error)throw res.error;
+    urls[id]=URL.createObjectURL(blob);
+  });
+}
+function fdel(id){
+  if(urls[id]){try{URL.revokeObjectURL(urls[id])}catch(e){}delete urls[id]}
+  delete urlPromises[id];
+  var path=storagePath(id);
+  if(!activeClient||!path)return Promise.resolve();
+  return activeClient.storage.from('attendance-files').remove([path]).catch(function(){});
+}
+function furl(id){
+  if(urls[id])return Promise.resolve(urls[id]);
+  if(urlPromises[id])return urlPromises[id];
+  var path=storagePath(id);
+  if(!activeClient||!path)return Promise.resolve(null);
+  var accountId=signedInAccountId;
+  urlPromises[id]=activeClient.storage.from('attendance-files').download(path).then(function(res){
+    delete urlPromises[id];
+    if(res.error||!res.data||signedInAccountId!==accountId)return null;
+    urls[id]=URL.createObjectURL(res.data);
+    return urls[id];
+  },function(){
+    delete urlPromises[id];
+    return null;
+  });
+  return urlPromises[id];
+}
 
 /* ---------- Donut account sync ---------- */
 var syncStatus='off',signedInUser=null,syncConflicts=[];
-var deviceSession=null,attendanceDb;
+var deviceSession=null;
 var attendanceChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('donut-attendance-changes'):null;
-function deviceDatabase(){
-  if(!attendanceDb)attendanceDb=new Promise(function(resolve,reject){
-    var request=indexedDB.open('donut-attendance-state',1);
-    request.onupgradeneeded=function(){request.result.createObjectStore('accounts')};
-    request.onsuccess=function(){resolve(request.result)};
-    request.onerror=function(){reject(request.error)};
-  });
-  return attendanceDb;
-}
-async function deviceRecord(key,update){
-  var db=await deviceDatabase();
-  return new Promise(function(resolve,reject){
-    var transaction=db.transaction('accounts',update?'readwrite':'readonly');
-    var store=transaction.objectStore('accounts'),request=store.get(key),value;
-    request.onsuccess=function(){
-      try{
-        value=update?update(request.result):request.result;
-        if(update&&value!==request.result)store.put(value,key);
-      }catch(error){reject(error);transaction.abort()}
-    };
-    transaction.oncomplete=function(){resolve(value)};
-    transaction.onabort=function(){reject(transaction.error)};
-  });
-}
-function deviceSnapshot(state){
-  return structuredClone({
-    ...state,subjects:Object.fromEntries(state.subjects.map(function(subject){return [subject.id,subject]}))
-  });
-}
-function useDeviceState(session,state){
-  var current=deviceSnapshot(S);
-  var merged=window.mergeAttendanceState(session.tracked,current,state);
-  session.tracked=state;
-  if(window.sameAttendanceState(current,merged))return;
-  var view=structuredClone(merged);
-  S={...view,subjects:Object.values(view.subjects)};
-  refresh();
-}
-function persistAttendance(base){
-  var session=deviceSession;
-  if(!session)return Promise.resolve(false);
-  var previous=session.queued,requested=deviceSnapshot(S);
-  session.queued=requested;
-  var task=session.pending.then(async function(){
-    var changed=false;
-    var stored=await deviceRecord(session.key,function(device){
-      var baseline=session.failedBase||previous;
-      var state=window.mergeAttendanceState(baseline,requested,device?.state||baseline);
-      var savedBase=device?.base||session.base;
-      if(base&&(!savedBase||base.revision>savedBase.revision||!base.revision))savedBase=base;
-      changed=!window.sameAttendanceState(device?.state,state);
-      if(!changed&&device?.base===savedBase)return device;
-      return {state:state,base:savedBase};
-    });
-    session.failedBase=null;
-    session.base=stored.base;
-    if(session===deviceSession&&session.queued===requested){
-      session.tracked=requested;
-      useDeviceState(session,stored.state);
-      session.queued=stored.state;
-    }
-    if(changed)attendanceChannel?.postMessage(session.key);
-    return true;
-  }).catch(function(){
-    session.failedBase=session.failedBase||previous;
-    if(base&&(!session.base||base.revision>=session.base.revision))session.base=base;
-    return false;
-  });
-  session.pending=task;
-  return task;
-}
-async function readAttendanceDevice(){
-  var session=deviceSession;
-  if(!session)return null;
-  var pending=session.pending;
-  await pending;
-  if(session!==deviceSession)return null;
-  if(pending!==session.pending)return readAttendanceDevice();
-  var stored=await deviceRecord(session.key).catch(function(){return null});
-  if(session!==deviceSession)return null;
-  if(pending!==session.pending)return readAttendanceDevice();
-  if(stored){
-    useDeviceState(session,stored.state);
-    session.queued=stored.state;
-    if(!session.base||stored.base?.revision>=session.base.revision)session.base=stored.base;
-  }
-  return {base:session.base};
-}
 if(attendanceChannel)attendanceChannel.onmessage=function(event){
-  if(event.data===attendanceKey)readAttendanceDevice();
+  if(event.data&&event.data===signedInAccountId)cloudSync.sync();
 };
-async function switchAttendanceUser(user){
+async function switchAttendanceUser(user,client){
   closeLayer(true);
+  revokeFileUrls();
   var key=user?KEY+':'+user.id:null;
-  attendanceKey=null;
-  deviceSession=null;
-  S=seed();
-  adoptAttendanceTheme();draw();
-  if(!key)return;
-  var session={key:key,pending:Promise.resolve()};
-  deviceSession=session;
-  var legacySyncKey='donut-attendance-sync:'+user.id;
-  function legacyRecord(){
-    var saved=load(key),base=saved&&storage.get(legacySyncKey)?.base;
-    return {state:deviceSnapshot(saved||seed()),base:base?{revision:0,payload:base}:null};
-  }
-  var stored=await deviceRecord(key,function(record){
-    return record||legacyRecord();
-  }).catch(function(){return null});
-  if(session!==deviceSession)return;
-  if(stored){
-    try{localStorage.removeItem(key);localStorage.removeItem(legacySyncKey)}catch(error){}
-  }
-  var device=stored||legacyRecord();
-  session.tracked=session.queued=device.state;
-  session.base=device.base;
   attendanceKey=key;
-  var view=structuredClone(session.tracked);
-  S={...view,subjects:Object.values(view.subjects)};
+  signedInAccountId=user?user.id:null;
+  activeClient=client||null;
+  deviceSession=user?{key:key}:null;
+  S=seed();
   adoptAttendanceTheme();draw();
 }
 function canEditAttendance(){return Boolean(attendanceKey&&window.DonutAccount?.getUser())}
 function snapshot(state){
   return JSON.parse(JSON.stringify({
     subjects:Object.fromEntries(state.subjects.map(function(s){
-      return [s.id,{id:s.id,name:s.name,color:s.color,target:s.target,days:s.days,slots:s.slots,records:s.records,links:s.links}];
+      return [s.id,{id:s.id,name:s.name,color:s.color,target:s.target,days:s.days,slots:s.slots,records:s.records,links:s.links,files:s.files||[]}];
     })),
     defaultTarget:state.defaultTarget
   }));
 }
-function normalizeSubject(id,subject,files){
+function normalizeSubject(id,subject){
   if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||typeof subject?.name!=='string')return null;
+  var files=Array.isArray(subject.files)?subject.files.filter(function(f){
+    return f&&/^[a-zA-Z0-9_-]{1,80}$/.test(f.id)&&typeof f.name==='string'&&f.name.length<=200;
+  }).map(function(f){
+    return {
+      id:f.id,name:f.name.slice(0,200),
+      type:typeof f.type==='string'?f.type.slice(0,120):'application/octet-stream',
+      size:Number.isFinite(Number(f.size))?Math.max(0,Number(f.size)):0
+    };
+  }):[];
   return {
       id:id,name:subject.name.slice(0,60),color:/^#[0-9a-f]{6}$/i.test(subject.color)?subject.color:COLORS[0],
       target:attendanceGoal(subject.target),days:Array.isArray(subject.days)?subject.days.filter(function(d){return Number.isInteger(d)&&d>=0&&d<=6}):[],
-      slots:subject.slots||{},records:validAttendanceRecords(subject.records),files:files||[],
+      slots:subject.slots||{},records:validAttendanceRecords(subject.records),files:files,
       links:Array.isArray(subject.links)?subject.links.filter(function(link){return /^https?:\/\//i.test(link?.url)&&/^[a-zA-Z0-9_-]{1,80}$/.test(link?.id)}):[]
   };
 }
@@ -251,9 +184,8 @@ function validAttendanceRecords(records,strict){
   }));
 }
 function applySnapshot(data){
-  var files=new Map(S.subjects.map(function(subject){return [subject.id,subject.files||[]]}));
   S.subjects=Object.entries(data.subjects).map(function(entry){
-    return normalizeSubject(entry[0],entry[1],files.get(entry[0]));
+    return normalizeSubject(entry[0],entry[1]);
   }).filter(Boolean);
   S.defaultTarget=attendanceGoal(data.defaultTarget);
   refresh();
@@ -308,7 +240,7 @@ function acctCard(){
       '<button type="button" class="btn tint sm" data-act="sync-cloud">Use cloud changes</button></div>';
   }
   return content+'<p class="meta" role="status">'+esc(messages[syncStatus]||messages.pending)+'</p>'+
-    '<p class="meta">Subjects, lecture times, and attendance sync. Attached files stay on this device.</p>'+
+    '<p class="meta">Subjects, lecture times, attendance, links, and attached files sync live with your account.</p>'+
     '<button type="button" class="btn sm tint" data-act="syncnow"'+(syncStatus==='syncing'?' disabled':'')+'>Sync now</button>';
 }
 function refreshAcct(){
@@ -317,9 +249,8 @@ function refreshAcct(){
 var cloudSync=window.createAttendanceSync({
   read:function(){return snapshot(S)},
   apply:applySnapshot,
-  readDevice:readAttendanceDevice,
-  persistLocal:persistAttendance,
   switchUser:switchAttendanceUser,
+  onSynced:function(userId){attendanceChannel?.postMessage(userId)},
   onStatus:function(status,user,conflicts){
     var previous=syncStatus;
     syncStatus=status;signedInUser=user;syncConflicts=conflicts;refreshAcct();
@@ -816,7 +747,7 @@ window.DonutAttendanceTimetable={
       var saved=await save();
       return saved
         ? {message:'Added '+count+' subject'+(count===1?'':'s')+' with days and times to Donut Attendance.',added:true}
-        : {message:'Added the subjects on this page, but the device couldn’t save them. Keep the page open until Attendance syncs.'};
+        : {message:'Added the subjects on this page, but could not sync to your account yet. Check your connection to save them.'};
     }catch(error){
       signal.throwIfAborted();
       return {message:timetableError(error),support:true};
@@ -1022,10 +953,10 @@ function editDayAttendance(s,day,lectures){
 
 function filesPane(s){
   var imgs=s.files.filter(function(f){return /^image\//.test(f.type)}),docs=s.files.filter(function(f){return !/^image\//.test(f.type)});
-  var h='<section><div class="ghead">Photos and documents</div><div class="group"><div class="li"><label class="lbl" for="f-file">Add files from this device</label><div style="margin-top:8px"><input id="f-file" type="file" multiple data-id="'+s.id+'"></div></div>';
+  var h='<section><div class="ghead">Photos and documents</div><div class="group"><div class="li"><label class="lbl" for="f-file">Add files to your account</label><div style="margin-top:8px"><input id="f-file" type="file" multiple data-id="'+s.id+'"></div></div>';
   if(imgs.length)h+='<div class="thumbs">'+imgs.map(function(f){return '<div class="thumb"><button class="thumb" style="width:100%;height:100%" data-act="openimg" data-fid="'+f.id+'" aria-label="View '+esc(f.name)+'"><img data-fid="'+f.id+'" alt="'+esc(f.name)+'"></button><button class="x" data-act="delfile" data-id="'+s.id+'" data-fid="'+f.id+'" aria-label="Remove '+esc(f.name)+'">×</button></div>'}).join('')+'</div>';
   docs.forEach(function(f){h+='<div class="li item"><span class="t"><a data-fa="'+f.id+'" href="#subject-'+s.id+'" target="_blank" rel="noopener">'+esc(f.name)+'</a> <span class="meta">'+size(f.size)+'</span></span><button class="btn sm danger tint" data-act="delfile" data-id="'+s.id+'" data-fid="'+f.id+'">Remove</button></div>'});
-  if(!s.files.length)h+='<div class="li meta">Nothing attached yet. Files stay in this browser on this device.</div>';
+  if(!s.files.length)h+='<div class="li meta">Nothing attached yet. Attached files sync across your signed-in devices.</div>';
   h+='</div></section><section><div class="ghead">Links</div><div class="group"><div class="li"><div class="form-inline"><input id="l-title" type="text" placeholder="Title (optional)" aria-label="Link title"><input id="l-url" type="url" placeholder="https://…" aria-label="Link address"><button class="btn primary" data-act="addlink" data-id="'+s.id+'">Add link</button></div></div>';
   s.links.forEach(function(l){h+='<div class="li item"><span class="t"><a href="'+esc(l.url)+'" target="_blank" rel="noopener">'+esc(l.title||l.url)+'</a></span><button class="btn sm danger tint" data-act="dellink" data-id="'+s.id+'" data-lid="'+l.id+'">Remove</button></div>'});
   if(!s.links.length)h+='<div class="li meta">No links yet. Add notes, videos or portals for this subject.</div>';
@@ -1050,7 +981,7 @@ function viewPrefs(){
   '<section><div class="ghead">Timetable</div>'+importCard()+'</section>'+'<section><div class="ghead">Defaults</div><div class="group"><div class="li"><div class="field" style="margin:0"><label for="p-target">Overall attendance goal and default for new subjects: <span id="p-tv">'+S.defaultTarget+'</span>%</label>'+goalSlider('p-target',S.defaultTarget)+'</div></div>'+
   '<div class="li"><div class="lbl" style="margin-bottom:8px">Appearance</div><div class="segc pill" style="--i:'+['auto','light','dark'].indexOf(selectedTheme)+';--ic:var(--surface);--ish:0 1px 3px rgba(0,0,0,.18)" role="group" aria-label="Appearance">'+['auto','light','dark'].map(function(k){return '<button aria-selected="'+(selectedTheme===k)+'" data-act="theme" data-v="'+k+'">'+{auto:'Auto',light:'Light',dark:'Dark'}[k]+'</button>'}).join('')+'</div></div></div></section>'+
   '<section><div class="ghead">Backup</div><div class="group"><div class="li"><p class="meta" style="margin-bottom:12px">Copy your attendance as text to move it to another browser or phone. Restoring adds missing records and keeps current marks. Attached files are not included.</p><div class="seg-row" style="margin-bottom:12px"><button class="btn tint" data-act="backup">Copy backup</button><button class="btn tint" data-act="restore">Restore from text</button></div><textarea id="p-text" placeholder="Backup text appears here. To restore, paste it here and press Restore from text." aria-label="Backup text"></textarea></div></div></section>'+
-  '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Deletes all subjects, attendance records and links from your Donut account and removes attached files from this device.</p></section>';
+  '<section><div class="group"><div class="li"><button class="btn danger" data-act="reset" style="width:100%;background:transparent">Delete all data</button></div></div><p class="gfoot">Deletes all subjects, attendance records, links, and attached files from your Donut account.</p></section>';
 }
 
 function subjectForm(s){
@@ -1312,7 +1243,7 @@ document.addEventListener('click',function(e){
     catch(err){toast('That text isn’t a valid backup')}return}
   if(act==='reset'){
     showLayer('<div class="overlay" data-act="closemodal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Delete all attendance">'+
-      '<h2>Delete all attendance?</h2><p>This deletes subjects, attendance and links for your Donut account across synced devices. Attachments on this device will also be removed.</p>'+
+      '<h2>Delete all attendance?</h2><p>This deletes subjects, attendance, links, and attached files from your Donut account across all synced devices.</p>'+
       '<div class="acts"><button class="btn" data-act="closemodal">Cancel</button><button class="btn danger tint" data-act="reset-confirm">Delete all attendance</button></div></div></div>');
     return;
   }
@@ -1355,9 +1286,9 @@ document.addEventListener('change',function(e){
       var subject=attendanceKey===destination&&canEditAttendance()?byId(s.id):null;
       if(!subject)return fdel(id);
       subject.files.push({id:id,name:f.name,type:f.type||'application/octet-stream',size:f.size});
-      persistAttendance();n++;
-    },function(){toast('This browser can’t store files here')});
-  })).then(function(){if(n&&attendanceKey===destination){render();toast(n+' file'+(n===1?'':'s')+' added')}});
+      n++;
+    },function(){toast('Could not upload '+f.name+' to your account')});
+  })).then(function(){if(n&&attendanceKey===destination){save();render();toast(n+' file'+(n===1?'':'s')+' synced')}});
 });
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&!lectureClock.open)closeLayer();
