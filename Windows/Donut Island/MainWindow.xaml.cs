@@ -107,13 +107,26 @@ public partial class MainWindow : Window
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+    private readonly Donut.Analytics.DonutAccountSession _account;
 
     private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
+    private void Account_Click(object sender, RoutedEventArgs e) => _account.ShowDialog(this, darkTheme: true);
+
+    private void RefreshAccountUi()
+    {
+        AccountMenuItem.Header = _account.IsSignedIn
+            ? $"Donut Account ({_account.ShortLabel})"
+            : "Sign in to Donut Account";
+    }
 
     public MainWindow()
     {
         InitializeComponent();
         _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "island", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DonutIsland"));
+        _account = new Donut.Analytics.DonutAccountSession(this, "island", typeof(MainWindow).Assembly.GetName().Version?.ToString(3));
+        _account.AccountChanged += RefreshAccountUi;
+        RefreshAccountUi();
         InitializeTrayIcon();
         _bars = new[] { Bar1, Bar2, Bar3, Bar4 };
         _layers = new UIElement[] { CompactLayer, MediaLayer, NotifLayer, HudLayer };
@@ -382,6 +395,8 @@ public partial class MainWindow : Window
     private void Menu_Opened(object sender, RoutedEventArgs e)
     {
         _menuOpen = true;
+        _account.ReloadFromDiskIfChanged();
+        RefreshAccountUi();
         if (sender is ContextMenu m && m.Items[0] is MenuItem auto) auto.IsChecked = GetAutostart();
     }
 
@@ -433,7 +448,18 @@ public partial class MainWindow : Window
                 await CheckForUpdatesAsync(manual: true);
         }));
 
+        var accountItem = new System.Windows.Forms.ToolStripMenuItem("Sign in to Donut Account");
+        _trayMenu.Opening += (_, _) =>
+        {
+            _account.ReloadFromDiskIfChanged();
+            accountItem.Text = _account.IsSignedIn
+                ? $"Donut Account ({_account.ShortLabel})"
+                : "Sign in to Donut Account";
+        };
+        accountItem.Click += (_, _) => Dispatcher.BeginInvoke(() => _account.ShowDialog(this, darkTheme: true));
+
         _trayMenu.Items.Add(pauseItem);
+        _trayMenu.Items.Add(accountItem);
         _trayMenu.Items.Add(updateItem);
         _trayMenu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         _trayMenu.Items.Add(quitItem);

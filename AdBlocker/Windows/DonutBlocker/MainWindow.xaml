@@ -44,8 +44,11 @@
                     <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" Content="Settings"
                                  GroupName="nav" Tag="Settings" Checked="Nav_Checked"/>
                 </StackPanel>
-                <TextBlock x:Name="VersionText" VerticalAlignment="Bottom" Margin="8,0,0,0"
-                           Style="{StaticResource Caption}"/>
+                <StackPanel VerticalAlignment="Bottom">
+                    <Button x:Name="SidebarAccountBtn" Style="{StaticResource PillButton}" Content="Sign in"
+                            HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="Account_Click"/>
+                    <TextBlock x:Name="VersionText" Margin="8,0,0,0" Style="{StaticResource Caption}"/>
+                </StackPanel>
             </Grid>
 
             <!-- Main area -->
@@ -288,7 +291,24 @@
                 <ScrollViewer x:Name="PageSettings" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel Margin="4,0,28,24">
                         <TextBlock Text="Settings" Style="{StaticResource H1}"/>
-                        <TextBlock Style="{StaticResource Lead}" Text="Startup, DNS and updates."/>
+                        <TextBlock Style="{StaticResource Lead}" Text="Account, startup, DNS and updates."/>
+
+                        <Border Style="{StaticResource Panel}" Padding="18,14" Margin="0,0,0,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Donut Studio Account" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock x:Name="AccountSettingsStatus" Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                               Text="Sign in or create an account to sync across Donut Studio apps."/>
+                                </StackPanel>
+                                <Button x:Name="BtnSettingsAccount" Grid.Column="1" Style="{StaticResource PrimaryButton}"
+                                        Content="Sign in" VerticalAlignment="Center" Margin="12,0,0,0" Click="Account_Click"/>
+                            </Grid>
+                        </Border>
+
 <Button Content="Usage statistics" Style="{StaticResource PillButton}" HorizontalAlignment="Left" Margin="0,0,0,12" Click="UsageAnalytics_Click"/>
 
                         <Border Style="{StaticResource Panel}">

@@ -54,13 +54,27 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         selectedFormat is null ? "Choose a format first" : $"Convert to {selectedFormat.Value.DisplayName()}";
 
     private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+    private readonly Donut.Analytics.DonutAccountSession _account;
 
     private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
+    private void Account_Click(object sender, RoutedEventArgs e) => _account.ShowDialog(this, darkTheme: false);
+
+    private void RefreshAccountUi()
+    {
+        AccountButton.Content = _account.IsSignedIn ? _account.ShortLabel : "Sign in";
+        AccountButton.ToolTip = _account.IsSignedIn
+            ? $"Signed in as {_account.DisplayName} ({_account.Email})"
+            : "Sign in or create a Donut Studio account";
+    }
 
     public MainWindow(Action changeShortcut)
     {
         InitializeComponent();
         _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "convert", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Donut"));
+        _account = new Donut.Analytics.DonutAccountSession(this, "convert", typeof(MainWindow).Assembly.GetName().Version?.ToString(3));
+        _account.AccountChanged += RefreshAccountUi;
+        RefreshAccountUi();
         this.changeShortcut = changeShortcut;
         DataContext = this;
     }

@@ -37,5 +37,6 @@
   </Target>
   <ItemGroup>
     <Compile Include="../../Analytics/WindowsUsage.cs" Link="WindowsUsage.cs" />
+    <Compile Include="../../Analytics/DonutAccount.cs" Link="DonutAccount.cs" />
   </ItemGroup>
 </Project>

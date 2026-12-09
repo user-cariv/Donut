@@ -28,18 +28,40 @@ public partial class MainWindow : Window
     public bool AllowClose { get; set; }
 
     private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+    private readonly Donut.Analytics.DonutAccountSession _account;
 
     private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
+    private void Account_Click(object sender, RoutedEventArgs e) => _account.ShowDialog(this, darkTheme: true);
+
+    private void RefreshAccountUi()
+    {
+        if (_account.IsSignedIn)
+        {
+            SidebarAccountBtn.Content = _account.ShortLabel;
+            BtnSettingsAccount.Content = "Manage account";
+            AccountSettingsStatus.Text = $"Signed in as {_account.DisplayName} ({_account.Email})";
+        }
+        else
+        {
+            SidebarAccountBtn.Content = "Sign in";
+            BtnSettingsAccount.Content = "Sign in";
+            AccountSettingsStatus.Text = "Sign in or create an account to sync across Donut Studio apps.";
+        }
+    }
 
     public MainWindow(ProtectionController pc)
     {
         InitializeComponent();
         _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "ad-blocker", AppPaths.Root);
+        _account = new Donut.Analytics.DonutAccountSession(this, "ad-blocker", UpdateService.Current.ToString(3));
+        _account.AccountChanged += RefreshAccountUi;
         _pc = pc;
 
         RecentList.ItemsSource = _recent;
         VersionText.Text = "Version " + UpdateService.Current.ToString(3);
         VersionLine.Text = "v" + UpdateService.Current.ToString(3);
+        RefreshAccountUi();
 
         LoadSettingsIntoUi();
         WireSettingEvents();

@@ -39,13 +39,30 @@ public partial class MainWindow : Window
         [property: JsonPropertyName("WifiMbps")] double DownloadMbps = 0, Dictionary<string, double>? SystemMergeCaps = null);
 
     private readonly Donut.Analytics.WindowsUsage _usageAnalytics;
+    private readonly Donut.Analytics.DonutAccountSession _account;
 
     private void UsageAnalytics_Click(object sender, System.Windows.RoutedEventArgs e) => _usageAnalytics.Configure(this);
+
+    private void Account_Click(object sender, RoutedEventArgs e) => _account.ShowDialog(this, darkTheme: true);
+
+    private void RefreshAccountUi()
+    {
+        AccountButtonLabel.Text = _account.IsSignedIn ? _account.ShortLabel : "Sign in";
+        AccountButton.ToolTip = _account.IsSignedIn
+            ? $"Signed in as {_account.DisplayName} ({_account.Email})"
+            : "Sign in or create a Donut Studio account";
+        AccountMenuItem.Header = _account.IsSignedIn
+            ? $"Donut Account ({_account.ShortLabel})"
+            : "Sign in to Donut Account";
+    }
 
     public MainWindow()
     {
         InitializeComponent();
         _usageAnalytics = new Donut.Analytics.WindowsUsage(this, "boost", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DonutBoost"));
+        _account = new Donut.Analytics.DonutAccountSession(this, "boost", typeof(MainWindow).Assembly.GetName().Version?.ToString(3));
+        _account.AccountChanged += RefreshAccountUi;
+        RefreshAccountUi();
         InitializePreviewMotion();
 
         WindowState = WindowState.Maximized;
