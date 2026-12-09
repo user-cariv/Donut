@@ -53,6 +53,7 @@ var S=seed();
 function save(){
   var session=deviceSession;
   if(!session)return Promise.resolve(false);
+  if(signedInAccountId)void window.DonutAccount?.trackApp?.('attendance',isDesktopDevice()?'web':'mobile-web','active','1.0');
   cloudSync.changed();
   return cloudSync.flush().then(function(saved){
     if(session!==deviceSession)return false;
@@ -250,6 +251,7 @@ async function switchAttendanceUser(user,client){
   deviceSession=user?{key:key}:null;
   S=seed();
   adoptAttendanceTheme();draw();
+  if(user?.id)void window.DonutAccount?.trackApp?.('attendance',isDesktopDevice()?'web':'mobile-web','active','1.0');
   void syncPushSubscription();
 }
 function canEditAttendance(){return Boolean(attendanceKey&&window.DonutAccount?.getUser())}

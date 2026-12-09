@@ -148,6 +148,15 @@ tbody tr:last-child > * { border-bottom: 0; padding-bottom: 3px; }
 .user-directory .admin-page-controls { justify-content: flex-start; }
 .user-status { display: inline-block; padding: 4px 7px; border-radius: 6px; color: #ffd0ac; background: #3d2b20; font-size: 11px; }
 .user-status.is-verified { color: #acd7be; background: #28372e; }
+.app-users-panel { margin-top: 15px; }
+.app-users-panel :is(th, td) { text-align: left; padding-inline: 0 16px; }
+.app-users-panel :is(th, td):last-child { padding-inline-end: 0; }
+.user-ident strong, .user-ident span { display: block; }
+.user-ident span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.app-badge-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.app-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; border: 1px solid #49382e; background: #29221d; color: var(--ink); font-size: 11px; white-space: nowrap; }
+.app-badge.is-active { border-color: #41634f; background: #23352b; color: #c7ecd6; }
+.app-users-panel .quiet { width: auto; justify-content: flex-start; padding-inline: 0; color: var(--orange); font-weight: 600; }
 .user-edit { min-height: 34px; padding: 5px 14px; border: 1px solid #694632; border-radius: 8px; background: #392820; color: #ffcfac; font-size: 13px; }
 .user-edit:hover { background: #4a3226; }
 .user-remove { color: #ffc5bf; border-color: #824941; background: #442924; }

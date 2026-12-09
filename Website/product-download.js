@@ -12,9 +12,11 @@
     const label = link.querySelector("strong")?.textContent.trim();
     const platform = { Windows: "windows", macOS: "macos", Android: "android",
       "Browser extension": "browser-extension", "Chrome extension": "browser-extension" }[label];
-    if (!product || !platform || !config?.publishableKey ||
-        navigator.globalPrivacyControl || navigator.doNotTrack === "1") return;
+    if (!product || !platform) return;
     const version = new URL(link.href).pathname.match(/(?:^|[\/-])v?(\d+\.\d+(?:\.\d+){0,2})(?=[\/.]|$)/)?.[1] ?? "";
+    void window.DonutAccount?.trackApp?.(product, platform, "download_click", version);
+    if (!config?.publishableKey ||
+        navigator.globalPrivacyControl || navigator.doNotTrack === "1") return;
     void fetch(config.url + "/rest/v1/rpc/record_donut_analytics", {
       method: "POST", keepalive: true,
       headers: { apikey: config.publishableKey, "Content-Type": "application/json" },

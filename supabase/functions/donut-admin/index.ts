@@ -156,14 +156,29 @@ Deno.serve(async request => {
             return { total: directory.data?.total ?? users.length, users };
           },
           async getActivity(days, product) {
-            const metrics = await browser.rpc("donut_admin_activity", { p_days: days });
+            const [metrics, productUsersRes] = await Promise.all([
+              browser.rpc("donut_admin_activity", { p_days: days }),
+              browser.rpc("donut_admin_product_users", { p_product: product === "all" ? null : product, p_days: days }),
+            ]);
             if (metrics.error) return { error: "Product activity unavailable." };
             const rows = (Array.isArray(metrics.data) ? metrics.data : []).filter((row: { product: string }) =>
               product === "all" || row.product === product
             );
+            const productUsers = Array.isArray(productUsersRes.data) ? productUsersRes.data : [];
             const devices = rows.reduce((total: number, row: { installs: number }) => total + Number(row.installs), 0);
             const downloads = rows.reduce((total: number, row: { downloads: number }) => total + Number(row.downloads), 0);
-            return { days, product, totalActiveDevices: devices, totalDownloadClicks: downloads, breakdown: rows };
+            const activeUsers = new Set(
+              productUsers.filter((u: { active_sessions?: number }) => Number(u.active_sessions || 0) > 0).map((u: { user_id: string }) => u.user_id)
+            ).size;
+            return {
+              days,
+              product,
+              totalActiveUsers: activeUsers,
+              totalActiveDevices: devices,
+              totalDownloadClicks: downloads,
+              breakdown: rows,
+              users: productUsers.slice(0, 60),
+            };
           },
           async getAuditLog(limit) {
             const audit = await browser.rpc("donut_admin_audit");

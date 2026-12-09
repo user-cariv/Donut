@@ -578,12 +578,39 @@
     if (nextTheme) void savePreferences({ theme: nextTheme });
   });
 
+  const appActivityLastSent = new Map();
+  const trackApp = async (product, platform, kind = "active", version = "") => {
+    if (!supabaseClient || !authUser?.id || !product || !platform) return false;
+    const key = `${authUser.id}:${product}:${platform}:${kind}`;
+    const now = Date.now();
+    const minInterval = kind === "active" ? 90 * 1000 : 2000;
+    if (now - (appActivityLastSent.get(key) || 0) < minInterval) return false;
+    appActivityLastSent.set(key, now);
+    try {
+      const { error } = await supabaseClient.rpc("record_user_app_activity", {
+        p_product: product,
+        p_platform: platform,
+        p_kind: kind,
+        p_version: typeof version === "string" ? version.slice(0, 32) : "",
+      });
+      if (error) {
+        appActivityLastSent.delete(key);
+        return false;
+      }
+      return true;
+    } catch {
+      appActivityLastSent.delete(key);
+      return false;
+    }
+  };
+
   window.DonutAccount = {
     getUser: readAccount,
     getUserId: () => authUser?.id || null,
     getClient: () => supabaseClient,
     getPreferences: () => ({ ...accountPrefs }),
     savePreferences,
+    trackApp,
     isReady: () => authReady,
     getSettingsUrl,
     open,

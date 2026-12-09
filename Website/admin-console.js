@@ -10,10 +10,11 @@
     ['island', 'Donut Island', 'webp', ['windows', 'macos']],
     ['boost', 'Donut Boosts', 'png', ['windows', 'macos', 'browser-extension']],
     ['ad-blocker', 'Donut AdBlocker', 'webp', ['windows', 'macos', 'browser-extension']],
-    ['attendance', 'Donut Attendance', 'png', ['web']]
+    ['attendance', 'Donut Attendance', 'png', ['web', 'mobile-web']]
   ];
   const icons = { 'ad-blocker': 'blocker' };
-  const platformName = { windows: 'Windows', macos: 'macOS', android: 'Android', 'browser-extension': 'Browser extension', web: 'Web' };
+  const productTitle = Object.fromEntries(products.map(([id, title]) => [id, title]));
+  const platformName = { windows: 'Windows', macos: 'macOS', android: 'Android', 'browser-extension': 'Browser extension', web: 'Web (Desktop)', 'mobile-web': 'Mobile Web / PWA' };
   const config = window.DONUT_SUPABASE_CONFIG;
   let client, factorId, signedIn = false, requestId = 0, reportDays = 30, userOffset = 0, userSearch = '', selectedAction;
   const usersPageSize = 40;
@@ -91,7 +92,7 @@
     return data;
   }
   function activityChart(data, product) {
-    const panel = section('Activity', 'Reported active devices over the selected period.');
+    const panel = section('Activity', 'Daily active devices and synced Attendance users over the selected period.');
     if (!data.length) {
       panel.append(node('p', 'No activity has been reported for this period.', 'payment-empty'));
       return panel;
@@ -100,8 +101,11 @@
       name: platformName[key] || 'Other platforms',
       rows: data.filter(row => key === 'other' ? !['windows', 'macos'].includes(row.platform) : row.platform === key)
     })).filter(group => group.rows.length);
-    const size = data[0].trend.length;
-    if (!groups.length || !size) return panel;
+    const size = data[0]?.trend?.length || 0;
+    if (!groups.length || !size) {
+      panel.append(node('p', 'No activity trend has been recorded for this period yet.', 'payment-empty'));
+      return panel;
+    }
     const values = groups.map(group => Array.from({ length: size }, (_, i) =>
       group.rows.reduce((sum, row) => sum + Number(row.trend[i] || 0), 0)));
     const ceiling = Math.max(4, Math.ceil(Math.max(...values.flat()) / 4) * 4);
@@ -319,10 +323,46 @@
     byId('admin-products').replaceChildren(...products.map(([id, title, ext]) => link(id, title, 'admin-' + (icons[id] || id) + '.' + ext)));
   }
 
-  function renderActivity(route, rows) {
+  function userIdentityNode(user) {
+    const box = node('div', undefined, 'user-ident');
+    box.append(node('strong', user.name || user.email || '—'));
+    if (user.email) box.append(node('span', user.email));
+    return box;
+  }
+
+  function formatUsageSummary(entry) {
+    const active = Number(entry.active_sessions || 0);
+    const downloads = Number(entry.download_clicks || 0);
+    const parts = [];
+    if (active > 0) parts.push('Active · ' + number.format(active) + (active === 1 ? ' session' : ' sessions'));
+    if (downloads > 0) parts.push('Downloaded ' + number.format(downloads) + '×');
+    return parts.join(' + ') || 'Active';
+  }
+
+  function formatUserApps(apps) {
+    if (!Array.isArray(apps) || !apps.length) return '—';
+    const byProduct = new Map();
+    for (const item of apps) {
+      if (!byProduct.has(item.product)) byProduct.set(item.product, []);
+      byProduct.get(item.product).push(item);
+    }
+    const list = node('div', undefined, 'app-badge-list');
+    for (const [prod, items] of byProduct.entries()) {
+      const hasActive = items.some(i => Number(i.active_sessions || 0) > 0);
+      const platforms = items.map(i => platformName[i.platform] || i.platform).join(', ');
+      const label = (productTitle[prod] || prod) + ' (' + platforms + (hasActive ? '' : ' · DL') + ')';
+      list.append(node('span', label, hasActive ? 'app-badge is-active' : 'app-badge'));
+    }
+    return list;
+  }
+
+  function renderActivity(route, rows, productUsers) {
     const product = products.find(item => item[0] === route);
     const data = product ? rows.filter(row => row.product === route) : rows;
-    const header = heading(product?.[1] || 'Home', product ? 'Activity and download clicks by platform' : 'Activity and download clicks across Donut Studio');
+    const scopedUsers = Array.isArray(productUsers)
+      ? (product ? productUsers.filter(item => item.product === route) : productUsers)
+      : [];
+    const header = heading(product?.[1] || 'Home', product ? 'Signed-in users, active devices, and downloads by platform' : 'Signed-in users, active devices, and downloads across Donut Studio');
     const dateRange = node('label', undefined, 'filter'), period = node('select');
     period.setAttribute('aria-label', 'Reporting period');
     [7, 30, 90].forEach(days => {
@@ -335,21 +375,78 @@
     dateRange.append(period);
     header.append(dateRange);
     const total = (list, key) => list.length ? list.reduce((sum, row) => sum + Number(row[key] || 0), 0) : null;
+    const uniqueUsers = list => new Set(list.map(item => item.user_id)).size;
+    const activeUserCount = uniqueUsers(scopedUsers.filter(item => Number(item.active_sessions || 0) > 0));
+    const downloadUserCount = uniqueUsers(scopedUsers.filter(item => Number(item.download_clicks || 0) > 0));
+    const attendanceUserCount = uniqueUsers(
+      (Array.isArray(productUsers) ? productUsers : []).filter(item => item.product === 'attendance' && Number(item.active_sessions || 0) > 0)
+    );
     const metrics = node('div', undefined, 'metrics');
-    metrics.append(metric('Active device counts', display(total(data, 'installs')), 'Measured installations, not accounts'),
+    metrics.append(
+      metric('Signed-in active users', number.format(activeUserCount), product ? 'Accounts using ' + product[1] : 'Accounts using Donut apps'),
+      metric('Active devices', display(total(data, 'installs')), 'Measured devices & Attendance web check-ins'),
       metric('Download clicks', display(total(data, 'downloads')), 'Website download links'),
-      metric('Paid orders', '—', 'Products are free'), metric('Net revenue', '—', 'Payments inactive'));
-    const breakdown = section(product ? 'Platform breakdown' : 'Product breakdown', 'A dash indicates no reported data.');
+      product
+        ? metric('Signed-in downloads', number.format(downloadUserCount), 'Accounts who downloaded ' + product[1])
+        : metric('Donut Attendance users', number.format(attendanceUserCount), 'Accounts syncing web or mobile attendance')
+    );
+    const breakdown = section(product ? 'Platform breakdown' : 'Product breakdown', 'Active users count signed-in Donut accounts; dashes indicate no device telemetry.');
     const entries = product
-      ? product[3].map(platform => [platformName[platform] || platform, data.filter(row => row.platform === platform)])
-      : products.map(item => [button(item[1], 'quiet', () => go(item[0])), rows.filter(row => row.product === item[0])]);
-    breakdown.append(makeTable([product ? 'Platform' : 'Product', 'Active devices', 'Download clicks'],
-      entries.map(([label, list]) => [label, display(total(list, 'installs')), display(total(list, 'downloads'))])));
-    const payments = section('Payments', product ? 'Free product' : 'All products are free');
-    payments.append(node('p', 'Payment tracking is inactive.', 'payment-empty'));
+      ? product[3].map(platform => [platformName[platform] || platform, data.filter(row => row.platform === platform), scopedUsers.filter(u => u.platform === platform)])
+      : products.map(item => [
+          button(item[1], 'quiet', () => go(item[0])),
+          rows.filter(row => row.product === item[0]),
+          scopedUsers.filter(u => u.product === item[0])
+        ]);
+    breakdown.append(makeTable(
+      [product ? 'Platform' : 'Product', 'Active users', 'Signed-in downloads', 'Active devices', 'Download clicks'],
+      entries.map(([label, list, uList]) => [
+        label,
+        number.format(uniqueUsers(uList.filter(u => Number(u.active_sessions || 0) > 0))),
+        number.format(uniqueUsers(uList.filter(u => Number(u.download_clicks || 0) > 0))),
+        display(total(list, 'installs')),
+        display(total(list, 'downloads'))
+      ])
+    ));
+    const coverage = section(
+      'Tracking accuracy',
+      product
+        ? (product[0] === 'attendance'
+          ? 'Every signed-in Donut Attendance user on desktop or mobile web is recorded.'
+          : 'Desktop/extension device check-ins require user opt-in; signed-in web downloads are linked to accounts.')
+        : 'Attendance tracks every signed-in user automatically; desktop apps log opt-in devices and signed-in downloads.'
+    );
+    coverage.append(node('p', 'All Donut Studio products remain 100% free.', 'payment-empty'));
     const overview = node('div', undefined, 'overview-grid');
-    overview.append(activityChart(data, product), payments);
-    view.replaceChildren(header, metrics, overview, breakdown);
+    overview.append(activityChart(data, product), coverage);
+
+    const usersPanel = section(
+      product ? ('Users using ' + product[1]) : 'Users using each app',
+      product
+        ? ('Signed-in Donut Studio accounts active on or downloading ' + product[1] + ' in the last ' + reportDays + ' days.')
+        : ('Exact signed-in accounts per app in the last ' + reportDays + ' days.')
+    );
+    usersPanel.classList.add('app-users-panel');
+    if (!scopedUsers.length) {
+      usersPanel.append(node('p', 'No signed-in user activity recorded for this period yet.', 'payment-empty'));
+    } else {
+      const userCols = product
+        ? ['User', 'Platform', 'Usage', 'Last active']
+        : ['User', 'App', 'Platform', 'Usage', 'Last active'];
+      const userRows = scopedUsers.map(entry => {
+        const lastAt = entry.active_sessions > 0
+          ? entry.last_seen_at
+          : (entry.last_download_at || entry.last_seen_at);
+        const usageText = formatUsageSummary(entry);
+        const usageNode = node('span', usageText, entry.active_sessions > 0 ? 'app-badge is-active' : 'app-badge');
+        return product
+          ? [userIdentityNode(entry), platformName[entry.platform] || entry.platform, usageNode, dateText(lastAt)]
+          : [userIdentityNode(entry), button(productTitle[entry.product] || entry.product, 'quiet', () => go(entry.product)), platformName[entry.platform] || entry.platform, usageNode, dateText(lastAt)];
+      });
+      usersPanel.append(makeTable(userCols, userRows));
+    }
+
+    view.replaceChildren(header, metrics, overview, breakdown, usersPanel);
   }
 
   function renderUsers(data) {
@@ -379,7 +476,7 @@
         actions.append(button('Send password reset', 'user-edit', () => openAction(user, 'reset_password')));
         actions.append(button('Remove account', 'user-edit user-remove', () => openAction(user, 'remove_account')));
       }
-      return [user.name || '—', user.email, user.verified_at ? 'Verified' : 'Pending verification', dateText(user.joined), dateText(user.last_sign_in), actions];
+      return [user.name || '—', user.email, user.verified_at ? 'Verified' : 'Pending verification', formatUserApps(user.apps), dateText(user.joined), dateText(user.last_sign_in), actions];
     });
     const pagination = node('div', undefined, 'admin-page-controls');
     const previous = button('Previous', 'user-edit', () => { userOffset -= usersPageSize; renderRoute(); });
@@ -387,7 +484,7 @@
     previous.disabled = userOffset === 0;
     next.disabled = userOffset + usersPageSize >= data.total;
     pagination.append(previous, next);
-    panel.append(filters, makeTable(['User', 'Email', 'Status', 'Joined', 'Last sign-in', 'Actions'], rows), pagination);
+    panel.append(filters, makeTable(['User', 'Email', 'Status', 'Apps', 'Joined', 'Last sign-in', 'Actions'], rows), pagination);
     view.replaceChildren(header, panel);
   }
 
@@ -889,12 +986,16 @@
             event.outcome, event.actor || '—', event.account || '—'])));
         view.replaceChildren(heading('Audit log', 'Administrative account actions'), audit);
       } else {
-        const rows = await rpc('donut_admin_activity', { p_days: reportDays });
+        const productFilter = products.some(item => item[0] === route) ? route : null;
+        const [rows, productUsers] = await Promise.all([
+          rpc('donut_admin_activity', { p_days: reportDays }),
+          rpc('donut_admin_product_users', { p_product: productFilter, p_days: reportDays })
+        ]);
         if (id !== requestId) return;
-        const signature = JSON.stringify(['activity', route, reportDays, rows]);
+        const signature = JSON.stringify(['activity', route, reportDays, rows, productUsers]);
         if (silent && view.dataset.liveSignature === signature) return;
         view.dataset.liveSignature = signature;
-        renderActivity(route, rows);
+        renderActivity(route, rows, productUsers);
       }
       portalStatus.textContent = '';
     } catch (error) {

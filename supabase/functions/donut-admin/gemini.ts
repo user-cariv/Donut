@@ -19,7 +19,7 @@ export interface ChatTurn {
 const functionDeclarations = [
   {
     name: "get_users",
-    description: "List or search Donut Studio registered accounts (sorted newest first by joined timestamp). Use this to answer who is the newest member, account counts, verification status, last sign-in, or look up a user by name or email.",
+    description: "List or search Donut Studio registered accounts (sorted newest first by joined timestamp), including which apps and platforms each user uses or downloaded. Use this to answer who is the newest member, which apps a user uses, account counts, verification status, last sign-in, or look up a user by name or email.",
     parameters: {
       type: "object",
       properties: {
@@ -30,7 +30,7 @@ const functionDeclarations = [
   },
   {
     name: "get_activity",
-    description: "Read Donut Studio product activity: active device counts and download clicks by product and platform.",
+    description: "Read Donut Studio product activity: signed-in active users (with exact names/emails/platforms including Donut Attendance), signed-in downloads, anonymous active device counts, and download clicks by product and platform.",
     parameters: {
       type: "object",
       properties: {
