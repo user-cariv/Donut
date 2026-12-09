@@ -14,3 +14,45 @@ verify_jwt = false
 
 [functions.attendance-reminders]
 verify_jwt = false
+
+[auth]
+additional_redirect_urls = ["https://user-cariv.github.io/Donut-Studio/**"]
+site_url = "https://user-cariv.github.io/Donut-Studio/"
+
+[auth.email]
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.email.template.recovery]
+subject = "Reset your Donut Studio password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.confirmation]
+subject = "Confirm your Donut Studio account"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new Donut Studio email"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.invite]
+subject = "You're invited to Donut Studio"
+content_path = "./supabase/templates/invite.html"
+
+[auth.sms]
+enable_confirmations = true
+
+[auth.external.google]
+client_id = "679291034803-ufiefs2ps7vi7r6gep5m13t38e8u01dp.apps.googleusercontent.com"
+enabled = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[storage.vector]
+enabled = false
