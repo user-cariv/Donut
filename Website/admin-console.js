@@ -380,7 +380,14 @@
     return box;
   }
 
+  function isActiveUsage(entry) {
+    return Number(entry.active_sessions || 0) > 0 || entry.tracking_mode === 'synced_backfill';
+  }
+
   function formatUsageSummary(entry) {
+    if (entry.tracking_mode === 'synced_backfill' && Number(entry.active_sessions || 0) === 0) {
+      return 'Synced account';
+    }
     const active = Number(entry.active_sessions || 0);
     const downloads = Number(entry.download_clicks || 0);
     const parts = [];
@@ -399,9 +406,13 @@
     const list = node('div', undefined, 'app-badge-list');
     for (const [prod, items] of byProduct.entries()) {
       const hasActive = items.some(i => Number(i.active_sessions || 0) > 0);
-      const platforms = items.map(i => platformName[i.platform] || i.platform).join(', ');
-      const label = (productTitle[prod] || prod) + ' (' + platforms + (hasActive ? '' : ' · DL') + ')';
-      list.append(node('span', label, hasActive ? 'app-badge is-active' : 'app-badge'));
+      const hasDl = items.some(i => Number(i.download_clicks || 0) > 0);
+      const platforms = items.map(i => (Number(i.active_sessions || 0) === 0 && Number(i.download_clicks || 0) === 0)
+        ? 'Synced'
+        : (platformName[i.platform] || i.platform)).join(', ');
+      const suffix = hasActive || !hasDl ? '' : ' · DL';
+      const label = (productTitle[prod] || prod) + ' (' + platforms + suffix + ')';
+      list.append(node('span', label, (hasActive || !hasDl) ? 'app-badge is-active' : 'app-badge'));
     }
     return list;
   }
@@ -429,10 +440,10 @@
     header.append(dateRange);
     const total = (list, key) => list.length ? list.reduce((sum, row) => sum + Number(row[key] || 0), 0) : null;
     const uniqueUsers = list => new Set(list.map(item => item.user_id)).size;
-    const activeUserCount = uniqueUsers(scopedUsers.filter(item => Number(item.active_sessions || 0) > 0));
+    const activeUserCount = uniqueUsers(scopedUsers.filter(isActiveUsage));
     const downloadUserCount = uniqueUsers(scopedUsers.filter(item => Number(item.download_clicks || 0) > 0));
     const attendanceUserCount = uniqueUsers(
-      (Array.isArray(productUsers) ? productUsers : []).filter(item => item.product === 'attendance' && Number(item.active_sessions || 0) > 0)
+      (Array.isArray(productUsers) ? productUsers : []).filter(item => item.product === 'attendance' && isActiveUsage(item))
     );
     const metrics = node('div', undefined, 'metrics');
     metrics.append(
@@ -455,7 +466,7 @@
       [product ? 'Platform' : 'Product', 'Active users', 'Signed-in downloads', 'Active devices', 'Download clicks'],
       entries.map(([label, list, uList]) => [
         label,
-        number.format(uniqueUsers(uList.filter(u => Number(u.active_sessions || 0) > 0))),
+        number.format(uniqueUsers(uList.filter(isActiveUsage))),
         number.format(uniqueUsers(uList.filter(u => Number(u.download_clicks || 0) > 0))),
         display(total(list, 'installs')),
         display(total(list, 'downloads'))
@@ -487,14 +498,18 @@
         ? ['User', 'Platform', 'Usage', 'Last active']
         : ['User', 'App', 'Platform', 'Usage', 'Last active'];
       const userRows = scopedUsers.map(entry => {
-        const lastAt = entry.active_sessions > 0
+        const isActive = isActiveUsage(entry);
+        const lastAt = isActive
           ? entry.last_seen_at
           : (entry.last_download_at || entry.last_seen_at);
+        const platLabel = entry.tracking_mode === 'synced_backfill'
+          ? 'Web / Mobile (Synced)'
+          : (platformName[entry.platform] || entry.platform);
         const usageText = formatUsageSummary(entry);
-        const usageNode = node('span', usageText, entry.active_sessions > 0 ? 'app-badge is-active' : 'app-badge');
+        const usageNode = node('span', usageText, isActive ? 'app-badge is-active' : 'app-badge');
         return product
-          ? [userIdentityNode(entry), platformName[entry.platform] || entry.platform, usageNode, dateText(lastAt)]
-          : [userIdentityNode(entry), button(productTitle[entry.product] || entry.product, 'quiet', () => go(entry.product)), platformName[entry.platform] || entry.platform, usageNode, dateText(lastAt)];
+          ? [userIdentityNode(entry), platLabel, usageNode, dateText(lastAt)]
+          : [userIdentityNode(entry), button(productTitle[entry.product] || entry.product, 'quiet', () => go(entry.product)), platLabel, usageNode, dateText(lastAt)];
       });
       usersPanel.append(makeTable(userCols, userRows));
     }
