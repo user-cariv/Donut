@@ -76,6 +76,7 @@
       fields.forEach((field, index) => {
         const cell = node(index === 0 ? 'th' : 'td');
         if (index === 0) cell.scope = 'row';
+        cell.dataset.label = columns[index] || '';
         if (field instanceof Node) cell.append(field);
         else cell.textContent = field;
         row.append(cell);
@@ -194,10 +195,14 @@
   window.addEventListener('keydown', () => keepSessionVisible(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) keepSessionVisible(); });
   window.addEventListener('pageshow', () => keepSessionVisible());
-  const mfaToggle = byId('admin-mfa-toggle');
+  const mfaToggles = [...document.querySelectorAll('[data-mfa-toggle]')];
   function updateMfaButton() {
-    if (!mfaToggle) return;
-    mfaToggle.textContent = mfaRequired ? 'MFA: On (Turn off)' : 'MFA: Off (Turn on)';
+    mfaToggles.forEach(btn => {
+      const compact = btn.classList.contains('mobile-pill-btn');
+      btn.textContent = compact
+        ? (mfaRequired ? 'MFA: On' : 'MFA: Off')
+        : (mfaRequired ? 'MFA: On (Turn off)' : 'MFA: Off (Turn on)');
+    });
   }
   async function enterPortal(expiresAt, mfaRequiredState) {
     if (await rpc('donut_admin_claim') !== true || await rpc('donut_admin_allowed') !== true) {
@@ -327,9 +332,9 @@
       await signOut('Admin access could not be confirmed.');
     } finally { submit.disabled = false; }
   });
-  mfaToggle?.addEventListener('click', async () => {
-    if (!signedIn || mfaToggle.disabled) return;
-    mfaToggle.disabled = true;
+  mfaToggles.forEach(btn => btn.addEventListener('click', async () => {
+    if (!signedIn || btn.disabled) return;
+    mfaToggles.forEach(b => { b.disabled = true; });
     try {
       const next = !mfaRequired;
       await rpc('donut_admin_set_mfa_required', { p_required: next });
@@ -344,9 +349,9 @@
     } catch {
       portalStatus.textContent = 'Could not update MFA setting right now.';
     } finally {
-      mfaToggle.disabled = false;
+      mfaToggles.forEach(b => { b.disabled = false; });
     }
-  });
+  }));
   byId('cancel-admin-login').addEventListener('click', () => signOut());
   document.querySelectorAll('[data-signout]').forEach(item => item.addEventListener('click', () => signOut()));
 

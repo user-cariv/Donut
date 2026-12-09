@@ -17,10 +17,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Donut Admin">
   <link rel="stylesheet" href="donut-ai.css?v=7">
-  <link rel="stylesheet" href="admin-console.css?v=12">
+  <link rel="stylesheet" href="admin-console.css?v=13">
   <script defer src="supabase-config.js?v=auth-1"></script>
   <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="admin-console.js?v=18"></script>
+  <script defer src="admin-console.js?v=19"></script>
 </head>
 <body>
   <div id="admin-auth" class="login-page">
@@ -56,13 +56,13 @@
         <p class="nav-label">Products</p>
         <div class="product-tabs" id="admin-products"></div>
       </nav>
-      <div class="sidebar-footer"><button class="quiet" type="button" id="admin-mfa-toggle">MFA: Off (Turn on)</button><button class="quiet" type="button" data-signout>Sign out</button></div>
+      <div class="sidebar-footer"><button class="quiet" type="button" id="admin-mfa-toggle" data-mfa-toggle>MFA: Off (Turn on)</button><button class="quiet" type="button" data-signout>Sign out</button></div>
     </aside>
     <main class="workspace" id="admin-content">
       <header class="topbar">
-        <div class="breadcrumbs">Workspace <span aria-hidden="true">/</span> <strong id="admin-current">Home</strong></div>
+        <div class="breadcrumbs"><span class="breadcrumb-prefix">Workspace <span aria-hidden="true">/</span> </span><strong id="admin-current">Home</strong></div>
         <button type="button" id="admin-live-pill" class="preview-label live-label" title="Click to refresh live data"><span class="status-dot"></span> <span id="admin-live-text">Live data</span></button>
-        <div class="mobile-signout"><button class="quiet" type="button" data-signout>Sign out</button></div>
+        <div class="mobile-signout"><button class="quiet mobile-pill-btn" type="button" data-mfa-toggle>MFA: Off</button><button class="quiet mobile-pill-btn" type="button" data-signout>Sign out</button></div>
       </header>
       <div class="content">
         <p id="admin-status" role="status"></p>
