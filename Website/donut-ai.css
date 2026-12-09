@@ -312,13 +312,18 @@ body.attendance-page #donut-ai-root {
 #donut-ai-root .donut-ai-head-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   margin: 0;
-  padding: 0;
+  padding: 3px 0 3px 3px;
   font-size: 11.5px;
   font-weight: 500;
   color: var(--ai-muted);
   white-space: nowrap;
+  min-width: 0;
+}
+
+#donut-ai-root .donut-ai-head-status > span:last-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
