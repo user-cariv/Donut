@@ -184,7 +184,7 @@
     if (!signedIn) return;
     const now = Date.now();
     if (now >= Math.min(lastActivity + idleLimit, sessionDeadline)) {
-      void signOut('Your admin session locked. Sign in again with MFA.');
+      void signOut(mfaRequired ? 'Your admin session locked. Sign in again with MFA.' : 'Your admin session locked. Sign in again.');
       return;
     }
     if (touch) lastActivity = now;
@@ -697,7 +697,7 @@
     if (!result.error) return result.data;
     const context = result.error.context;
     if (context instanceof Response && context.status === 401) {
-      await signOut('Your admin session ended. Sign in again with MFA.');
+      await signOut(mfaRequired ? 'Your admin session ended. Sign in again with MFA.' : 'Your admin session ended. Sign in again.');
       throw new Error('Your admin session ended.');
     }
     const payload = context instanceof Response ? await context.json().catch(() => null) : null;
@@ -1147,13 +1147,18 @@
     const requested = location.hash.slice(1);
     const route = ['users', 'audit', ...products.map(product => product[0])].includes(requested) ? requested : 'home';
     navigation(route);
-    byId('admin-current').textContent = { home: 'Home', users: 'Users', audit: 'Audit log' }[route] || 'Products';
+    byId('admin-current').textContent = { home: 'Home', users: 'Users', audit: 'Audit log' }[route] || productTitle[route] || 'Products';
     if (!silent) portalStatus.textContent = 'Loading…';
     liveRefreshBusy = true;
+    const markLiveTick = () => {
+      const liveText = byId('admin-live-text');
+      if (liveText) liveText.textContent = 'Live · ' + new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(new Date());
+    };
     try {
       if (route === 'users') {
         const data = await rpc('donut_admin_users', { p_search: userSearch, p_offset: userOffset });
         if (id !== requestId) return;
+        markLiveTick();
         const signature = JSON.stringify(['users', userSearch, userOffset, data]);
         if (silent && view.dataset.liveSignature === signature) return;
         view.dataset.liveSignature = signature;
@@ -1161,6 +1166,7 @@
       } else if (route === 'audit') {
         const rows = await rpc('donut_admin_audit');
         if (id !== requestId) return;
+        markLiveTick();
         const signature = JSON.stringify(['audit', rows]);
         if (silent && view.dataset.liveSignature === signature) return;
         view.dataset.liveSignature = signature;
@@ -1179,18 +1185,17 @@
           rpc('donut_admin_live_feed', { p_product: productFilter, p_limit: 30 })
         ]);
         if (id !== requestId) return;
+        markLiveTick();
         const signature = JSON.stringify(['activity', route, reportDays, rows, productUsers, liveFeed]);
         if (silent && view.dataset.liveSignature === signature) return;
         view.dataset.liveSignature = signature;
         renderActivity(route, rows, productUsers, liveFeed);
       }
-      const liveText = byId('admin-live-text');
-      if (liveText) liveText.textContent = 'Live · ' + new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(new Date());
       portalStatus.textContent = '';
     } catch (error) {
       if (id !== requestId) return;
       if (!silent) view.replaceChildren();
-      if (error.code === '42501' || error.code === 'PGRST301') await signOut('Your admin session ended. Sign in again with MFA.');
+      if (error.code === '42501' || error.code === 'PGRST301') await signOut(mfaRequired ? 'Your admin session ended. Sign in again with MFA.' : 'Your admin session ended. Sign in again.');
       else if (!silent) portalStatus.textContent = 'This page could not load. Try again.';
     } finally {
       liveRefreshBusy = false;
