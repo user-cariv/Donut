@@ -209,13 +209,17 @@ Deno.serve(async request => {
       }
     }
     const target = body?.userId;
-    if (!["reset_password", "resend_verification"].includes(action) ||
+    if (!["reset_password", "resend_verification", "set_password"].includes(action) ||
         typeof target !== "string" || !uuid.test(target) ||
         typeof body?.email !== "string" || body.email.length > 254) {
       return response(400, { error: "Invalid account action." });
     }
+    const newPassword = action === "set_password" ? body?.password : "";
+    if (action === "set_password" && (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128)) {
+      return response(400, { error: "Enter a password of 8 to 128 characters." });
+    }
     const allowed = await browser.rpc("donut_admin_can_manage", { p_target: target });
-    if (allowed.error || allowed.data !== true) return response(403, { error: "Admin MFA is required or the account is protected." });
+    if (allowed.error || allowed.data !== true) return response(403, { error: "Admin access is required or the account is protected." });
 
     const service = createClient(root, serviceKey, { auth: sessionOptions });
     const found = await service.auth.admin.getUserById(target);
@@ -227,7 +231,14 @@ Deno.serve(async request => {
       return response(409, { error: "This email is already verified." });
     }
     const entry = await service.rpc("donut_admin_log", { p_actor: identity.user.id, p_target: target, p_action: action });
-    if (entry.error) return response(entry.error.code === "PT429" ? 429 : 503, { error: "The email could not be requested. Please try again later." });
+    if (entry.error) return response(entry.error.code === "PT429" ? 429 : 503, { error: "The account action could not be started. Please try again later." });
+
+    if (action === "set_password") {
+      const updated = await service.auth.admin.updateUserById(target, { password: newPassword });
+      await service.rpc("donut_admin_log_result", { p_id: entry.data, p_outcome: updated.error ? "failed" : "updated" });
+      if (updated.error) return response(502, { error: "Could not update the password. Try a stronger password." });
+      return response(200, { message: "Password updated for " + email + "." });
+    }
 
     const mailer = createClient(root, publicKey, { auth: sessionOptions });
     const delivery = action === "reset_password"

@@ -268,16 +268,27 @@
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-6.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-3.17 4.49"/><path d="M1 1l22 22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>'
       : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
   }
-  if (passwordToggle && login.elements.password) {
-    passwordToggle.innerHTML = eyeIcon(false);
-    passwordToggle.addEventListener('click', () => {
-      const input = login.elements.password;
+  function wirePasswordToggle(input, toggle) {
+    if (!input || !toggle) return;
+    toggle.innerHTML = eyeIcon(false);
+    toggle.addEventListener('click', () => {
       const show = input.type === 'password';
       input.type = show ? 'text' : 'password';
-      passwordToggle.setAttribute('aria-pressed', String(show));
-      passwordToggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-      passwordToggle.innerHTML = eyeIcon(show);
+      toggle.setAttribute('aria-pressed', String(show));
+      toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      toggle.innerHTML = eyeIcon(show);
     });
+  }
+  wirePasswordToggle(login.elements.password, passwordToggle);
+  const editPasswordInput = byId('user-edit-password');
+  const editPasswordToggle = byId('user-edit-password-toggle');
+  wirePasswordToggle(editPasswordInput, editPasswordToggle);
+  function setPasswordVisibility(input, toggle, visible) {
+    if (!input || !toggle) return;
+    input.type = visible ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', String(visible));
+    toggle.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    toggle.innerHTML = eyeIcon(visible);
   }
 
   login.addEventListener('submit', async event => {
@@ -553,17 +564,77 @@
   }
 
   let editedUser = null;
+  function generateStrongPassword() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+    const bytes = new Uint8Array(14);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+  }
   function openUserEdit(user) {
     if (!userEditDialog) return;
     editedUser = user;
     byId('user-edit-title').textContent = user.name ? ('Edit ' + user.name) : 'Edit account';
     byId('user-edit-subtitle').textContent = user.email + ' · ' + (user.verified_at ? 'Verified' : 'Pending verification');
+    if (editPasswordInput) editPasswordInput.value = '';
+    setPasswordVisibility(editPasswordInput, editPasswordToggle, false);
+    const pwStatus = byId('user-edit-password-status');
+    if (pwStatus) { pwStatus.textContent = ''; pwStatus.classList.remove('is-error'); }
+    const copyBtn = byId('user-edit-copy');
+    if (copyBtn) copyBtn.hidden = true;
     const verifyBtn = byId('user-edit-verify');
     if (verifyBtn) verifyBtn.hidden = Boolean(user.verified_at);
     userEditDialog.showModal();
     byId('user-edit-close')?.focus();
   }
   byId('user-edit-close')?.addEventListener('click', () => userEditDialog?.close());
+  editPasswordInput?.addEventListener('input', () => {
+    const copyBtn = byId('user-edit-copy');
+    if (copyBtn) copyBtn.hidden = !editPasswordInput.value;
+  });
+  byId('user-edit-generate')?.addEventListener('click', () => {
+    if (!editPasswordInput) return;
+    editPasswordInput.value = generateStrongPassword();
+    setPasswordVisibility(editPasswordInput, editPasswordToggle, true);
+    const copyBtn = byId('user-edit-copy');
+    if (copyBtn) copyBtn.hidden = false;
+    const pwStatus = byId('user-edit-password-status');
+    if (pwStatus) { pwStatus.textContent = ''; pwStatus.classList.remove('is-error'); }
+  });
+  byId('user-edit-copy')?.addEventListener('click', async () => {
+    if (!editPasswordInput?.value) return;
+    try {
+      await navigator.clipboard.writeText(editPasswordInput.value);
+      const pwStatus = byId('user-edit-password-status');
+      if (pwStatus) { pwStatus.textContent = 'Password copied to clipboard.'; pwStatus.classList.remove('is-error'); }
+    } catch {}
+  });
+  byId('user-edit-save-password')?.addEventListener('click', async () => {
+    if (!editedUser || !editPasswordInput) return;
+    const pwStatus = byId('user-edit-password-status');
+    const saveBtn = byId('user-edit-save-password');
+    const pw = editPasswordInput.value;
+    if (pw.length < 8 || pw.length > 128) {
+      if (pwStatus) { pwStatus.textContent = 'Enter a password of at least 8 characters.'; pwStatus.classList.add('is-error'); }
+      editPasswordInput.focus();
+      return;
+    }
+    saveBtn.disabled = true;
+    if (pwStatus) { pwStatus.textContent = 'Updating password…'; pwStatus.classList.remove('is-error'); }
+    try {
+      const result = await invokeAdmin({
+        action: 'set_password',
+        userId: editedUser.id,
+        email: editedUser.email,
+        password: pw,
+      });
+      if (pwStatus) pwStatus.textContent = result.message || 'Password updated.';
+      portalStatus.textContent = result.message || 'Password updated.';
+    } catch (error) {
+      if (pwStatus) { pwStatus.textContent = error.message; pwStatus.classList.add('is-error'); }
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
   byId('user-edit-verify')?.addEventListener('click', () => {
     if (!editedUser) return;
     const u = editedUser;
@@ -1076,7 +1147,7 @@
         const audit = section('Recent events', 'Account email requests and delivery outcomes.');
         audit.append(makeTable(['Time', 'Action', 'Outcome', 'Admin', 'Account'],
           rows.map(event => [dateText(event.timestamp), {
-            remove_account: 'Account removal', reset_password: 'Password reset', resend_verification: 'Verification email'
+            remove_account: 'Account removal', reset_password: 'Password reset', resend_verification: 'Verification email', set_password: 'Password update'
           }[event.action] || event.action,
             event.outcome, event.actor || '—', event.account || '—'])));
         view.replaceChildren(heading('Audit log', 'Administrative account actions'), audit);

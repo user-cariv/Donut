@@ -17,10 +17,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Donut Admin">
   <link rel="stylesheet" href="donut-ai.css?v=7">
-  <link rel="stylesheet" href="admin-console.css?v=11">
+  <link rel="stylesheet" href="admin-console.css?v=12">
   <script defer src="supabase-config.js?v=auth-1"></script>
   <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="admin-console.js?v=16"></script>
+  <script defer src="admin-console.js?v=17"></script>
 </head>
 <body>
   <div id="admin-auth" class="login-page">
@@ -76,8 +76,18 @@
     <p id="user-edit-subtitle" class="muted"></p>
     <div class="edit-user-panel">
       <div class="edit-user-section">
-        <h3>View password</h3>
-        <p>Passwords are stored as one-way encrypted hashes and cannot be revealed in plain text. Use password reset below if the user forgot their password.</p>
+        <h3>Password</h3>
+        <div class="password-field">
+          <input id="user-edit-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Enter new password (min 8 chars)">
+          <button type="button" id="user-edit-password-toggle" class="password-toggle" aria-label="Show password" aria-pressed="false"></button>
+        </div>
+        <div class="edit-user-buttons">
+          <button id="user-edit-generate" class="user-edit" type="button">Generate &amp; view</button>
+          <button id="user-edit-copy" class="user-edit" type="button" hidden>Copy</button>
+          <button id="user-edit-save-password" class="user-edit" type="button">Save password</button>
+        </div>
+        <p>Existing passwords cannot be decrypted; set or generate a viewable password above, or send a reset link.</p>
+        <p id="user-edit-password-status" role="status"></p>
       </div>
       <div class="edit-user-section">
         <h3>Account actions</h3>
@@ -89,7 +99,7 @@
       </div>
     </div>
     <div class="edit-actions">
-      <button id="user-edit-close" class="quiet" type="button">Close</button>
+      <button id="user-edit-close" class="user-edit" type="button">Close</button>
     </div>
   </dialog>
   <dialog id="admin-action" class="edit-user-dialog" aria-labelledby="action-title">
