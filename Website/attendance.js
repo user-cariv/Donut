@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js?v=13',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=14',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -1510,7 +1510,13 @@ window.addEventListener('hashchange',function(){
 });
 
 var lastDay=ymd(new Date());
-function dayCheck(){var t=ymd(new Date());if(t!==lastDay){lastDay=t;render()}}
+function dayCheck(){
+  var t=ymd(new Date());
+  if(t!==lastDay){lastDay=t;render()}
+  if(signedInAccountId&&!document.hidden){
+    void window.DonutAccount?.trackApp?.('attendance',isDesktopDevice()?'web':'mobile-web','active','1.0');
+  }
+}
 document.addEventListener('visibilitychange',function(){if(!document.hidden){dayCheck();void syncPushSubscription()}});
 window.addEventListener('focus',dayCheck);
 setInterval(dayCheck,30000);

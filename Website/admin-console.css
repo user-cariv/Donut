@@ -15,7 +15,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .mfa-secret { display: block; overflow-wrap: anywhere; font-size: 15px; color: var(--orange); }
-.live-label { color: #acd7be; border-color: #41634f; background: #23352b; }
+.live-label { color: #acd7be; border-color: #41634f; background: #23352b; font: inherit; font-size: 12px; }
+button.live-label:hover { background: #2c4336; border-color: #558167; }
 .workspace-link { background: transparent; cursor: pointer; }
 .admin-nav button.workspace-link:not(:hover):not([aria-current="page"]) { border-color: transparent; }
 .admin-nav button.workspace-link { width: 100%; text-align: left; }

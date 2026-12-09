@@ -17,10 +17,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Donut Admin">
   <link rel="stylesheet" href="donut-ai.css?v=6">
-  <link rel="stylesheet" href="admin-console.css?v=9">
+  <link rel="stylesheet" href="admin-console.css?v=10">
   <script defer src="supabase-config.js?v=auth-1"></script>
   <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="admin-console.js?v=13"></script>
+  <script defer src="admin-console.js?v=14"></script>
 </head>
 <body>
   <div id="admin-auth" class="login-page">
@@ -61,7 +61,7 @@
     <main class="workspace" id="admin-content">
       <header class="topbar">
         <div class="breadcrumbs">Workspace <span aria-hidden="true">/</span> <strong id="admin-current">Home</strong></div>
-        <span class="preview-label live-label"><span class="status-dot"></span> Live data</span>
+        <button type="button" id="admin-live-pill" class="preview-label live-label" title="Click to refresh live data"><span class="status-dot"></span> <span id="admin-live-text">Live data</span></button>
         <div class="mobile-signout"><button class="quiet" type="button" data-signout>Sign out</button></div>
       </header>
       <div class="content">

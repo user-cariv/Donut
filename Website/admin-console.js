@@ -356,11 +356,14 @@
     return list;
   }
 
-  function renderActivity(route, rows, productUsers) {
+  function renderActivity(route, rows, productUsers, liveFeed) {
     const product = products.find(item => item[0] === route);
     const data = product ? rows.filter(row => row.product === route) : rows;
     const scopedUsers = Array.isArray(productUsers)
       ? (product ? productUsers.filter(item => item.product === route) : productUsers)
+      : [];
+    const scopedFeed = Array.isArray(liveFeed)
+      ? (product ? liveFeed.filter(item => item.product === route) : liveFeed)
       : [];
     const header = heading(product?.[1] || 'Home', product ? 'Signed-in users, active devices, and downloads by platform' : 'Signed-in users, active devices, and downloads across Donut Studio');
     const dateRange = node('label', undefined, 'filter'), period = node('select');
@@ -446,7 +449,33 @@
       usersPanel.append(makeTable(userCols, userRows));
     }
 
-    view.replaceChildren(header, metrics, overview, breakdown, usersPanel);
+    const livePanel = section(
+      product ? (product[1] + ' live feed') : 'Live feed',
+      'Real-time Attendance users, signed-in downloads, website downloads, and device check-ins (refreshes every 5s).'
+    );
+    livePanel.classList.add('app-users-panel');
+    if (!scopedFeed.length) {
+      livePanel.append(node('p', 'Waiting for app activity or download events…', 'payment-empty'));
+    } else {
+      const feedCols = product
+        ? ['Time', 'User / Source', 'Platform', 'Event']
+        : ['Time', 'User / Source', 'App', 'Platform', 'Event'];
+      const feedRows = scopedFeed.map(ev => {
+        const actor = ev.email
+          ? userIdentityNode(ev)
+          : node('span', ev.kind === 'download_click' ? 'Website visitor (anonymous)' : 'Anonymous device', 'muted');
+        const eventText = ev.source === 'account'
+          ? (ev.kind === 'download_click' ? 'Signed-in download' : 'Active user')
+          : (ev.kind === 'download_click' ? 'Download click' : 'Device check-in');
+        const badge = node('span', eventText + (ev.version ? ' · v' + ev.version : ''), ev.kind === 'active' ? 'app-badge is-active' : 'app-badge');
+        return product
+          ? [dateText(ev.happened_at), actor, platformName[ev.platform] || ev.platform, badge]
+          : [dateText(ev.happened_at), actor, button(productTitle[ev.product] || ev.product, 'quiet', () => go(ev.product)), platformName[ev.platform] || ev.platform, badge];
+      });
+      livePanel.append(makeTable(feedCols, feedRows));
+    }
+
+    view.replaceChildren(header, metrics, overview, breakdown, usersPanel, livePanel);
   }
 
   function renderUsers(data) {
@@ -987,16 +1016,19 @@
         view.replaceChildren(heading('Audit log', 'Administrative account actions'), audit);
       } else {
         const productFilter = products.some(item => item[0] === route) ? route : null;
-        const [rows, productUsers] = await Promise.all([
+        const [rows, productUsers, liveFeed] = await Promise.all([
           rpc('donut_admin_activity', { p_days: reportDays }),
-          rpc('donut_admin_product_users', { p_product: productFilter, p_days: reportDays })
+          rpc('donut_admin_product_users', { p_product: productFilter, p_days: reportDays }),
+          rpc('donut_admin_live_feed', { p_product: productFilter, p_limit: 30 })
         ]);
         if (id !== requestId) return;
-        const signature = JSON.stringify(['activity', route, reportDays, rows, productUsers]);
+        const signature = JSON.stringify(['activity', route, reportDays, rows, productUsers, liveFeed]);
         if (silent && view.dataset.liveSignature === signature) return;
         view.dataset.liveSignature = signature;
-        renderActivity(route, rows, productUsers);
+        renderActivity(route, rows, productUsers, liveFeed);
       }
+      const liveText = byId('admin-live-text');
+      if (liveText) liveText.textContent = 'Live · ' + new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(new Date());
       portalStatus.textContent = '';
     } catch (error) {
       if (id !== requestId) return;
@@ -1012,10 +1044,16 @@
     void renderRoute({ silent: true });
     void refreshQuickChat();
   }
+  byId('admin-live-pill')?.addEventListener('click', () => {
+    if (!signedIn) return;
+    view.dataset.liveSignature = '';
+    void renderRoute({ silent: true });
+    void refreshQuickChat();
+  });
   window.addEventListener('hashchange', () => renderRoute());
   window.addEventListener('focus', liveRefresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) liveRefresh(); });
-  setInterval(liveRefresh, 15000);
+  setInterval(liveRefresh, 5000);
 
   if (window.self !== window.top) {
     authStatus.textContent = 'Open the Admin page in its own tab.';

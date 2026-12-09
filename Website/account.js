@@ -580,20 +580,39 @@
 
   const appActivityLastSent = new Map();
   const trackApp = async (product, platform, kind = "active", version = "") => {
-    if (!supabaseClient || !authUser?.id || !product || !platform) return false;
-    const key = `${authUser.id}:${product}:${platform}:${kind}`;
+    if (!supabaseClient || !config?.url || !config?.publishableKey || !product || !platform) return false;
+    let userId = authUser?.id || null;
+    let accessToken = null;
+    try {
+      const { data } = await supabaseClient.auth.getSession();
+      accessToken = data?.session?.access_token || null;
+      userId = userId || data?.session?.user?.id || null;
+    } catch {
+      accessToken = null;
+    }
+    if (!userId || !accessToken) return false;
+    const key = `${userId}:${product}:${platform}:${kind}`;
     const now = Date.now();
     const minInterval = kind === "active" ? 90 * 1000 : 2000;
     if (now - (appActivityLastSent.get(key) || 0) < minInterval) return false;
     appActivityLastSent.set(key, now);
     try {
-      const { error } = await supabaseClient.rpc("record_user_app_activity", {
-        p_product: product,
-        p_platform: platform,
-        p_kind: kind,
-        p_version: typeof version === "string" ? version.slice(0, 32) : "",
+      const response = await fetch(`${config.url}/rest/v1/rpc/record_user_app_activity`, {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          apikey: config.publishableKey,
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          p_product: product,
+          p_platform: platform,
+          p_kind: kind,
+          p_version: typeof version === "string" ? version.slice(0, 32) : "",
+        }),
       });
-      if (error) {
+      if (!response.ok) {
         appActivityLastSent.delete(key);
         return false;
       }
