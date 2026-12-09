@@ -345,11 +345,14 @@
       user: readAccount(),
     };
   };
-  const signOut = async () => {
+  const signOut = async (options = {}) => {
     if (!supabaseClient) return { ok: false, message: "Sign-out is unavailable." };
     const { error } = await supabaseClient.auth.signOut({ scope: "global" });
     if (error) return { ok: false, message: error.message || "Couldn’t sign out. Try again." };
-    if (location.pathname !== settingsUrl.pathname || location.search || location.hash) location.replace(settingsUrl);
+    const shouldRedirectToSettings = options?.redirect !== false && settingsPage;
+    if (shouldRedirectToSettings && (location.pathname !== settingsUrl.pathname || location.search || location.hash)) {
+      location.replace(settingsUrl);
+    }
     return { ok: true };
   };
   const updateUsername = async (rawUsername) => {

@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js?v=9',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=10',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -294,7 +294,9 @@ $main.addEventListener('submit',async function(event){
   button.disabled=true;
   message.textContent='';
   try{
-    var result=await api[method](form.elements.value?.value);
+    var result=form.dataset.profileField==='signout'
+      ?await api.signOut({redirect:false})
+      :await api[method](form.elements.value?.value);
     message.className='meta attendance-profile-message'+(result.ok===false?' tone-bad':'');
     message.textContent=result.message||'';
   }catch(error){
