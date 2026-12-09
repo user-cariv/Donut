@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="admin-console.css?v=10">
   <script defer src="supabase-config.js?v=auth-1"></script>
   <script defer src="vendor/supabase-js-2.119.2.js"></script>
-  <script defer src="admin-console.js?v=14"></script>
+  <script defer src="admin-console.js?v=15"></script>
 </head>
 <body>
   <div id="admin-auth" class="login-page">
@@ -56,7 +56,7 @@
         <p class="nav-label">Products</p>
         <div class="product-tabs" id="admin-products"></div>
       </nav>
-      <div class="sidebar-footer"><button class="quiet" type="button" data-signout>Sign out</button></div>
+      <div class="sidebar-footer"><button class="quiet" type="button" id="admin-mfa-toggle">MFA: Off (Turn on)</button><button class="quiet" type="button" data-signout>Sign out</button></div>
     </aside>
     <main class="workspace" id="admin-content">
       <header class="topbar">

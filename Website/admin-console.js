@@ -16,7 +16,7 @@
   const productTitle = Object.fromEntries(products.map(([id, title]) => [id, title]));
   const platformName = { windows: 'Windows', macos: 'macOS', android: 'Android', 'browser-extension': 'Browser extension', web: 'Web (Desktop)', 'mobile-web': 'Mobile Web / PWA' };
   const config = window.DONUT_SUPABASE_CONFIG;
-  let client, factorId, signedIn = false, requestId = 0, reportDays = 30, userOffset = 0, userSearch = '', selectedAction;
+  let client, factorId, signedIn = false, mfaRequired = false, requestId = 0, reportDays = 30, userOffset = 0, userSearch = '', selectedAction;
   const usersPageSize = 40;
   const idleLimit = 15 * 60 * 1000;
   let lastActivity = 0, lockTimer, sessionDeadline = 0;
@@ -193,9 +193,42 @@
   window.addEventListener('keydown', () => keepSessionVisible(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) keepSessionVisible(); });
   window.addEventListener('pageshow', () => keepSessionVisible());
-  async function prepareMfa() {
+  const mfaToggle = byId('admin-mfa-toggle');
+  function updateMfaButton() {
+    if (!mfaToggle) return;
+    mfaToggle.textContent = mfaRequired ? 'MFA: On (Turn off)' : 'MFA: Off (Turn on)';
+  }
+  async function enterPortal(expiresAt, mfaRequiredState) {
+    if (await rpc('donut_admin_claim') !== true || await rpc('donut_admin_allowed') !== true) {
+      await signOut('Admin access is unavailable for this account.');
+      return;
+    }
+    signedIn = true;
+    mfaRequired = Boolean(mfaRequiredState);
+    updateMfaButton();
+    lastActivity = Date.now();
+    const tokenDeadline = Number(expiresAt) * 1000;
+    sessionDeadline = Math.min(lastActivity + 30 * 60 * 1000, tokenDeadline || Infinity);
+    byId('mfa-secret').textContent = '';
+    authArea.hidden = true;
+    portal.hidden = false;
+    if (aiRoot) {
+      aiRoot.hidden = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => aiRoot.classList.remove('donut-ai-instant')));
+      void loadAdminAiHistory({ silent: true });
+    }
+    keepSessionVisible();
+    renderRoute();
+  }
+  async function prepareMfa({ forceMfa = false } = {}) {
     if (await rpc('donut_admin_eligible') !== true) {
       await signOut('This account has no admin access. Use the approved and confirmed Donut Studio account.');
+      return;
+    }
+    const required = forceMfa ? true : await rpc('donut_admin_mfa_required');
+    if (required !== true) {
+      const { data: sessionData } = await client.auth.getSession();
+      await enterPortal(sessionData?.session?.expires_at, false);
       return;
     }
     const result = await client.auth.mfa.listFactors();
@@ -221,6 +254,8 @@
     }
     authStatus.textContent = '';
     byId('auth-title').textContent = 'Verify admin sign-in';
+    portal.hidden = true;
+    authArea.hidden = false;
     login.hidden = true;
     mfa.hidden = false;
     mfa.elements.code.focus();
@@ -275,27 +310,30 @@
         authStatus.textContent = 'The authenticator code could not be verified. Try a fresh code.';
         return;
       }
-      if (await rpc('donut_admin_claim') !== true || await rpc('donut_admin_allowed') !== true) {
-        await signOut('Admin access is unavailable for this account.');
-        return;
-      }
-      signedIn = true;
-      lastActivity = Date.now();
-      const tokenDeadline = Number(result.data?.expires_at) * 1000;
-      sessionDeadline = Math.min(lastActivity + 30 * 60 * 1000, tokenDeadline || Infinity);
-      byId('mfa-secret').textContent = '';
-      authArea.hidden = true;
-      portal.hidden = false;
-      if (aiRoot) {
-        aiRoot.hidden = false;
-        requestAnimationFrame(() => requestAnimationFrame(() => aiRoot.classList.remove('donut-ai-instant')));
-        void loadAdminAiHistory({ silent: true });
-      }
-      keepSessionVisible();
-      renderRoute();
+      await enterPortal(result.data?.expires_at, true);
     } catch {
       await signOut('Admin access could not be confirmed.');
     } finally { submit.disabled = false; }
+  });
+  mfaToggle?.addEventListener('click', async () => {
+    if (!signedIn || mfaToggle.disabled) return;
+    mfaToggle.disabled = true;
+    try {
+      const next = !mfaRequired;
+      await rpc('donut_admin_set_mfa_required', { p_required: next });
+      mfaRequired = next;
+      updateMfaButton();
+      if (next) {
+        signedIn = false;
+        await prepareMfa({ forceMfa: true });
+      } else {
+        portalStatus.textContent = 'Admin MFA turned off. You can turn it back on anytime here.';
+      }
+    } catch {
+      portalStatus.textContent = 'Could not update MFA setting right now.';
+    } finally {
+      mfaToggle.disabled = false;
+    }
   });
   byId('cancel-admin-login').addEventListener('click', () => signOut());
   document.querySelectorAll('[data-signout]').forEach(item => item.addEventListener('click', () => signOut()));
