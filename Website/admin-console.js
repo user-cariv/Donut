@@ -727,7 +727,7 @@
   const aiInput = node('textarea', undefined, 'donut-ai-input');
   aiInput.rows = 1;
   aiInput.maxLength = 600;
-  aiInput.placeholder = 'Ask Gemini anything or upload image/PDF…';
+  aiInput.placeholder = 'Ask Gemini anything…';
   aiInput.setAttribute('aria-label', 'Message Donut AI');
 
   const aiSendBtn = node('button', undefined, 'donut-ai-send');

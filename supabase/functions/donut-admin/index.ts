@@ -143,63 +143,70 @@ Deno.serve(async request => {
           }
         : undefined;
 
-      const reply = await runAdminGemini({
-        prompt: rawPrompt,
-        attachment,
-        history,
-        apiKey: geminiKey,
-        handlers: {
-          async getUsers(search, limit) {
-            const directory = await browser.rpc("donut_admin_users", { p_search: search, p_offset: 0 });
-            if (directory.error) return { error: "User directory unavailable." };
-            const users = Array.isArray(directory.data?.users) ? directory.data.users.slice(0, limit) : [];
-            return { total: directory.data?.total ?? users.length, users };
+      try {
+        const reply = await runAdminGemini({
+          prompt: rawPrompt,
+          attachment,
+          history,
+          apiKey: geminiKey,
+          handlers: {
+            async getUsers(search, limit) {
+              const directory = await browser.rpc("donut_admin_users", { p_search: search, p_offset: 0 });
+              if (directory.error) return { error: "User directory unavailable." };
+              const users = Array.isArray(directory.data?.users) ? directory.data.users.slice(0, limit) : [];
+              return { total: directory.data?.total ?? users.length, users };
+            },
+            async getActivity(days, product) {
+              const [metrics, productUsersRes] = await Promise.all([
+                browser.rpc("donut_admin_activity", { p_days: days }),
+                browser.rpc("donut_admin_product_users", { p_product: product === "all" ? null : product, p_days: days }),
+              ]);
+              if (metrics.error) return { error: "Product activity unavailable." };
+              const rows = (Array.isArray(metrics.data) ? metrics.data : []).filter((row: { product: string }) =>
+                product === "all" || row.product === product
+              );
+              const productUsers = Array.isArray(productUsersRes.data) ? productUsersRes.data : [];
+              const devices = rows.reduce((total: number, row: { installs: number }) => total + Number(row.installs), 0);
+              const downloads = rows.reduce((total: number, row: { downloads: number }) => total + Number(row.downloads), 0);
+              const activeUsers = new Set(
+                productUsers.filter((u: { active_sessions?: number }) => Number(u.active_sessions || 0) > 0).map((u: { user_id: string }) => u.user_id)
+              ).size;
+              return {
+                days,
+                product,
+                totalActiveUsers: activeUsers,
+                totalActiveDevices: devices,
+                totalDownloadClicks: downloads,
+                breakdown: rows,
+                users: productUsers.slice(0, 60),
+              };
+            },
+            async getAuditLog(limit) {
+              const audit = await browser.rpc("donut_admin_audit");
+              if (audit.error) return { error: "Audit log unavailable." };
+              return { events: (Array.isArray(audit.data) ? audit.data : []).slice(0, limit) };
+            },
+            async proposeEmail(email, emailAction) {
+              if (!email) return { error: "Email address is required." };
+              const directory = await browser.rpc("donut_admin_users", { p_search: email });
+              if (directory.error) return { error: "User directory unavailable." };
+              const user = directory.data?.users?.find((item: { email: string }) => item.email.toLowerCase() === email);
+              if (!user) return { error: "No account matched that email address." };
+              if (user.protected) return { error: "Protected admin accounts cannot be edited here." };
+              return {
+                readyForApproval: true,
+                proposed: { user: { id: user.id, email: user.email }, action: emailAction },
+              };
+            },
           },
-          async getActivity(days, product) {
-            const [metrics, productUsersRes] = await Promise.all([
-              browser.rpc("donut_admin_activity", { p_days: days }),
-              browser.rpc("donut_admin_product_users", { p_product: product === "all" ? null : product, p_days: days }),
-            ]);
-            if (metrics.error) return { error: "Product activity unavailable." };
-            const rows = (Array.isArray(metrics.data) ? metrics.data : []).filter((row: { product: string }) =>
-              product === "all" || row.product === product
-            );
-            const productUsers = Array.isArray(productUsersRes.data) ? productUsersRes.data : [];
-            const devices = rows.reduce((total: number, row: { installs: number }) => total + Number(row.installs), 0);
-            const downloads = rows.reduce((total: number, row: { downloads: number }) => total + Number(row.downloads), 0);
-            const activeUsers = new Set(
-              productUsers.filter((u: { active_sessions?: number }) => Number(u.active_sessions || 0) > 0).map((u: { user_id: string }) => u.user_id)
-            ).size;
-            return {
-              days,
-              product,
-              totalActiveUsers: activeUsers,
-              totalActiveDevices: devices,
-              totalDownloadClicks: downloads,
-              breakdown: rows,
-              users: productUsers.slice(0, 60),
-            };
-          },
-          async getAuditLog(limit) {
-            const audit = await browser.rpc("donut_admin_audit");
-            if (audit.error) return { error: "Audit log unavailable." };
-            return { events: (Array.isArray(audit.data) ? audit.data : []).slice(0, limit) };
-          },
-          async proposeEmail(email, emailAction) {
-            if (!email) return { error: "Email address is required." };
-            const directory = await browser.rpc("donut_admin_users", { p_search: email });
-            if (directory.error) return { error: "User directory unavailable." };
-            const user = directory.data?.users?.find((item: { email: string }) => item.email.toLowerCase() === email);
-            if (!user) return { error: "No account matched that email address." };
-            if (user.protected) return { error: "Protected admin accounts cannot be edited here." };
-            return {
-              readyForApproval: true,
-              proposed: { user: { id: user.id, email: user.email }, action: emailAction },
-            };
-          },
-        },
-      });
-      return response(200, reply);
+        });
+        return response(200, reply);
+      } catch (err) {
+        console.error("Admin assistant error", err instanceof Error ? err.message : err);
+        return response(502, {
+          error: err instanceof Error && err.message ? err.message : "Gemini could not complete this request right now.",
+        });
+      }
     }
     const target = body?.userId;
     if (!["reset_password", "resend_verification"].includes(action) ||

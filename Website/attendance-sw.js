@@ -1,7 +1,7 @@
 'use strict';
 
 const cachePrefix = 'donut-attendance-shell-';
-const cacheName = cachePrefix + '12';
+const cacheName = cachePrefix + '13';
 const shell = [
   'attendance/', 'attendance.html', 'clean-route.js', 'site-motion.css', 'attendance.css',
   'attendance-desktop.css', 'account.css', 'scroll-progress.css', 'donut-ai.css',

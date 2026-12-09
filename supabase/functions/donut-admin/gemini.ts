@@ -21,10 +21,10 @@ const functionDeclarations = [
     name: "get_users",
     description: "List or search Donut Studio registered accounts (sorted newest first by joined timestamp), including which apps and platforms each user uses or downloaded. Use this to answer who is the newest member, which apps a user uses, account counts, verification status, last sign-in, or look up a user by name or email.",
     parameters: {
-      type: "object",
+      type: "OBJECT",
       properties: {
-        search: { type: "string", description: "Optional name or email filter. Leave empty to list newest accounts." },
-        limit: { type: "integer", description: "Max rows to return (1 to 40, default 15)." },
+        search: { type: "STRING", description: "Optional name or email filter. Leave empty to list newest accounts." },
+        limit: { type: "INTEGER", description: "Max rows to return (1 to 40, default 15)." },
       },
     },
   },
@@ -32,13 +32,12 @@ const functionDeclarations = [
     name: "get_activity",
     description: "Read Donut Studio product activity: signed-in active users (with exact names/emails/platforms including Donut Attendance), signed-in downloads, anonymous active device counts, and download clicks by product and platform.",
     parameters: {
-      type: "object",
+      type: "OBJECT",
       properties: {
-        days: { type: "integer", enum: [7, 30, 90], description: "Lookback window in days (7, 30, or 90)." },
+        days: { type: "INTEGER", description: "Lookback window in days (7, 30, or 90)." },
         product: {
-          type: "string",
-          enum: ["all", "convert", "island", "boost", "ad-blocker", "attendance"],
-          description: "Specific product or 'all'.",
+          type: "STRING",
+          description: "Specific product ('all', 'convert', 'island', 'boost', 'ad-blocker', or 'attendance').",
         },
       },
     },
@@ -47,9 +46,9 @@ const functionDeclarations = [
     name: "get_audit_log",
     description: "Read recent administrative account actions (password resets, verification emails, account removals) and outcomes.",
     parameters: {
-      type: "object",
+      type: "OBJECT",
       properties: {
-        limit: { type: "integer", description: "Max recent events to return (1 to 30, default 10)." },
+        limit: { type: "INTEGER", description: "Max recent events to return (1 to 30, default 10)." },
       },
     },
   },
@@ -57,10 +56,10 @@ const functionDeclarations = [
     name: "propose_account_email",
     description: "Prepare a password reset or verification email approval button for a single non-protected Donut Studio user email when the admin explicitly asks to send one.",
     parameters: {
-      type: "object",
+      type: "OBJECT",
       properties: {
-        email: { type: "string", description: "Target user email address." },
-        action: { type: "string", enum: ["reset_password", "resend_verification"] },
+        email: { type: "STRING", description: "Target user email address." },
+        action: { type: "STRING", description: "'reset_password' or 'resend_verification'." },
       },
       required: ["email", "action"],
     },
@@ -85,6 +84,9 @@ export async function runAdminGemini(
 ): Promise<{ message: string; proposed?: { user: { id: string; email: string }; action: string } }> {
   const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
   for (const turn of history.slice(-10)) {
+    if (!turn || typeof turn.prompt !== "string" || !turn.prompt.trim() || typeof turn.reply !== "string" || !turn.reply.trim()) {
+      continue;
+    }
     contents.push({ role: "user", parts: [{ text: turn.prompt }] });
     contents.push({ role: "model", parts: [{ text: turn.reply }] });
   }
@@ -101,8 +103,10 @@ export async function runAdminGemini(
 
   let proposed: { user: { id: string; email: string }; action: string } | undefined;
 
-  for (let round = 0; round < 5; round++) {
-    const response = await request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", {
+  async function postGemini(model: string, includeThinking: boolean) {
+    const generationConfig: Record<string, unknown> = { maxOutputTokens: 1500 };
+    if (includeThinking) generationConfig.thinkingConfig = { thinkingLevel: "MINIMAL" };
+    return request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       signal: AbortSignal.timeout(25000),
       redirect: "error",
@@ -115,14 +119,25 @@ export async function runAdminGemini(
         },
         contents,
         tools: [{ functionDeclarations }],
-        generationConfig: {
-          maxOutputTokens: 1500,
-          thinkingConfig: { thinkingLevel: "MINIMAL" },
-        },
+        generationConfig,
       }),
     });
+  }
+
+  for (let round = 0; round < 5; round++) {
+    let response = await postGemini("gemini-3.1-flash-lite", true);
+    if (!response.ok && (response.status === 400 || response.status === 404)) {
+      const errBody = await response.text().catch(() => "");
+      console.error("Admin Gemini 3.1 error", response.status, errBody.slice(0, 400));
+      response = await postGemini("gemini-2.5-flash", false);
+    }
 
     if (!response.ok) {
+      const errBody = await response.text().catch(() => "");
+      console.error("Admin Gemini failure", response.status, errBody.slice(0, 400));
+      if (response.status === 429) {
+        throw new Error("Gemini rate limit reached. Wait a moment and try again.");
+      }
       throw new Error("Gemini could not complete this request right now.");
     }
 

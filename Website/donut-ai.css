@@ -677,6 +677,9 @@ body.dark-mode .donut-ai-close,
 
 #donut-ai-root textarea.donut-ai-input::placeholder {
   color: var(--ai-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #donut-ai-root textarea.donut-ai-input:focus,
