@@ -96,14 +96,15 @@ async function encryptWebPushPayload(payloadText: string, uaPublicB64: string, a
 let cachedVapidSigningKey: CryptoKey | null = null;
 async function getVapidSigningKey(): Promise<CryptoKey> {
   if (cachedVapidSigningKey) return cachedVapidSigningKey;
-  const rawPub = fromBase64Url(vapidPublicKey);
+  const rawPub = fromBase64Url(vapidPublicKey.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").trim());
+  const normalizedPrivate = vapidPrivateKey.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").trim();
   if (rawPub.length !== 65 || rawPub[0] !== 0x04) throw new Error("Invalid VAPID_PUBLIC_KEY");
   const jwk: JsonWebKey = {
     kty: "EC",
     crv: "P-256",
     x: toBase64Url(rawPub.slice(1, 33)),
     y: toBase64Url(rawPub.slice(33, 65)),
-    d: vapidPrivateKey,
+    d: normalizedPrivate,
   };
   cachedVapidSigningKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   return cachedVapidSigningKey;
@@ -124,7 +125,7 @@ async function createVapidJwt(endpoint: string): Promise<string> {
 async function sendWebPush(
   sub: { endpoint: string; p256dh: string; auth: string },
   payload: object,
-): Promise<"sent" | "expired" | "failed"> {
+): Promise<{ status: "sent" | "expired" | "failed"; httpStatus?: number; detail?: string }> {
   try {
     const [body, jwt] = await Promise.all([
       encryptWebPushPayload(JSON.stringify(payload), sub.p256dh, sub.auth),
@@ -142,10 +143,17 @@ async function sendWebPush(
       body,
       signal: AbortSignal.timeout(8000),
     });
-    if (res.status === 404 || res.status === 410) return "expired";
-    return res.ok ? "sent" : "failed";
-  } catch {
-    return "failed";
+    if (res.status === 404 || res.status === 410) return { status: "expired", httpStatus: res.status };
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("Web push rejected:", res.status, new URL(sub.endpoint).host, errText.slice(0, 200));
+      return { status: "failed", httpStatus: res.status, detail: `HTTP ${res.status}` };
+    }
+    return { status: "sent", httpStatus: res.status };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown push failure";
+    console.error("Web push exception:", message);
+    return { status: "failed", detail: message };
   }
 }
 
@@ -234,13 +242,17 @@ Deno.serve(async (request) => {
 
     // Purge delivery records older than 7 days to keep deduplication compact.
     const cutoff = new Date(now.getTime() - 7 * 86400 * 1000).toISOString();
-    await service.schema("private").from("attendance_push_deliveries").delete().lt("sent_at", cutoff);
+    await service.rpc("purge_attendance_push_deliveries", { p_cutoff: cutoff });
 
     const { data: subs, error: subsErr } = await service
       .from("attendance_push_subscriptions")
       .select("id, user_id, endpoint, p256dh, auth, timezone")
       .eq("enabled", true);
-    if (subsErr || !subs?.length) return jsonResponse(200, { checked: 0, sent: 0 });
+    if (subsErr) {
+      console.error("Failed loading attendance push subscriptions:", subsErr.message);
+      return jsonResponse(500, { error: "Could not read push subscriptions." });
+    }
+    if (!subs?.length) return jsonResponse(200, { checked: 0, sent: 0 });
 
     const byUser = new Map<string, typeof subs>();
     for (const sub of subs) {
@@ -289,11 +301,11 @@ Deno.serve(async (request) => {
           if (subject.records?.[recordKey] || subject.records?.[clock.ymd]) continue;
 
           const deliveryKey = `${clock.ymd}#${subjectId}#${startMin}`;
-          const { error: claimErr } = await service
-            .schema("private")
-            .from("attendance_push_deliveries")
-            .insert({ user_id: row.user_id, delivery_key: deliveryKey });
-          if (claimErr) continue;
+          const { data: claimed, error: claimErr } = await service.rpc("claim_attendance_push_delivery", {
+            p_user_id: row.user_id,
+            p_delivery_key: deliveryKey,
+          });
+          if (claimErr || !claimed) continue;
 
           const payload = {
             title: `Time for ${subject.name}`,
@@ -301,10 +313,10 @@ Deno.serve(async (request) => {
             tag: `donut-class-${subjectId}-${recordKey}`,
             url: "./attendance/#today",
           };
-          const results = await Promise.all(userSubs.map(async (sub) => ({ id: sub.id, status: await sendWebPush(sub, payload) })));
-          for (const res of results) {
-            if (res.status === "sent") sentCount++;
-            else if (res.status === "expired") expiredIds.push(res.id);
+          const results = await Promise.all(userSubs.map(async (sub) => ({ id: sub.id, res: await sendWebPush(sub, payload) })));
+          for (const item of results) {
+            if (item.res.status === "sent") sentCount++;
+            else if (item.res.status === "expired") expiredIds.push(item.id);
           }
         }
       }
@@ -345,11 +357,16 @@ Deno.serve(async (request) => {
     query = query.eq("endpoint", body.endpoint);
   }
   const { data: subs, error: subErr } = await query;
-  if (subErr || !subs?.length) {
+  if (subErr) {
+    console.error("Failed loading test subscription:", subErr.message);
+    return jsonResponse(500, { error: "Could not read reminder subscription." }, true);
+  }
+  if (!subs?.length) {
     return jsonResponse(404, { error: "No active reminder subscription found on this device." }, true);
   }
 
   let sent = 0;
+  let lastDetail = "";
   for (const sub of subs) {
     const result = await sendWebPush(sub, {
       title: "Donut Attendance reminders active",
@@ -357,12 +374,15 @@ Deno.serve(async (request) => {
       tag: "donut-class-test",
       url: "./attendance/#today",
     });
-    if (result === "sent") sent++;
-    else if (result === "expired") {
-      await service.from("attendance_push_subscriptions").delete().eq("id", sub.id);
+    if (result.status === "sent") sent++;
+    else {
+      lastDetail = result.detail || (result.httpStatus ? `HTTP ${result.httpStatus}` : "");
+      if (result.status === "expired") {
+        await service.from("attendance_push_subscriptions").delete().eq("id", sub.id);
+      }
     }
   }
   return sent > 0
     ? jsonResponse(200, { ok: true, sent }, true)
-    : jsonResponse(502, { error: "Push service rejected the notification." }, true);
+    : jsonResponse(502, { error: lastDetail ? `Push service rejected the notification (${lastDetail}).` : "Push service rejected the notification." }, true);
 });

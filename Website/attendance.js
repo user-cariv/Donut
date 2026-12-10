@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js?v=14',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=15',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -145,6 +145,19 @@ function refreshReminderCard(){
   if(el)el.innerHTML=reminderCard();
   if(route().name==='today'&&!$layer.firstElementChild)refresh();
 }
+async function ensureSavedPushSubscription(sub){
+  if(!sub||Notification.permission!=='granted'||!activeClient||!signedInAccountId)return false;
+  var json=sub.toJSON();
+  if(!json.keys?.p256dh||!json.keys?.auth)throw new Error('Missing push keys');
+  var res=await activeClient.from('attendance_push_subscriptions').upsert({
+    user_id:signedInAccountId,endpoint:sub.endpoint,p256dh:json.keys.p256dh,auth:json.keys.auth,
+    timezone:currentTimeZone(),enabled:true,updated_at:new Date().toISOString()
+  },{onConflict:'user_id,endpoint'});
+  if(res.error)throw res.error;
+  reminderState.endpoint=sub.endpoint;
+  reminderState.subscribed=true;
+  return true;
+}
 async function syncPushSubscription(){
   var vapid=window.DONUT_SUPABASE_CONFIG?.vapidPublicKey;
   var supported=Boolean('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window&&vapid);
@@ -158,13 +171,7 @@ async function syncPushSubscription(){
     reminderState.subscribed=Boolean(sub&&Notification.permission==='granted');
     reminderState.endpoint=sub?.endpoint||'';
     if(sub&&Notification.permission==='granted'&&activeClient&&signedInAccountId){
-      var json=sub.toJSON();
-      if(json.keys?.p256dh&&json.keys?.auth){
-        await activeClient.from('attendance_push_subscriptions').upsert({
-          user_id:signedInAccountId,endpoint:sub.endpoint,p256dh:json.keys.p256dh,auth:json.keys.auth,
-          timezone:currentTimeZone(),enabled:true,updated_at:new Date().toISOString()
-        },{onConflict:'user_id,endpoint'});
-      }
+      await ensureSavedPushSubscription(sub);
     }
   }catch(e){}
   refreshReminderCard();
@@ -231,11 +238,25 @@ async function sendTestReminder(){
   if(!activeClient||!signedInAccountId)return;
   reminderState.busy=true;refreshReminderCard();
   try{
-    var res=await activeClient.functions.invoke('attendance-reminders',{body:{action:'test',endpoint:reminderState.endpoint}});
-    if(res.error)throw res.error;
+    var reg=await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    if(!sub||Notification.permission!=='granted'){
+      toast('Enable class reminders first');
+      return;
+    }
+    await ensureSavedPushSubscription(sub);
+    var res=await activeClient.functions.invoke('attendance-reminders',{body:{action:'test',endpoint:sub.endpoint}});
+    if(res.error){
+      var detail='';
+      try{
+        var body=await res.error.context?.json?.();
+        detail=body?.error||'';
+      }catch(parseErr){}
+      throw new Error(detail||res.error.message||'Could not send test notification');
+    }
     toast('Test notification sent');
   }catch(e){
-    toast('Could not send test notification');
+    toast(e&&e.message?e.message:'Could not send test notification');
   }finally{
     reminderState.busy=false;
     refreshReminderCard();
