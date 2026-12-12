@@ -16,7 +16,7 @@ const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const middle = (word, axis) => axis === 'x' ? (word.x0 + word.x1) / 2 : (word.y0 + word.y1) / 2;
 const dayNumber = word => dayNames.findIndex(day => day.startsWith(word.text.toLowerCase().replace(/[.,:]+$/, '').slice(0, 3)));
 const isDay = word => weekdays.test(word.text.replace(/[.,:]+$/, ''));
-const codeKey = text => text.toLowerCase().replace(/0/g, 'o').replace(/1/g, 'i').replace(/[^a-z0-9]/g, '');
+const codeKey = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 function groupByPosition(words, axis, tolerance) {
   const groups = [];
@@ -46,20 +46,8 @@ function linesOf(words, height) {
     row.words.sort((a, b) => a.x0 - b.x0).map(word => word.text).join(' ').trim());
 }
 
-function oneEditApart(a, b) {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  if (a.length === b.length) {
-    return [...a].filter((letter, i) => letter !== b[i]).length === 1;
-  }
-  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
-  const mismatch = [...shorter].findIndex((letter, i) => letter !== longer[i]);
-  const i = mismatch < 0 ? shorter.length : mismatch;
-  return shorter === longer.slice(0, i) + longer.slice(i + 1);
-}
-
 function readGlossary(words, height) {
   const names = new Map();
-  const aliases = new Map();
   for (const row of groupByPosition(words, 'y', height * 0.65)) {
     const ordered = row.words.sort((a, b) => a.x0 - b.x0);
     const text = ordered.map(word => word.text).join(' ');
@@ -71,33 +59,16 @@ function readGlossary(words, height) {
     const title = description.split(/\s*\(\s*by\b|\s+\[/i)[0].trim().replace(/\bIl$/, 'II');
     const name = /^respective\b/i.test(title) ? code.toUpperCase() : title;
     if (!name) continue;
-    names.set(codeKey(code), name);
-    const shortCode = code.replace(/\s+[IVXil]+$/, '');
-    if (shortCode !== code) aliases.set(codeKey(shortCode), name);
-    const numeral = name.match(/\s([IVX]+)$/)?.[1];
-    if (numeral) aliases.set(codeKey(shortCode + numeral), name);
-    const initials = name.match(/\b[A-Za-z]+/g)?.map(word => word[0]).join('');
-    if (initials?.length >= 2 && initials.length <= 4) {
-      const alias = codeKey(initials);
-      aliases.set(alias, aliases.has(alias) ? '' : name);
-    }
+    const key = codeKey(code);
+    if (!names.has(key)) names.set(key, name);
+    else if (names.get(key) !== name) names.set(key, '');
   }
-  const courseNames = new Map([...names.values()].map(name => [codeKey(name), name]));
-  const codes = new Map([...aliases, ...names]);
   return name => {
     const key = codeKey(name);
-    const exact = codes.get(key) || courseNames.get(key);
+    const exact = names.get(key);
     if (exact) return { name: exact, certainty: 3 };
     const short = /^[a-z0-9]{2,7}$/.test(key) && /^[a-z0-9 ]+$/i.test(name);
-    if (!short) return { name, certainty: 0 };
-    const variants = key.length >= 3 && key.endsWith('u') ? [key, key.slice(0, -1) + 'ii'] : [key];
-    const similar = new Set([...codes].filter(([code, title]) => title && variants.some(variant =>
-      variant.length >= 3 ? variant === code || oneEditApart(variant, code) :
-        code.length === 2 && oneEditApart(variant, code) &&
-        [...code].every((letter, i) => letter === variant[i] || ['rt', 'tr', 'il', 'li'].includes(letter + variant[i]))
-    )).map(([, title]) => title));
-    return similar.size === 1 ? { name: [...similar][0], certainty: 2 } :
-      { name, certainty: 0, needsReview: names.size >= 3 };
+    return { name, certainty: 0, needsReview: names.has(key) || (short && names.size >= 3) };
   };
 }
 
@@ -241,16 +212,14 @@ function sharedSubjectKey(passes, grid) {
   ));
   return name => {
     const readings = readers.map(read => read(name));
-    let best = readings[0];
-    for (const reading of readings) {
-      if (reading.certainty > best.certainty) best = reading;
-      else if (!best.certainty && reading.needsReview) best = reading;
-    }
-    return best;
+    const matches = new Map(readings.filter(reading => reading.certainty)
+      .map(reading => [codeKey(reading.name), reading]));
+    if (matches.size === 1) return matches.values().next().value;
+    return { name, certainty: 0, needsReview: matches.size > 1 || readings.some(reading => reading.needsReview) };
   };
 }
 
-function reconcileReadings(passes, best) {
+export function reconcileReadings(passes, best) {
   const cellKey = subject => subject.cell + ':' + subject.slots[0].day;
   const namesByCell = new Map();
   for (const pass of passes) {
@@ -275,15 +244,19 @@ function reconcileReadings(passes, best) {
     if (!names) return subject;
     const reading = preferred(names);
     const existing = names.get(codeKey(subject.name));
-    if (existing && score(existing) >= score(reading)) return subject;
+    if (existing && score(existing) >= score(reading)) {
+      return names.size > 1 && reading.votes === 1 && reading.subject.certainty === 0
+        ? { ...subject, needsReview: true } : subject;
+    }
     const time = subject.slots[0].time;
     const replacement = reading.subject.slots[0].time;
-    return { ...reading.subject, slots: [{ day: subject.slots[0].day, time: time.includes(' - ') ? time : replacement || time }] };
+    return { ...reading.subject, needsReview: reading.subject.needsReview || (names.size > 1 && reading.votes === 1 && reading.subject.certainty === 0),
+      slots: [{ day: subject.slots[0].day, time: time.includes(' - ') ? time : replacement || time }] };
   });
   for (const names of namesByCell.values()) {
     const reading = preferred(names);
-    // An OCR pass can miss a real cell. Restore it only when the subject key or a second read supports it.
-    if (!reading.subject.needsReview && (reading.subject.certainty >= 2 || reading.votes >= 2)) result.push(reading.subject);
+    // Retain readings from cells missed by the main pass and flag single-read guesses.
+    result.push({ ...reading.subject, needsReview: reading.subject.needsReview || (reading.subject.certainty === 0 && reading.votes < 2) });
   }
   return result;
 }
@@ -621,7 +594,7 @@ async function imageCanvas(file) {
     await image.decode();
     const canvas = document.createElement('canvas');
     const longest = Math.max(image.naturalWidth, image.naturalHeight);
-    const scale = Math.max(1400, Math.min(2200, longest)) / longest;
+    const scale = Math.max(1800, Math.min(3200, longest)) / longest;
     canvas.width = Math.ceil(image.naturalWidth * scale);
     canvas.height = Math.ceil(image.naturalHeight * scale);
     const context = canvas.getContext('2d');
@@ -804,7 +777,7 @@ export async function readTimetableFile(file, signal, { retry = false } = {}) {
         for (const [mode, source] of [['11', clean], ['3', clean], ...(grid ? [['11', image]] : [])]) {
           wordPasses.push(await recognize(source, mode));
         }
-        if (retry) {
+        if (retry || !isPdf) {
           const adjusted = strengthenTimetableText(clean);
           try {
             wordPasses.push(await recognize(adjusted, '6'));

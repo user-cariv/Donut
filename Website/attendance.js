@@ -2,7 +2,7 @@
 'use strict';
 if(window.navigator.standalone===true)document.documentElement.classList.add('ios-standalone');
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  navigator.serviceWorker.register('./attendance-sw.js?v=15',{scope:'./attendance/'}).catch(function(){});
+  navigator.serviceWorker.register('./attendance-sw.js?v=16',{scope:'./attendance/'}).catch(function(){});
 }
 var deferredInstallPrompt=null,installDismissed=false;
 var desktopMedia=window.matchMedia?window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)'):null;
@@ -746,7 +746,7 @@ async function readTimetable(){
 async function parseTimetableUpload(files,signal,retry){
   var list=Array.isArray(files)?files:[files];
   if(list.some(function(file){return !file.size||file.size>20*1048576}))throw new Error('Choose PDF, JPG, PNG, WebP or CSV files up to 20 MB each.');
-  var reader=await import('./attendance-timetable.mjs?v=10');
+  var reader=await import('./attendance-timetable.mjs?v=11');
   var results=[];
   for(var file of list){
     signal.throwIfAborted();
@@ -868,14 +868,17 @@ window.DonutAttendanceTimetable={
       signal.throwIfAborted();
       if(session!==deviceSession||!canEditAttendance())return {message:'Your Attendance account changed. Upload the timetable again.'};
       if(!items.length)return {message:'I couldn’t detect subjects in this timetable. Try the original PDF or a clearer photo.',support:true};
-      var requiresReview=items.some(function(item){
+      var hasScannedFile=Array.from(Array.isArray(files)?files:[files]).some(function(file){
+        return !/\.csv$/i.test(file.name);
+      });
+      var requiresReview=hasScannedFile||items.some(function(item){
         return !item.keep||matchingSubject(item)||Object.values(item.slots).some(function(times){
           return !times.length||times.some(function(time){return !slotTimes(time)});
         });
       });
       if(requiresReview){
         return {
-          message:'I found '+items.length+' subject'+(items.length===1?'':'s')+'. Review uncertain names, missing times, lab batches or matches with your existing subjects before saving.',
+          message:'I found '+items.length+' subject'+(items.length===1?'':'s')+'. Compare the subject names, days, and times with your timetable before saving.',
           review:function(){
             if(session!==deviceSession||!canEditAttendance())return false;
             resetImport();
