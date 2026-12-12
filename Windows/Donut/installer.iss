@@ -2,7 +2,7 @@
 #ifndef MyAppVersion
   #define MyAppVersion "1.3.4"
 #endif
-#define MyAppPublisher "Donut"
+#define MyAppPublisher "Donut Studio"
 #define MyAppExeName "Donut.exe"
 #ifndef Runtime
   #define Runtime "win-x64"

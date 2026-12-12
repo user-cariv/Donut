@@ -2,7 +2,7 @@
 #ifndef MyAppVersion
   #define MyAppVersion "1.0.11"
 #endif
-#define MyAppPublisher "Donut"
+#define MyAppPublisher "Donut Studio"
 #define MyAppURL "https://user-cariv.github.io/Donut-Studio/boost.html"
 #define MyAppExeName "DonutBoost.exe"
 #define ExtensionSetupFolder "Select this folder to unpack in chrome extension"

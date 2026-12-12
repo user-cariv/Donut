@@ -9,7 +9,7 @@
 AppId={{7D58F536-2F8C-4D7B-9857-3C2E8F8B5C4F}
 AppName=Donut Island
 AppVersion={#MyAppVersion}
-AppPublisher=Donut
+AppPublisher=Donut Studio
 DefaultDirName={localappdata}\Programs\Donut Island
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
